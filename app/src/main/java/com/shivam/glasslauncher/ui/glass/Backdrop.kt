@@ -32,6 +32,8 @@ class Backdrop(
     private val wallpaper: WallpaperSource.Snapshot,
     /** Layers are already blurred stills (as Smart Launcher 6 does): panels skip their own live blur. */
     val preBlurred: Boolean = false,
+    /** One brightness for every panel instead of the one behind each: cards of a moving list must not change colour. */
+    private val even: Float? = null,
     /** Window position of the node the layers were recorded in (full-screen roots: zero). */
     private val origin: () -> Offset = { Offset.Zero },
 ) {
@@ -43,10 +45,10 @@ class Backdrop(
         }
     }
 
-    fun luminance(rect: Rect): Float = wallpaper.luminance(rect.left, rect.top, rect.right, rect.bottom)
+    fun luminance(rect: Rect): Float = even ?: wallpaper.luminance(rect.left, rect.top, rect.right, rect.bottom)
 
     /** A backdrop that additionally includes [layer] on top. */
-    fun plus(layer: GraphicsLayer) = Backdrop(layers + layer, wallpaper, preBlurred, origin)
+    fun plus(layer: GraphicsLayer) = Backdrop(layers + layer, wallpaper, preBlurred, even, origin)
 
     companion object {
         fun empty(wallpaper: WallpaperSource.Snapshot) = Backdrop(emptyList(), wallpaper)
@@ -136,7 +138,9 @@ fun SnapshotBackdropLayer(image: androidx.compose.ui.graphics.ImageBitmap?, laye
 fun OverlayWallpaperBackdrop(
     snapshot: WallpaperSource.Snapshot,
     drawToScreen: Boolean = false,
-    dimAlpha: Float = 0f,
+    dimAlpha: () -> Float = { 0f },
+    /** The least [dimAlpha] cards are shown at, if they are all to get the same glass: that of the picture's brightest part. */
+    evenDim: Float? = null,
     content: @Composable () -> Unit,
 ) {
     val image = snapshot.image
@@ -144,8 +148,12 @@ fun OverlayWallpaperBackdrop(
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val view = androidx.compose.ui.platform.LocalView.current
     val blurred = rememberBlurredCopy(image, LocalGlassStyle.current.blurRadius)
-    val backdrop = androidx.compose.runtime.remember(snapshot, blurred) {
-        Backdrop(listOf(layer), snapshot, preBlurred = blurred != null)
+    val backdrop = androidx.compose.runtime.remember(snapshot, blurred, evenDim) {
+        val even = evenDim?.let { dim ->
+            val band = snapshot.screenHeight / 4f
+            (0..3).maxOf { snapshot.luminance(0f, band * it, snapshot.screenWidth.toFloat(), band * (it + 1)) } * (1f - dim)
+        }
+        Backdrop(listOf(layer), snapshot, preBlurred = blurred != null, even = even)
     }
     // The window's share of [img] (any resolution), dimmed like the visible copy. The image is
     // center-cropped to cover the *current* screen: over a landscape app the portrait wallpaper
@@ -163,7 +171,8 @@ fun OverlayWallpaperBackdrop(
             dstOffset = IntOffset.Zero,
             dstSize = IntSize(size.width.toInt(), size.height.toInt()),
         )
-        if (dimAlpha > 0f) drawRect(Color.Black.copy(alpha = dimAlpha.coerceIn(0f, 1f)))
+        val dim = dimAlpha()
+        if (dim > 0f) drawRect(Color.Black.copy(alpha = dim.coerceIn(0f, 1f)))
     }
     androidx.compose.foundation.layout.Box {
         if (drawToScreen) Canvas(Modifier.matchParentSize()) { wallpaper(image) }

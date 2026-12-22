@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.shivam.glasslauncher.GlassApp
 import com.shivam.glasslauncher.data.LauncherSettings
 import com.shivam.glasslauncher.settings.IconStyleGroup
+import com.shivam.glasslauncher.settings.LookStrip
 import com.shivam.glasslauncher.ui.glass.GlassListGroup
 import com.shivam.glasslauncher.ui.glass.GlassSlider
 import com.shivam.glasslauncher.ui.glass.GlassText
@@ -26,14 +27,16 @@ import com.shivam.glasslauncher.ui.glass.GlassSwitchRow
 import com.shivam.glasslauncher.widgets.GlassSheet
 
 /**
- * iOS "Edit → Customise" for the Home Screen: icon size, labels and icon appearance, changed live
+ * iOS "Edit → Customise" for the Home Screen: saved looks, icon size, labels and icon appearance, changed live
  * over the home pages behind the sheet. Size is saved when the slider is let go, not every frame.
  */
 @Composable
-fun CustomiseSheet(visible: Boolean, settings: LauncherSettings, onDismiss: () -> Unit) {
+fun CustomiseSheet(visible: Boolean, settings: LauncherSettings, say: (String) -> Unit, onDismiss: () -> Unit) {
     val app = GlassApp.from(LocalContext.current)
-    GlassSheet(visible = visible, title = "Customise", onDismiss = onDismiss, heightFraction = 0.55f) {
+    GlassSheet(visible = visible, title = "Customise", onDismiss = onDismiss, heightFraction = 0.62f) {
         Column(Modifier.padding(horizontal = 14.dp).verticalScroll(rememberScrollState())) {
+            GlassListGroup(title = "Looks") { LookStrip(say) }
+            Spacer(Modifier.height(12.dp))
             var scale by remember(settings.appearance.iconScale) { mutableFloatStateOf(settings.appearance.iconScale) }
             GlassListGroup {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

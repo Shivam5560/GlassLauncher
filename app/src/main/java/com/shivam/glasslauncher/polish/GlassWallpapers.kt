@@ -116,8 +116,16 @@ class GlassWallpapers(private val context: Context) {
         return newId
     }
 
-    /** The files behind My Wallpapers, for a backup. Blocking. */
-    fun exportUser(): Map<String, ByteArray> = userDir.listFiles().orEmpty().filter { it.isFile }.associate { it.name to it.readBytes() }
+    /** Adds [picture] as it is and returns its id. Blocking. */
+    fun add(picture: Bitmap): String {
+        val id = UserWallpaperNames.newId("My wallpaper", System.currentTimeMillis())
+        save(picture, id, "light")
+        userCache = null
+        return id
+    }
+
+    /** The files behind My Wallpapers, for a backup, or only [some] of them. Blocking. */
+    fun exportUser(some: (String) -> Boolean = { true }): Map<String, ByteArray> = userDir.listFiles().orEmpty().filter { it.isFile && some(it.name) }.associate { it.name to it.readBytes() }
 
     /** Adds the files of [exportUser] back, next to any already there. Blocking. */
     fun importUser(files: Map<String, ByteArray>) {

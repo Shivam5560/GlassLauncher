@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shivam.glasslauncher.ui.glass.numbers
 import com.shivam.glasslauncher.overlay.OverlayAppIcon
 import com.shivam.glasslauncher.overlay.OverlayIcons
 import com.shivam.glasslauncher.overlay.ProgressRing
@@ -314,7 +315,7 @@ private fun ExpandedContent(a: IslandActivity, ui: IslandUi) {
                 GlassIcon(OverlayIcons.Timer, size = 40.dp, tint = Orange)
                 Spacer(Modifier.width(12.dp))
                 IslandLabel(IslandText.clean(c.label), Modifier.weight(1f), style = GlassType.Headline, color = white, maxLines = 2)
-                val big = GlassType.LargeTitle.copy(fontSize = 36.sp, fontWeight = FontWeight.Medium)
+                val big = GlassType.LargeTitle.copy(fontSize = 36.sp, fontWeight = FontWeight.Medium).numbers
                 if (c.hasChronometer) LiveClock(c.base, c.countDown, big, Orange) else IslandLabel(IslandText.clean(c.text), style = big, color = Orange, maxLines = 1)
             }
             // The clock app's own Stop / Silence / Pause buttons.

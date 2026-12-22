@@ -28,10 +28,13 @@ import com.shivam.glasslauncher.overlay.island.CutoutInfo
 import com.shivam.glasslauncher.overlay.island.IslandEngine
 import com.shivam.glasslauncher.overlay.island.IslandKind
 import com.shivam.glasslauncher.overlay.island.IslandWindow
-import com.shivam.glasslauncher.overlay.notifications.CentreDim
+import com.shivam.glasslauncher.overlay.notifications.centreDim
 import com.shivam.glasslauncher.overlay.notifications.LockClockStretch
 import com.shivam.glasslauncher.overlay.notifications.LockListBottom
 import com.shivam.glasslauncher.overlay.notifications.LockListTop
+import com.shivam.glasslauncher.overlay.notifications.LockReveal
+import com.shivam.glasslauncher.overlay.notifications.LockSink
+import com.shivam.glasslauncher.overlay.notifications.LockSleepMs
 import com.shivam.glasslauncher.overlay.notifications.LockScreenClock
 import com.shivam.glasslauncher.overlay.notifications.LockScreenNotifications
 import com.shivam.glasslauncher.ui.glass.OverlayWallpaperBackdrop
@@ -55,7 +58,7 @@ enum class PanelKind { ControlCenter, NotificationCenter }
  *    zones and the Control Center / Notification Center panels;
  *  - without it (display-over-apps fallback, hosted by the notification listener): the island only,
  *    as TYPE_APPLICATION_OVERLAY, which sits below the status bar.
- * The island hides in landscape (and shows only live activities when locked), while the status bar is hidden (fullscreen
+ * The island hides in landscape, while the status bar is hidden (fullscreen
  * video) and while a game is in front.
  */
 class OverlayController(
@@ -295,10 +298,10 @@ class OverlayController(
     /** Glass's clock over HyperOS's (see LockScreenClock); null while the lock screen has another wallpaper. */
     private var lockClock: ComposeOverlayWindow? = null
     /** Scrolls the cards and, with them, shortens the clock in the other window. */
-    private var lockList = androidx.compose.foundation.lazy.LazyListState()
-    private var lockStretch = 0
+    private var lockReveal = LockReveal(1f, 0, enabled = false)
     private var lockFace = true
     private var lockTouchedUntil = 0L
+    private var lockSleep: Job? = null
     private var lockFront = LockFront()
     private val lockTouch = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
@@ -322,6 +325,8 @@ class OverlayController(
     private fun updateLockScreen() {
         // A panel left open when the phone locks would sit behind the lock cards (two backgrounds).
         if (locked && !wasLocked) closePanel(immediate = true)
+        // Unlocking is seeing: what was new moves under "Notification Centre", as on iOS.
+        if (!locked && wasLocked) com.shivam.glasslauncher.overlay.notifications.NotificationHub.seenAt = System.currentTimeMillis()
         wasLocked = locked
         val prefs = settingsFlow.value
         // Never disable SystemUI's notifications. Only supplement a lock screen whose native list
@@ -335,10 +340,15 @@ class OverlayController(
             callActive = callActive,
         )
         if (show == (lockWindow != null)) {
-            // Every wake starts like Notification Centre: the clock as short as the cards need it.
-            if (show && !screenInteractive) lockList.requestScrollToItem(0, if (lockEmpty) 0 else lockStretch)
+            lockSleep?.cancel()
             // The screen itself takes this long to light up.
-            showLock(ms = 160, clockNow = true)
+            if (screenInteractive) showLock(ms = 160, clockNow = true)
+            // It also takes a moment to go dark; HyperOS's clock would show in it if Glass's left at once.
+            else lockSleep = scope.launch {
+                kotlinx.coroutines.delay(LockSleepMs + 50)
+                if (show) lockReveal.rest()
+                showLock()
+            }
             return
         }
         if (!show) {
@@ -352,8 +362,10 @@ class OverlayController(
             android.app.WallpaperManager.getInstance(service).getWallpaperId(android.app.WallpaperManager.FLAG_LOCK) < 0
         } catch (_: Exception) { false }
         val clock = sameWallpaper && wallpaper.value.image != null && bounds.height() > bounds.width()
-        lockStretch = if (clock) dp(LockClockStretch.value) else 0
-        lockList = androidx.compose.foundation.lazy.LazyListState(0, lockStretch)
+        // Without Glass's clock the cards go below HyperOS's, which grows to ~45% of the screen once its own list is off.
+        val top = if (clock) dp(LockListTop.value) else (bounds.height() * 0.495f).toInt()
+        val bottom = bounds.height() * (if (clock && prefs.lockWidgets) LockListBottom else 0.825f) - top
+        lockReveal = LockReveal(bottom + dp(LockSink.value), if (clock) dp(LockClockStretch.value) else 0, enabled = clock)
         lockEmpty = false
         lockFace = true
         lockFront = LockFront()
@@ -374,27 +386,28 @@ class OverlayController(
             OverlayTheme {
                 val snap by wallpaper.collectAsState()
                 val awake by engine.signals.interactive.collectAsState()
-                snap.image?.let { LockScreenClock(lockList, it, awake) }
+                snap.image?.let { LockScreenClock(lockReveal, it, awake) }
             }
         }.also { it.root.onOutsideTouch = touched; it.fade(false, now = true); it.show() }
-        // Without Glass's clock the cards go below HyperOS's, which grows to ~45% of the screen once its own list is off.
-        val top = if (clock) dp(LockListTop.value) else (bounds.height() * 0.495f).toInt()
         val params = ComposeOverlayWindow.params(
             windowType, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT, base, "GlassLockNotifications",
         ).apply {
             gravity = Gravity.TOP
             y = top
         }
-        val maxHeight = with(androidx.compose.ui.unit.Density(density)) { (bounds.height() * (if (clock && prefs.lockWidgets) LockListBottom else 0.825f) - top).toDp() }
+        val maxHeight = with(androidx.compose.ui.unit.Density(density)) { bottom.toDp() }
         val w = ComposeOverlayWindow(service, params) {
             OverlayTheme {
                 val snap by wallpaper.collectAsState()
                 val awake by engine.signals.interactive.collectAsState()
-                OverlayWallpaperBackdrop(snap, dimAlpha = if (clock) CentreDim else 0f) {
-                    LockScreenNotifications(lockHost, maxHeight, lockList, clock, awake) { empty ->
+                val reveal = lockReveal
+                val dim = { if (clock) centreDim(reveal.shown, if (reveal.list.firstVisibleItemIndex > 0) 1f else (reveal.list.firstVisibleItemScrollOffset / reveal.stretch.toFloat()).coerceAtMost(1f)) else 0f }
+                OverlayWallpaperBackdrop(snap, dimAlpha = dim, evenDim = if (clock) centreDim(1f, 0f) else null) {
+                    LockScreenNotifications(
+                        lockHost, maxHeight, reveal, clock, awake,
+                        onSleep = { accessibility?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) },
+                    ) { empty ->
                         lockEmpty = empty
-                        // No cards: the clock has all the room.
-                        if (empty) lockList.requestScrollToItem(0, 0)
                         showLock()
                     }
                 }
@@ -404,6 +417,8 @@ class OverlayController(
         w.fade(false, now = true)
         if (!w.show()) { closeLock(); return }
         lockWindow = w
+        // The Dynamic Island stays in front, as on iOS.
+        island?.raise()
         showLock()
         // Unlock events are unreliable on HyperOS and a leftover window would eat home swipes: poll the keyguard
         // while the cards are up, closely after a touch beside them (it may be pulling down the control centre).
@@ -422,9 +437,13 @@ class OverlayController(
     }
 
     private fun showLock(ms: Long = 60, clockNow: Boolean = false) {
-        val on = screenInteractive && lockFace && !StandByWindow.showing.value
+        val face = lockFace && !StandByWindow.showing.value
+        val on = screenInteractive && face
+        // Off, the screen is black unless it has an always-on display; Glass's clock stays, as black, so that
+        // HyperOS's isn't the first thing the screen shows when it lights up.
+        val dark = !screenInteractive && face && android.provider.Settings.Secure.getInt(service.contentResolver, "doze_always_on", 0) == 0
         // HyperOS fades its own clock out under an opening panel: Glass keeps covering it for as long.
-        lockClock?.fade(on, now = !screenInteractive || clockNow, if (on) ms else 220)
+        lockClock?.fade(on || dark, now = !screenInteractive || clockNow, if (on) ms else 220)
         lockWindow?.fade(on && !lockEmpty, now = !screenInteractive, ms)
     }
 
@@ -438,6 +457,7 @@ class OverlayController(
 
     private fun closeLock() {
         lockJob?.cancel()
+        lockSleep?.cancel()
         lockWindow?.destroy()
         lockWindow = null
         lockClock?.destroy()

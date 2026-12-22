@@ -50,6 +50,13 @@ class IconOverrideStore(private val context: Context, private val scope: Corouti
         }
     }
 
+    /** All of them at once; their pictures are in [customDir] already. Blocking. */
+    fun replace(all: Map<String, IconOverride>) {
+        _overrides.value = all
+        write(all)
+        cleanUnusedCustom(all)
+    }
+
     /** Saves a square, centre-cropped copy of [bitmap] and returns its file name. Blocking. */
     fun saveCustom(bitmap: Bitmap): String {
         val side = minOf(bitmap.width, bitmap.height)

@@ -118,7 +118,7 @@ class IslandWindow(
 
     private var locked = false
 
-    /** Locked: live activities (music, calls, timers) stay; previews and the empty idle pill hide. */
+    /** Locked: the pill and live activities (music, calls, timers) stay as on iOS; message previews hide. */
     fun setLocked(value: Boolean) { if (value != locked) { locked = value; render() } }
 
     fun setSettings(s: IslandSettings) { settings = s; render() }
@@ -141,7 +141,7 @@ class IslandWindow(
         if (!settings.showsGlass) return IslandPresentation.Hidden
         val p = slots().primary
         if (p == null) {
-            return if ((settings.showIdlePill && cutout != null && !locked) || calibrating) IslandPresentation.Idle else IslandPresentation.Hidden
+            return if ((settings.showIdlePill && cutout != null) || calibrating) IslandPresentation.Idle else IslandPresentation.Hidden
         }
         if (p.id == expandedId) return IslandPresentation.Expanded
         if (p.kind.autoExpand && p.id !in collapsedIds) return IslandPresentation.Expanded

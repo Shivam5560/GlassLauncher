@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shivam.glasslauncher.ui.glass.numbers
 import com.shivam.glasslauncher.overlay.notifications.StretchClock
 import com.shivam.glasslauncher.overlay.notifications.rememberLockWeather
 import com.shivam.glasslauncher.ui.glass.GlassColors
@@ -160,7 +161,7 @@ private fun Day(now: LocalDateTime, ink: Color, accent: Color, modifier: Modifie
     val line = GlassType.Body.copy(fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
     Column(modifier) {
         GlassText(now.format(DateTimeFormatter.ofPattern("EEEE")), style = GlassType.Title.copy(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold), color = accent, maxLines = 1)
-        GlassText("${now.dayOfMonth}", style = GlassType.LargeTitle.copy(fontSize = 112.sp, lineHeight = 116.sp, letterSpacing = (-4).sp, fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1)
+        GlassText("${now.dayOfMonth}", style = GlassType.LargeTitle.copy(fontSize = 112.sp, lineHeight = 116.sp, letterSpacing = (-4).sp, fontWeight = FontWeight.SemiBold).numbers, color = ink, maxLines = 1)
         val pattern = if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm a"
         if (events.isEmpty()) GlassText("Nothing more today", style = line, color = ink.copy(alpha = 0.6f), maxLines = 1)
         events.forEach { e -> GlassText("${DateFormat.format(pattern, e.begin)}  ${e.title}", style = line, color = ink.copy(alpha = 0.9f), maxLines = 1) }
@@ -215,7 +216,7 @@ private fun PhotoFace(files: List<File>, now: LocalDateTime, night: Boolean) {
         val time = now.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm"))
         GlassText(
             time, Modifier.align(Alignment.BottomStart).padding(28.dp),
-            style = GlassType.LargeTitle.copy(fontSize = 64.sp, lineHeight = 68.sp, fontWeight = FontWeight.SemiBold, shadow = com.shivam.glasslauncher.ui.glass.screenTextShadow(Color.White)),
+            style = GlassType.LargeTitle.copy(fontSize = 64.sp, lineHeight = 68.sp, fontWeight = FontWeight.SemiBold, shadow = com.shivam.glasslauncher.ui.glass.screenTextShadow(Color.White)).numbers,
             color = if (night) NightRed else Color.White, maxLines = 1,
         )
     }
