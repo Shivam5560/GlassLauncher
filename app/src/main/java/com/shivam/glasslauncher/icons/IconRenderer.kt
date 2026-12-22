@@ -3,6 +3,7 @@ package com.shivam.glasslauncher.icons
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -22,8 +23,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * Renders app icons: icon-pack drawable if mapped; otherwise the app's own icon masked to an
@@ -36,19 +41,29 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
     private val cache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
-    @Volatile private var pack: IconPack? = null
     private val _generation = MutableStateFlow(0)
     val generation: StateFlow<Int> = _generation.asStateFlow()
-    private var currentPackName = ""
+    @Volatile private var currentPackName = ""
+
+    /**
+     * What has to be known before the first icon is drawn. Settings load one by one after a cold start (HyperOS
+     * ends Glass on every "Clear all"), and drawing early showed plain icons that then changed one after another.
+     */
+    private val waitingFor = hashSetOf("pack", "style", "greyscale", "shape", "overrides")
+    private val ready = CompletableDeferred<Unit>()
+
+    private fun known(what: String) = synchronized(waitingFor) {
+        waitingFor -= what
+        if (waitingFor.isEmpty()) ready.complete(Unit)
+    }
 
     fun setIconPack(packageName: String) {
-        if (packageName == currentPackName) return
+        val same = packageName == currentPackName
         currentPackName = packageName
-        scope.launch(Dispatchers.IO) {
-            pack = if (packageName.isEmpty()) null else IconPack.load(context, packageName)
-            cache.evictAll()
-            _generation.value++
-        }
+        known("pack")
+        if (same) return
+        cache.evictAll()
+        _generation.value++
     }
 
     @Volatile private var variant = IconVariant.Light
@@ -59,9 +74,13 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
 
     /** Icon style (Phase 4): which variant of pack artwork to use, and the tinted glyph colour. */
     fun setStyle(variant: IconVariant, tintColor: Int) {
-        if (variant == this.variant && tintColor == this.tintColor) return
+        // The colour only shows on tinted icons; the accent settling after a start must not redraw the others.
+        val tint = if (variant == IconVariant.Tinted) tintColor else Color.WHITE
+        val same = variant == this.variant && tint == this.tintColor
         this.variant = variant
-        this.tintColor = tintColor
+        this.tintColor = tint
+        known("style")
+        if (same) return
         cache.evictAll()
         _generation.value++
     }
@@ -69,8 +88,10 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
     @Volatile private var greyscale = false
 
     fun setGreyscale(on: Boolean) {
-        if (on == greyscale) return
+        val same = on == greyscale
         greyscale = on
+        known("greyscale")
+        if (same) return
         cache.evictAll()
         _generation.value++
     }
@@ -79,8 +100,10 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
 
     /** Adaptive icon shape (Phase 5, Settings → Appearance → Icons). */
     fun setShape(shape: IconShape) {
-        if (shape == this.shape) return
+        val same = shape == this.shape
         this.shape = shape
+        known("shape")
+        if (same) return
         cache.evictAll()
         _generation.value++
     }
@@ -99,15 +122,16 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
 
     /** Per-app icons chosen with long-press → Edit Icon. */
     fun setOverrides(map: Map<String, IconOverride>) {
-        if (map == overrides) return
+        val same = map == overrides
         overrides = map
+        known("overrides")
+        if (same) return
         cache.evictAll()
         _generation.value++
     }
 
     /** Any installed pack, parsed once and cached. Call off the main thread. */
     fun loadPack(packageName: String): IconPack? = synchronized(packs) {
-        if (packageName == currentPackName) pack?.let { return it }
         packs.getOrPut(packageName) { IconPack.load(context, packageName) }
     }
 
@@ -121,6 +145,7 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
 
     fun invalidatePackage(pkg: String?) {
         synchronized(packs) { if (pkg == null) packs.clear() else packs.remove(pkg) }
+        if (pkg == null) installs.clear() else installs.remove(pkg)
         if (pkg == null) cache.evictAll() else {
             cache.snapshot().keys.filter { it.contains(pkg) }.forEach { cache.remove(it) }
         }
@@ -135,20 +160,68 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
     suspend fun icon(entry: AppEntry, sizePx: Int): ImageBitmap {
         val key = cacheKey(entry, sizePx)
         cache.get(key)?.let { return it }
-        return withContext(Dispatchers.Default) {
-            // Kept on the GPU only: a software bitmap stays in RAM and is uploaded as a second copy to be drawn.
-            val soft = render(entry, sizePx)
-            val bmp = (soft.copy(Bitmap.Config.HARDWARE, false)?.also { soft.recycle() } ?: soft).asImageBitmap()
-            cache.put(key, bmp)
-            bmp
+        loading.update { it + 1 }
+        try {
+            withTimeoutOrNull(3000) { ready.await() }
+            return withContext(Dispatchers.Default) {
+                // Kept on the GPU only: a software bitmap stays in RAM and is uploaded as a second copy to be drawn.
+                val file = diskFile(entry, sizePx)
+                val saved = if (file.exists()) BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }) else null
+                val bmp = (saved ?: render(entry, sizePx).let { soft ->
+                    val hard = soft.copy(Bitmap.Config.HARDWARE, false)
+                    scope.launch(Dispatchers.IO) { save(soft, file); if (hard != null) soft.recycle() }
+                    hard ?: soft
+                }).asImageBitmap()
+                cache.put(cacheKey(entry, sizePx), bmp)
+                bmp
+            }
+        } finally { loading.update { it - 1 } }
+    }
+
+    private val loading = MutableStateFlow(0)
+
+    /** Returns once no icon is being drawn or read. */
+    suspend fun settled() { loading.first { it == 0 } }
+
+    // --- finished icons on disk, so a restart shows them at once and doesn't even parse the pack ---
+
+    private val diskDir by lazy {
+        java.io.File(context.cacheDir, "icons").apply {
+            mkdirs()
+            // Old looks and old app versions are never asked for again: keep the newest.
+            listFiles()?.takeIf { it.size > 1200 }?.sortedBy { it.lastModified() }?.dropLast(600)?.forEach { it.delete() }
         }
+    }
+    private val installs = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Android gives every install or update of an app a new folder, so this changes whenever its artwork can. */
+    private fun install(pkg: String): String = if (pkg.isEmpty()) "" else installs.getOrPut(pkg) {
+        try { context.packageManager.getApplicationInfo(pkg, 0).sourceDir } catch (_: Exception) { "" }
+    }
+
+    /** Named after everything that decides how the icon looks, Glass's own version included. */
+    private fun diskFile(entry: AppEntry, size: Int): java.io.File {
+        val o = overrides[entry.key]
+        val look = listOf(
+            entry.key, entry.info.applicationInfo.sourceDir, size, context.resources.displayMetrics.densityDpi, currentPackName, install(currentPackName),
+            variant, tintColor, greyscale, shape, o, install((o as? IconOverride.Pack)?.packageName.orEmpty()), install(context.packageName),
+        ).joinToString("|")
+        return java.io.File(diskDir, java.security.MessageDigest.getInstance("SHA-1").digest(look.toByteArray()).joinToString("") { "%02x".format(it) })
+    }
+
+    private fun save(bmp: Bitmap, to: java.io.File) {
+        val tmp = java.io.File(to.path + ".tmp")
+        try {
+            val ok = tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!ok || !tmp.renameTo(to)) tmp.delete()
+        } catch (_: Exception) { tmp.delete() }
     }
 
     private fun cacheKey(entry: AppEntry, sizePx: Int) = "${entry.key}#$sizePx#${_generation.value}"
 
     private fun render(entry: AppEntry, size: Int): Bitmap {
         val density = context.resources.displayMetrics.densityDpi
-        val p = pack
+        val p = currentPackName.ifEmpty { null }?.let(::loadPack)
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val overridden = overrides[entry.key]?.let { renderOverride(canvas, it, size, density) } ?: false
@@ -168,7 +241,9 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
             val raw = try { entry.info.getIcon(density) } catch (e: Exception) { null }
                 ?: context.packageManager.defaultActivityIcon
             when {
-                p != null && p.hasBack -> {
+                // On iOS an app without a themed icon fills the tile like any other; the pack's own backing
+                // shrinks it inside a ring. The other shapes keep the pack's look.
+                p != null && p.hasBack && shape != IconShape.Squircle -> {
                     renderThemed(canvas, raw, p, entry.component.hashCode(), size, density)
                     maskToSquircle(out)
                 }
@@ -215,7 +290,9 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
     /** Pack artwork; a tinted glyph goes on our own dark glass tile, coloured with the tint colour. */
     private fun drawPack(canvas: Canvas, pd: PackDrawable, size: Int) {
         if (pd.variant != IconVariant.Tinted) {
-            drawDrawable(canvas, pd.drawable, 0, 0, size, size)
+            val art = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            drawDrawable(Canvas(art), pd.drawable, 0, 0, size, size)
+            canvas.drawBitmap(refitTile(art), 0f, 0f, null)
             return
         }
         val s = size.toFloat()
@@ -304,7 +381,9 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
             } else {
                 // Odd-shaped artwork on a white tile, like iOS does; white artwork needs a dark one to be seen.
                 val stats = ColourStats.of(art)
-                canvas.drawColor(if (stats.coverage > 0f && stats.luminance > 0.85f && stats.saturation < 0.12f) 0xFF2B2C31.toInt() else Color.WHITE)
+                val white = stats.luminance > 0.85f && stats.saturation < 0.12f
+                val ink = stats.luminance < 0.3f && stats.saturation < 0.25f
+                canvas.drawColor(if (stats.coverage > 0f && (white || variant == IconVariant.Dark && !ink)) 0xFF1D1D20.toInt() else Color.WHITE)
                 val pad = (size * 0.14f).toInt()
                 drawDrawable(canvas, icon, pad, pad, size - pad, size - pad)
             }
@@ -390,6 +469,30 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         val cx = (l + r) / 2; val cy = (t + b) / 2; val inset = 2
         val solid = opaque(cx, cy) && opaque(l + inset, cy) && opaque(r - inset, cy) && opaque(cx, t + inset) && opaque(cx, b - inset)
         return if (solid) android.graphics.Rect(l, t, r + 1, b + 1) else null
+    }
+
+    /**
+     * Pack tiles are often rounder than iOS icons. With the default shape, the tile is laid over a slightly
+     * larger copy of itself, whose edges fill the corners, and cut to the iOS outline. Circles and free-form
+     * logos, which that copy can't fill, keep the pack's own shape.
+     */
+    private fun refitTile(art: Bitmap): Bitmap {
+        if (shape != IconShape.Squircle) return art
+        val tile = solidTileBounds(art) ?: return art
+        val inX = (tile.width() * TILE_CORNER).toInt(); val inY = (tile.height() * TILE_CORNER).toInt()
+        val filled = listOf(tile.left + inX, tile.right - 1 - inX).all { x ->
+            listOf(tile.top + inY, tile.bottom - 1 - inY).all { y -> (art.getPixel(x, y) ushr 24) > 200 }
+        }
+        if (!filled) return art
+        val s = art.width.toFloat()
+        val out = Bitmap.createBitmap(art.width, art.height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val full = android.graphics.RectF(0f, 0f, s, s)
+        c.drawBitmap(art, tile, android.graphics.RectF(full).apply { inset(-s * TILE_GROW, -s * TILE_GROW) }, p)
+        c.drawBitmap(art, tile, full, p)
+        maskToSquircle(out)
+        return out
     }
 
     private fun renderThemed(canvas: Canvas, icon: Drawable, pack: IconPack, seed: Int, size: Int, density: Int) {
@@ -490,7 +593,65 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         return out.asImageBitmap()
     }
 
+    /**
+     * A shortcut as an iOS action button: its symbol in white, to go on a clear disc. A person, or artwork that
+     * isn't a symbol on a plain background, stays a picture cut to a circle.
+     */
+    fun renderAction(info: android.content.pm.ShortcutInfo, drawable: Drawable?, size: Int): ActionIcon? {
+        drawable ?: return null
+        val person = !info.categories.isNullOrEmpty() // Chats carry a share category, actions none.
+        val inset = size / 4
+        val art = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(art)
+        if (drawable is AdaptiveIconDrawable) listOfNotNull(drawable.background, drawable.foreground).forEach { drawDrawable(c, it, -inset, -inset, size + inset, size + inset) }
+        else drawDrawable(c, drawable, 0, 0, size, size)
+        if (!person) symbol(art)?.let { return ActionIcon(it.asImageBitmap(), symbol = true) }
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val o = Canvas(out)
+        o.clipPath(Path().apply { addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW) })
+        o.drawBitmap(art, 0f, 0f, null)
+        return ActionIcon(out.asImageBitmap(), symbol = false)
+    }
+
+    /** A [symbol] is white with room around it, to be tinted like text; anything else is a round picture. */
+    class ActionIcon(val image: ImageBitmap, val symbol: Boolean)
+
+    /** The mark of [art] in white, made from how far each pixel is from the background around it; null if that isn't one colour. */
+    private fun symbol(art: Bitmap): Bitmap? {
+        val s = art.width
+        val px = IntArray(s * s).also { art.getPixels(it, 0, s, 0, 0, s, s) }
+        val edge = (0 until 16).map { i ->
+            val a = i * Math.PI / 8
+            px[(s / 2 + s * 0.4 * Math.sin(a)).toInt() * s + (s / 2 + s * 0.4 * Math.cos(a)).toInt()]
+        }
+        fun apart(a: Int, b: Int) = maxOf(
+            kotlin.math.abs(Color.red(a) - Color.red(b)), kotlin.math.abs(Color.green(a) - Color.green(b)), kotlin.math.abs(Color.blue(a) - Color.blue(b)))
+        val solid = edge.filter { it ushr 24 > 200 }
+        val ground = if (solid.size >= 8) solid.sortedBy { Color.luminance(it) }[solid.size / 2] else null
+        if (ground != null && solid.count { apart(it, ground) < 40 } < 12) return null
+        val inside = (s * 0.4f).let { it * it }
+        fun strength(i: Int): Float {
+            val dx = i % s - s / 2; val dy = i / s - s / 2
+            if (dx * dx + dy * dy > inside) return 0f
+            return (px[i] ushr 24) / 255f * if (ground == null) 1f else apart(px[i], ground) / 255f
+        }
+        val most = px.indices.maxOf(::strength)
+        if (most < 0.15f) return null
+        var marked = 0
+        val white = IntArray(px.size) { i ->
+            val k = (strength(i) / most * 1.4f).coerceAtMost(1f)
+            if (k > 0.5f) marked++
+            ((k * 255).toInt() shl 24) or 0xFFFFFF
+        }
+        if (marked < px.size * 0.01f || marked > px.size * 0.35f) return null
+        return Bitmap.createBitmap(white, s, s, Bitmap.Config.ARGB_8888)
+    }
+
     private companion object {
+        const val TILE_GROW = 0.1f
+        /** Where the outline's corner (6.5% in, on the diagonal) falls on the tile before it is grown. */
+        const val TILE_CORNER = 0.5f - (0.5f - 0.065f) / (1f + 2 * TILE_GROW)
+
         /** Apps the selected pack doesn't map, matched by hand to the closest drawable in OnePro Dark. */
         const val ONEPRO = "com.eatos.onedarkpro"
         /**

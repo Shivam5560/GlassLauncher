@@ -36,7 +36,7 @@ data class SpotlightResults(
     val contacts: List<ContactResult> = emptyList(),
     val settings: List<SettingsShortcut> = emptyList(),
     val shortcuts: List<ShortcutResult> = emptyList(),
-    /** What the best-matching app offers, shown on its Top Hit card. */
+    /** What the best-matching app offers, shown beside it in Top Hit: its fixed actions before recent chats and people. */
     val topShortcuts: List<ShortcutResult> = emptyList(),
     /** Filled by the second, storage-backed pass ([SearchEngine.searchStorage]). */
     val events: List<CalendarEvent> = emptyList(),
@@ -176,7 +176,7 @@ class SearchEngine(private val context: Context) {
             contacts = contacts,
             settings = settings,
             shortcuts = if (calc == null && conversion == null) matchShortcuts(q, locked, boost) else emptyList(),
-            topShortcuts = scoredApps.firstOrNull()?.takeIf { it.key !in locked }?.let { top -> shortcutIndex.filter { it.app.key == top.key }.take(3) }.orEmpty(),
+            topShortcuts = scoredApps.firstOrNull()?.takeIf { it.key !in locked }?.let { top -> shortcutIndex.filter { it.app.key == top.key }.sortedByDescending { it.info.isDeclaredInManifest }.take(3) }.orEmpty(),
             needsContactsPermission = !hasContacts && q.any { it.isLetter() },
             whatsAppInstalled = contacts.isNotEmpty() && whatsAppInstalled(),
         )
@@ -242,6 +242,10 @@ class SearchEngine(private val context: Context) {
         )
 
         private val QUESTION_START = Regex("(who|what|when|where|why|which|how|is|are|can|could|does|do|did|should|will|explain|tell me|write|summari[sz]e)\\s.+", RegexOption.IGNORE_CASE)
+
+        /** What finishes [query] into [label] ("wha" → "tsApp"), or null when it isn't how the name starts. */
+        fun completion(query: String, label: String): String? =
+            label.takeIf { query.isNotBlank() && it.length <= 22 && it.startsWith(query, ignoreCase = true) }?.drop(query.length)
 
         /** Reads like something to ask rather than something to find; the "Ask" row then comes first. */
         fun isQuestion(query: String): Boolean {

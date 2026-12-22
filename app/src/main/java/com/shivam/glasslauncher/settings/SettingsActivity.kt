@@ -127,7 +127,7 @@ private fun SettingsRoot(start: String, resumeTick: Int, onFinish: () -> Unit) {
     val toast = remember { GlassToastState() }
     val light = rememberGlassLight(settings.glass.tiltLighting)
     val bgRole = settings.glass.role(SurfaceKind.Background)
-    val crossBlur = rememberCrossWindowBlur(bgRole.blur ?: settings.glass.blurRadius)
+    val crossBlur = rememberCrossWindowBlur(bgRole.blur ?: settings.glass.sceneBlur)
     val wallpaperLayer = rememberGraphicsLayer()
     val hasWallpaper = settings.glass.wallpaperBackdrop && snapshot.image != null
     val backdrop = remember(hasWallpaper, snapshot) { Backdrop(if (hasWallpaper) listOf(wallpaperLayer) else emptyList(), snapshot) }
@@ -135,13 +135,13 @@ private fun SettingsRoot(start: String, resumeTick: Int, onFinish: () -> Unit) {
     BackHandler { nav.pop() }
 
     GlassTheme(settings.glass, light, snapshot.globalLuminance, backdrop) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalIconRenderer provides app.icons, LocalIconGeneration provides generation) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalIconRenderer provides app.icons, LocalIconGeneration provides generation) { com.shivam.glasslauncher.ui.glass.IphoneTextScale {
             Box(Modifier.fillMaxSize()) {
                 WallpaperBackdropLayer(snapshot, wallpaperLayer, hasWallpaper)
                 if (!crossBlur) {
                     val img = snapshot.image
                     if (img != null) {
-                        Image(img, null, Modifier.fillMaxSize().blur(settings.glass.blurRadius.dp), contentScale = ContentScale.Crop)
+                        Image(img, null, Modifier.fillMaxSize().blur(settings.glass.sceneBlur.dp), contentScale = ContentScale.Crop)
                     } else {
                         GlassSurface(Modifier.fillMaxSize(), shape = GlassShape.rounded(0.dp), backdrop = null, role = null, kind = SurfaceKind.Background)
                     }
@@ -161,7 +161,7 @@ private fun SettingsRoot(start: String, resumeTick: Int, onFinish: () -> Unit) {
                 }
                 GlassToastHost(toast)
             }
-        }
+        } }
     }
 }
 

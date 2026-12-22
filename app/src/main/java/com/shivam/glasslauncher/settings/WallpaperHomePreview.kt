@@ -40,12 +40,12 @@ internal fun WallpaperHomePreview(luminance: Float) {
             Column(Modifier.fillMaxSize().padding(top = 32.dp)) {
                 Box(Modifier.weight(1f)) {
                     HomeGridPage(page, layout.pages.getOrNull(page) ?: HomeLayout.emptyPage(), ctx, drag,
-                        PreviewCallbacks, null, blocked = layout.blockedCells(page), widgetLayer = { cellW, cellH ->
+                        PreviewCallbacks, null, blocked = layout.blockedCells(page), widgetLayer = { cellW, cellH, insets ->
                             layout.widgetsOn(page).forEach { placement ->
                                 val inst = widgets?.instances?.get(placement.id)
                                 val rect = placement.rect
                                 Box(Modifier.offset(cellW * rect.col, cellH * rect.row).size(cellW * rect.w, cellH * rect.h)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                    .padding(insets.side, insets.top, insets.side, insets.bottom)) {
                                     if (inst != null && inst.kind != WidgetKind.APP_WIDGET && inst.kind != WidgetKind.SMART_STACK) {
                                         WidgetContent(inst, Modifier.fillMaxSize(), WidgetSize.layoutFor(inst.kind, rect.w, rect.h))
                                     } else {

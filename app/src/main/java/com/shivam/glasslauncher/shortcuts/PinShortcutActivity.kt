@@ -86,9 +86,9 @@ private fun PinSheet(label: String, from: String, loadIcon: () -> ImageBitmap?, 
     val settings = app.settings.state.collectAsState().value ?: return
     val snapshot by app.wallpaper.snapshot.collectAsState()
     val light = rememberGlassLight(false)
-    rememberCrossWindowBlur(settings.glass.blurRadius)
+    rememberCrossWindowBlur(settings.glass.sceneBlur)
     val icon by produceState<ImageBitmap?>(null) { value = withContext(Dispatchers.Default) { loadIcon() } }
-    GlassTheme(settings.glass, light, snapshot.globalLuminance, null) {
+    GlassTheme(settings.glass, light, snapshot.globalLuminance, null) { com.shivam.glasslauncher.ui.glass.IphoneTextScale {
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f)), contentAlignment = Alignment.BottomCenter) {
             GlassSurface(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), shape = GlassShape.rounded(32.dp), role = null) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -112,5 +112,5 @@ private fun PinSheet(label: String, from: String, loadIcon: () -> ImageBitmap?, 
                 }
             }
         }
-    }
+    } }
 }

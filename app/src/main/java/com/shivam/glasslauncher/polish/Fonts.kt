@@ -1,15 +1,14 @@
 package com.shivam.glasslauncher.polish
 
 import android.content.Context
-import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.text.googlefonts.Font as GoogleFontFont
 import com.shivam.glasslauncher.R
 import com.shivam.glasslauncher.ui.glass.Inter
+import com.shivam.glasslauncher.ui.glass.InterFonts
+import com.shivam.glasslauncher.ui.glass.variableFonts
 
 /**
  * The font picker's catalogue.
@@ -21,7 +20,8 @@ import com.shivam.glasslauncher.ui.glass.Inter
  */
 object Fonts {
 
-    const val DEFAULT_ID = "gf:IBM Plex Sans"
+    /** The closest open font to iOS's San Francisco, whose licence doesn't allow it on Android. */
+    const val DEFAULT_ID = "inter"
     private const val PROVIDER_AUTHORITY = "com.google.android.gms.fonts"
     private const val PROVIDER_PACKAGE = "com.google.android.gms"
 
@@ -61,10 +61,7 @@ object Fonts {
 
     private val weights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
 
-    @OptIn(ExperimentalTextApi::class)
-    private fun variable(res: Int) = FontFamily(weights.map { w ->
-        Font(res, w, variationSettings = FontVariation.Settings(FontVariation.weight(w.weight)))
-    })
+    private fun variable(res: Int) = FontFamily(variableFonts(res))
 
     /** Resolves [id] to a family; downloadable ones fall back to the bundled fonts. */
     fun family(context: Context, id: String): FontFamily = when (id) {
@@ -80,15 +77,7 @@ object Fonts {
                 Inter
             } else {
                 val google = GoogleFont(name)
-                FontFamily(
-                    weights.map { w -> GoogleFontFont(googleFont = google, fontProvider = provider, weight = w) } +
-                        listOf(
-                            Font(R.font.inter_regular, FontWeight.Normal),
-                            Font(R.font.inter_medium, FontWeight.Medium),
-                            Font(R.font.inter_semibold, FontWeight.SemiBold),
-                            Font(R.font.inter_bold, FontWeight.Bold),
-                        ),
-                )
+                FontFamily(weights.map { w -> GoogleFontFont(googleFont = google, fontProvider = provider, weight = w) } + InterFonts)
             }
         }
     }

@@ -33,4 +33,12 @@ class SpotlightSearchTest {
         listOf("how far is the moon", "what is AQI", "best pizza near the train station", "is it raining?").forEach { assertEquals(it, true, SearchEngine.isQuestion(it)) }
         listOf("whatsapp", "wifi", "how", "google maps", "tax 2024.pdf", "whatsapp new chat").forEach { assertEquals(it, false, SearchEngine.isQuestion(it)) }
     }
+
+    @Test fun fieldFinishesTheTopHitsName() {
+        assertEquals("tsApp", SearchEngine.completion("wha", "WhatsApp"))
+        assertEquals("", SearchEngine.completion("whatsapp", "WhatsApp"))
+        assertEquals(null, SearchEngine.completion("app", "WhatsApp")) // found inside the name: nothing to finish
+        assertEquals(null, SearchEngine.completion("", "WhatsApp"))
+        assertEquals(null, SearchEngine.completion("a", "A name far too long for the field"))
+    }
 }

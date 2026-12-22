@@ -2,6 +2,8 @@ package com.shivam.glasslauncher.overlay
 
 import com.shivam.glasslauncher.overlay.notifications.NotifEntry
 import com.shivam.glasslauncher.overlay.notifications.NotificationGrouping
+import com.shivam.glasslauncher.overlay.notifications.chatName
+import com.shivam.glasslauncher.overlay.notifications.notificationTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -132,5 +134,41 @@ class NotificationGroupingTest {
         val call = usb.copy(key = "call", category = "call")
         val upload = n("upload", "com.drive", 2, clearable = false)
         assertEquals(listOf("usb"), NotificationGrouping.clearAllKeys(listOf(usb, call, upload)))
+    }
+
+    @Test
+    fun chatsAreTheirOwnCardsAndClearTheirSummaryLast() {
+        val family = n("m1", "com.chat", 10, group = "g").copy(conversation = "family")
+        val work = n("m2", "com.chat", 20, group = "g").copy(conversation = "work")
+        val summary = n("sum", "com.chat", 20, group = "g", summary = true)
+        val all = listOf(family, work, summary, n("promo", "com.chat", 5))
+        val stacks = NotificationGrouping.stacks(all)
+        assertEquals(listOf("m2", "m1", "promo"), stacks.map { it.latest.key })
+        // Another chat still needs the group's summary; the last one takes it along.
+        assertEquals(listOf("m2"), NotificationGrouping.dismissKeys(stacks[0], all))
+        val rest = all - work
+        assertEquals(listOf("m1", "sum"), NotificationGrouping.dismissKeys(NotificationGrouping.stacks(rest).first(), rest))
+    }
+
+    @Test
+    fun chatNameDropsTheUnreadCount() {
+        assertEquals("Family", chatName("Family (3 messages)"))
+        assertEquals("Family", chatName("Family (1 new message)"))
+        assertEquals("Trip (3 days)", chatName("Trip (3 days)"))
+    }
+
+    @Test
+    fun timesReadLikeIos() {
+        val zone = java.time.ZoneId.of("UTC")
+        fun at(s: String) = java.time.LocalDateTime.parse(s).atZone(zone).toInstant().toEpochMilli()
+        val now = at("2026-12-22T20:17:00")
+        fun t(s: String) = notificationTime(at(s), now, false, zone, java.util.Locale.US)
+        assertEquals("now", t("2026-12-22T20:16:30"))
+        assertEquals("25m ago", t("2026-12-22T19:52:00"))
+        assertEquals("2h ago", t("2026-12-22T18:10:00"))
+        assertEquals("12:09 PM", t("2026-12-22T12:09:00"))
+        assertEquals("Yesterday, 2:40 PM", t("2026-12-21T14:40:00"))
+        assertEquals("Sun, 10:08 PM", t("2026-12-20T22:08:00"))
+        assertEquals("1 Dec", t("2026-12-01T10:00:00"))
     }
 }

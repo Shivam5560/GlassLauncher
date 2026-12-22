@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -96,21 +96,17 @@ fun FolderIcon(folder: FolderItem, apps: Map<String, AppEntry>, size: Dp, highli
     }
 }
 
-/** Red glass notification badge. */
+/** iOS notification badge: flat red, [size] tall, the count at 60% of that. */
 @Composable
-fun NotificationBadge(count: Int, modifier: Modifier = Modifier) {
-    GlassSurface(
-        modifier = modifier.heightIn(min = 21.dp).widthIn(min = 21.dp),
-        shape = GlassShape.Capsule,
-        variant = GlassVariant.Clear,
-        tintOverride = GlassColors.Badge,
+fun NotificationBadge(count: Int, size: Dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier.height(size).widthIn(min = size).background(GlassColors.Badge, GlassShape.Capsule).padding(horizontal = size * 0.22f),
         contentAlignment = Alignment.Center,
-        role = null,
     ) {
+        val fontSize = with(LocalDensity.current) { (size * 0.6f).toSp() }
         Text(
             if (count > 99) "99+" else count.toString(),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            style = GlassType.Caption.copy(fontSize = GlassType.Caption.fontSize * 1.05f),
+            style = GlassType.Caption.copy(fontSize = fontSize, lineHeight = fontSize, letterSpacing = 0.sp),
             color = Color.White,
             maxLines = 1,
         )
@@ -129,7 +125,7 @@ fun IconLabel(text: String, lightWallpaper: Boolean, modifier: Modifier = Modifi
         style = GlassType.IconLabel.copy(
             fontSize = sizeSp.sp,
             lineHeight = (sizeSp * 1.2f).sp,
-            shadow = if (lightWallpaper) null else Shadow(Color(0x99000000), Offset(0f, 1f), 4f),
+            shadow = if (lightWallpaper) null else Shadow(Color(0x80000000), Offset(0f, 2f), 12f),
         ),
         color = if (lightWallpaper) Color(0xFF1C1C1E) else Color.White,
         maxLines = if (twoLines) 2 else 1,
@@ -293,7 +289,10 @@ fun BadgedIcon(
 ) {
     Box(modifier.size(iconSize).graphicsLayer { rotationZ = rotation }) {
         icon()
-        if (badgeCount > 0) NotificationBadge(badgeCount, Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-6).dp))
+        if (badgeCount > 0) {
+            val badge = iconSize * 0.4f
+            NotificationBadge(badgeCount, badge, Modifier.align(Alignment.TopEnd).offset(x = badge * 0.42f, y = -badge * 0.42f))
+        }
         if (showRemove) RemoveBadge(onRemove, Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = (-8).dp))
     }
 }

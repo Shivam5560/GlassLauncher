@@ -139,7 +139,10 @@ private fun GlassTuningScreen(nav: SettingsNav, settings: LauncherSettings) {
         delay(120)
         if (draft != settings.glass) app.settings.setGlass(draft)
     }
-    fun update(f: (GlassStyle) -> GlassStyle) { draft = f(draft) }
+    fun update(f: (GlassStyle) -> GlassStyle) {
+        // Off a preset's own numbers it is a custom look; the preset itself always stays as designed.
+        draft = f(draft).let { if (it == GlassStyle.applyPreset(it, it.preset)) it else it.copy(preset = com.shivam.glasslauncher.ui.glass.ThemePreset.Custom) }
+    }
     val shaderOk = remember { LiquidGlassShader.createEffectShader() != null }
 
     CompositionLocalProvider(LocalGlassStyle provides draft) {

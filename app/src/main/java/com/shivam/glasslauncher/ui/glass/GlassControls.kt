@@ -61,6 +61,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.clip
@@ -83,6 +84,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import kotlin.math.roundToInt
@@ -161,6 +163,8 @@ fun GlassIconButton(
     tint: Color? = null,
     tintGlyph: Color? = null,
     contentDescription: String = icon.name,
+    /** Symbol size as a share of the button. */
+    glyph: Float = 0.45f,
 ) {
     GlassSurface(
         modifier = modifier.size(size).semantics { this.contentDescription = contentDescription },
@@ -170,7 +174,7 @@ fun GlassIconButton(
         tintOverride = tint,
         contentAlignment = Alignment.Center,
     ) {
-        GlassIcon(icon, size = size * 0.45f, tint = tintGlyph ?: if (tint != null) Color.White else LocalGlassContentColor.current)
+        GlassIcon(icon, size = size * glyph, tint = tintGlyph ?: if (tint != null) Color.White else LocalGlassContentColor.current)
     }
 }
 
@@ -348,6 +352,9 @@ fun GlassTextField(
     height: Dp = 48.dp,
     /** Shown at the end while the field is empty, where the clear button goes once it isn't. */
     trailing: (@Composable () -> Unit)? = null,
+    /** What Return would finish the text to and do, highlighted after it: "tsApp" and "Open". */
+    completion: Pair<String, String>? = null,
+    textStyle: TextStyle = GlassType.Body,
 ) {
     GlassSurface(modifier = modifier.height(height), shape = shape, variant = variant, role = null, contentAlignment = Alignment.CenterStart) {
         val color = LocalGlassContentColor.current
@@ -357,7 +364,14 @@ fun GlassTextField(
                 Spacer(Modifier.width(8.dp))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) GlassText(placeholder, style = GlassType.Body, color = color.copy(alpha = 0.5f), maxLines = 1)
+                if (value.isEmpty()) GlassText(placeholder, style = textStyle, color = color.copy(alpha = 0.5f), maxLines = 1)
+                if (completion != null) Row(Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+                    GlassText(value, style = textStyle, color = Color.Transparent, maxLines = 1)
+                    Row(Modifier.background(color.copy(alpha = 0.14f), GlassShape.rounded(7.dp)).padding(top = 3.dp, bottom = 3.dp, end = 7.dp)) {
+                        GlassText(completion.first, style = textStyle, color = color, maxLines = 1)
+                        GlassText("  —  ${completion.second}", style = textStyle, color = color.copy(alpha = 0.4f), maxLines = 1)
+                    }
+                }
                 // Text set from outside (a tapped recent search) puts the cursor at its end, not the start.
                 var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
                 if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
@@ -365,7 +379,7 @@ fun GlassTextField(
                     value = field,
                     onValueChange = { field = it; if (it.text != value) onValueChange(it.text) },
                     singleLine = true,
-                    textStyle = GlassType.Body.copy(color = color),
+                    textStyle = textStyle.copy(color = color),
                     cursorBrush = SolidColor(currentAccent()),
                     keyboardOptions = keyboardOptions,
                     keyboardActions = keyboardActions,
@@ -437,7 +451,7 @@ fun screenTextShadow(color: Color): Shadow? =
 
 /** Stacks children vertically and draws a hairline between consecutive non-empty children. */
 @Composable
-private fun DividedColumn(dividerColor: Color, inset: Dp, content: @Composable () -> Unit) {
+internal fun DividedColumn(dividerColor: Color, inset: Dp, content: @Composable () -> Unit) {
     val dividers = remember { ArrayList<Int>() }
     Layout(
         content = content,
@@ -549,13 +563,12 @@ fun GlassSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -
     }
 }
 
-/** Vertical A–Z index scrubber on a Clear glass capsule. */
+/** Vertical A–Z index: bare letters at the edge, as on iOS. */
 @Composable
 fun GlassIndexScrubber(letters: List<String>, onLetter: (String) -> Unit, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
     var heightPx by remember { mutableFloatStateOf(1f) }
     var last by remember { mutableStateOf<String?>(null) }
-    var active by remember { mutableStateOf(false) }
     fun pick(y: Float) {
         if (letters.isEmpty()) return
         val i = ((y / heightPx) * letters.size).toInt().coerceIn(0, letters.size - 1)
@@ -566,30 +579,22 @@ fun GlassIndexScrubber(letters: List<String>, onLetter: (String) -> Unit, modifi
             onLetter(l)
         }
     }
-    GlassSurface(
-        modifier = modifier
+    Column(
+        modifier
             .width(26.dp)
             .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
             .pointerInput(letters) { detectTapGestures { pick(it.y) } }
             .pointerInput(letters) {
                 detectDragGestures(
-                    onDragStart = { active = true; pick(it.y) },
-                    onDragEnd = { active = false; last = null },
-                    onDragCancel = { active = false; last = null },
+                    onDragStart = { pick(it.y) },
+                    onDragEnd = { last = null },
+                    onDragCancel = { last = null },
                 ) { change, _ -> change.consume(); pick(change.position.y) }
             },
-        shape = GlassShape.Capsule,
-        variant = GlassVariant.Clear,
-        highlighted = active,
-        role = null,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Column(
-            Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            letters.forEach { GlassText(it, style = GlassType.Caption, maxLines = 1) }
-        }
+        letters.forEach { GlassText(it, style = GlassType.Caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = LocalScreenContentColor.current, maxLines = 1) }
     }
 }
 
@@ -598,7 +603,13 @@ fun GlassIndexScrubber(letters: List<String>, onLetter: (String) -> Unit, modifi
  * card or menu, so only the card is glass.
  */
 @Composable
-fun Modifier.glassPressable(onClick: () -> Unit, shape: androidx.compose.ui.graphics.Shape = GlassShape.Row, enabled: Boolean = true): Modifier {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.glassPressable(
+    onClick: () -> Unit,
+    shape: androidx.compose.ui.graphics.Shape = GlassShape.Row,
+    enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+): Modifier {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val content = LocalGlassContentColor.current
@@ -608,7 +619,7 @@ fun Modifier.glassPressable(onClick: () -> Unit, shape: androidx.compose.ui.grap
     )
     return this
         .clip(shape)
-        .clickable(interactionSource = interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+        .combinedClickable(interactions, indication = null, enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
         .drawBehind { drawRect(content.copy(alpha = highlight.value)) }
 }
 
@@ -620,8 +631,8 @@ fun GlassMenuRow(text: String, icon: ImageVector?, destructive: Boolean = false,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val color = if (destructive) GlassColors.Red else LocalGlassContentColor.current
-        GlassText(text, Modifier.weight(1f), style = GlassType.Body, color = color, maxLines = 2)
-        Spacer(Modifier.width(16.dp))
+        GlassText(text, Modifier.weight(1f), style = GlassType.Body.copy(fontSize = 16.sp), color = color, maxLines = 2)
+        Spacer(Modifier.width(12.dp))
         when {
             trailing != null -> trailing()
             icon != null -> GlassIcon(icon, size = 20.dp, tint = color)
@@ -634,17 +645,20 @@ fun GlassMenuRow(text: String, icon: ImageVector?, destructive: Boolean = false,
 fun GlassMenuPanel(content: @Composable ColumnScope.() -> Unit) {
     val style = LocalGlassStyle.current
     val panel = style.role(SurfaceKind.Panel)
-    val menuStyle = remember(style) {
+    val dark = LocalGlassDarkMode.current || LocalFallbackLuminance.current < 0.5f // light mode over a dark wallpaper too
+    val menuStyle = remember(style, dark) {
         style.copy(roles = style.roles + (SurfaceKind.Panel to panel.copy(
+            // At this strength the white of Liquid Glass turns milky and red text fades; iOS's dark menus are dark.
+            color = panel.color ?: GlassStyle.DARK_TINT.takeIf { dark && style.tintColor == GlassStyle.IOS_TINT },
             // Menus need a firmer material than decorative glass: every action stays legible.
             opacity = maxOf(panel.opacity ?: style.tintOpacity, 0.42f),
             shadow = if (panel.shadow > 0f) panel.shadow else 16f,
         )))
     }
     val scroll = rememberScrollState()
-    CompositionLocalProvider(LocalGlassStyle provides menuStyle) {
+    CompositionLocalProvider(LocalGlassStyle provides menuStyle) { IphoneTextScale {
         GlassSurface(
-            Modifier.width(280.dp).heightIn(max = 640.dp)
+            Modifier.width(310.dp).heightIn(max = 700.dp)
                 .semantics { paneTitle = "Actions"; isTraversalGroup = true },
             shape = GlassShape.rounded(26.dp), variant = GlassVariant.Regular,
             kind = SurfaceKind.Panel, role = null,
@@ -664,7 +678,7 @@ fun GlassMenuPanel(content: @Composable ColumnScope.() -> Unit) {
                 Column(Modifier.verticalScroll(scroll).padding(6.dp), content = content)
             }
         }
-    }
+    } }
 }
 
 /** The row of small icon actions at the top of an iOS menu; share the width with [Modifier.weight]. */

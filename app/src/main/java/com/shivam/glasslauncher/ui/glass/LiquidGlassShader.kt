@@ -14,8 +14,8 @@ import androidx.annotation.RequiresApi
  * Geometry: a rounded rectangle with superellipse corners (exponent `expo`), matching
  * [GlassShape]. Inside the `rim` band the backdrop is displaced towards the centre with a cubic
  * profile (flat centre, strong bend at the edge), red and blue are displaced by slightly
- * different amounts for chromatic aberration, and a directional rim light plus a soft sheen are
- * added from `light` (unit vector pointing at the light source in screen space).
+ * different amounts for chromatic aberration, and the edge lights up where it faces up or down,
+ * most on the side `light` points to (unit vector to the light source in screen space).
  */
 object LiquidGlassShader {
 
@@ -92,21 +92,16 @@ half4 main(float2 p) {
     float a = col.a * (1.0 - t) + t;
     rgb += brighten * 0.10 * a;
 
-    // lighting
-    float2 L = normalize(light);
-    float facing = dot(n, L);
-    // iOS 27: the rim darkens just inside the edge, so panels separate from what is behind them,
-    // and the glints on it are brighter but tighter around the light.
-    rgb *= 1.0 - 0.30 * exp(-inside / max(rim * 0.14, 1.0)) * (1.0 - 0.5 * brighten);
-    float lit = max(facing, 0.0);
-    float away = max(-facing, 0.0);
-    float rimLine = exp(-inside / 1.2);
-    float spec = rimLine * (0.13 + 0.80 * lit * lit + 0.34 * away * away);
-    float glow = x * x * (0.025 + 0.10 * max(facing, 0.0));
-    float2 uv = p / size - 0.5;
-    float s = clamp(dot(uv, L) + 0.5, 0.0, 1.0);
-    float sheen = s * s * s * 0.045;
-    float hl = (spec + glow + sheen) * specular * (1.0 + brighten * 0.5);
+    // Light, measured from iOS 27's Default glass: a hairline on the top and bottom edges that doubles
+    // what is behind it and fades out round the corners, where a thin dark line takes over on the sides.
+    float k = specular / 0.6;
+    float upDown = n.y * n.y * (0.85 + 0.30 * max(dot(n, normalize(light)), 0.0));
+    float sides = n.x * n.x;
+    float line = exp(-inside / 1.7);
+    rgb *= 1.0 + k * (upDown * (1.05 * line + 0.10 * exp(-inside / 9.0)) + sides * 0.12 * exp(-inside / 5.0));
+    rgb *= 1.0 - min(k * 0.60 * sides * exp(-inside / 0.9), 0.9);
+    // Over black there is nothing to double: a little of its own light keeps the edge visible.
+    float hl = k * (upDown * 0.10 + sides * 0.03) * line;
     rgb += hl;
     a = a + hl * (1.0 - a);
     rgb = min(rgb, float3(a));

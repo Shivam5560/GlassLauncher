@@ -135,14 +135,23 @@ private fun GlobalAppearanceScreen(nav: SettingsNav, settings: LauncherSettings)
                     // iOS 27's Liquid Glass slider: one control for all the glass, from see-through to tinted.
                     if (draft.liquidEffects && draft.preset != ThemePreset.Amoled) {
                         GlassSliderRow("Clear to Tinted", draft.tintOpacity.coerceIn(0f, 0.6f), 0f..0.6f, {
-                            when { it < 0.04f -> "More clear"; it <= 0.12f -> "Default"; else -> "More tinted" }
-                        }) { draft = draft.copy(tintOpacity = it) }
+                            when { it < 0.10f -> "More clear"; it <= 0.18f -> "Default"; else -> "More tinted" }
+                        }) { v ->
+                            // Default is iOS's own glass exactly; past it the glass turns darker, not whiter, as on iOS.
+                            draft = if (v in 0.10f..0.18f) GlassStyle.applyPreset(draft, ThemePreset.Liquid)
+                            else draft.copy(tintOpacity = v, tintColor = if (v > 0.18f) GlassStyle.DARK_TINT else GlassStyle.IOS_TINT, preset = ThemePreset.Custom)
+                        }
                     }
                 }
             }
             item("icons") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val packName = remember(settings.iconPack) {
+                    if (settings.iconPack.isEmpty()) "System icons"
+                    else context.packageManager.run { runCatching { getApplicationLabel(getApplicationInfo(settings.iconPack, 0)).toString() }.getOrDefault(settings.iconPack) }
+                }
                 GlassListGroup(title = "Icon appearance", footer = "Shape applies to icons Glass draws itself; icon pack artwork keeps its own shape.") {
-                    GlassRow("Icon pack", subtitle = settings.iconPack.ifEmpty { "System icons" }, icon = GlassIcons.Grid, iconTint = GlassColors.Orange, onClick = { nav.push("iconpack") })
+                    GlassRow("Icon pack", subtitle = packName, icon = GlassIcons.Grid, iconTint = GlassColors.Orange, onClick = { nav.push("iconpack") })
                     GlassRow("Icon style", subtitle = "Light, dark or tinted pack artwork", icon = GlassIcons.Palette, iconTint = Color(0xFF30D158), onClick = { nav.push("iconstyle") })
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         GlassText("Adaptive shape", style = GlassType.Callout)
@@ -154,7 +163,7 @@ private fun GlobalAppearanceScreen(nav: SettingsNav, settings: LauncherSettings)
                     GlassSwitchRow("Dock background", look.dockGlass, { look = look.copy(dockGlass = it) })
                     GlassSwitchRow("Labels on Home", settings.showLabels, { app.settings.setShowLabels(it) })
                     GlassSwitchRow("Labels in the drawer", look.drawerLabels, { look = look.copy(drawerLabels = it) })
-                    GlassSliderRow("Label size", look.labelSize, 9f..15f, { "%.1f sp".format(it) }) { look = look.copy(labelSize = it) }
+                    GlassSliderRow("Label size", look.labelSize, 9f..18f, { "%.1f sp".format(it) }) { look = look.copy(labelSize = it) }
                     GlassSwitchRow("Two-line labels", look.twoLineLabels, { look = look.copy(twoLineLabels = it) })
                 }
             }

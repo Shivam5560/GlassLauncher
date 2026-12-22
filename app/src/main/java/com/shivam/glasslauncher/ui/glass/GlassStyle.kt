@@ -96,21 +96,21 @@ data class RoleStyle(
  * User-tunable parameters shared by every [GlassSurface]. Persisted by the settings repository and
  * provided through [LocalGlassStyle]. All lengths are in dp.
  *
- * Phase 5 defaults are toned down (refraction 0.3, chroma 0.15, specular 0.45) and the tint is
- * darker so white text stays legible; text colour is picked by contrast in [GlassSurface].
+ * The defaults are iOS 27's own; text colour is picked by contrast in [GlassSurface].
  */
 @Immutable
 data class GlassStyle(
     /** Variant used by large panels. Small controls always use [GlassVariant.Clear]. */
     val variant: GlassVariant = GlassVariant.Regular,
-    val blurRadius: Float = 24f,
+    val blurRadius: Float = 6f,
     /** ARGB base tint; its alpha is ignored in favour of [tintOpacity]. */
-    val tintColor: Int = 0xFF16171D.toInt(),
+    val tintColor: Int = IOS_TINT,
     /**
-     * Liquid Glass default is 8% (clear glass). Thin glass gets a legibility scrim in GlassSurface
-     * (see [Contrast.legibilityScrim]) so text stays AA over bright wallpapers.
+     * iOS 27's "Default" Liquid Glass, measured from an iPhone: a 14% white lift over a light blur.
+     * Thin glass gets a legibility scrim in GlassSurface (see [Contrast.legibilityScrim]) so text
+     * stays AA over bright wallpapers.
      */
-    val tintOpacity: Float = 0.08f,
+    val tintOpacity: Float = 0.14f,
     /** Strength of the rim light, inner glow and sheen (0..1). */
     val specular: Float = 0.6f,
     /** Lens displacement strength (0..1). */
@@ -118,7 +118,7 @@ data class GlassStyle(
     /** Width of the curved rim where refraction happens. */
     val rimWidth: Float = 16f,
     /** Colour fringing on the rim (0..1). */
-    val chromaticAberration: Float = 0.12f,
+    val chromaticAberration: Float = 0.06f,
     val tone: GlassTone = GlassTone.Dark,
     /** Specular angle follows the device tilt. */
     val tiltLighting: Boolean = false,
@@ -136,14 +136,17 @@ data class GlassStyle(
 ) {
     fun role(kind: SurfaceKind): RoleStyle = roles[kind] ?: RoleStyle()
 
+    /** Blur of a whole screen behind Spotlight, folders and Settings: iOS keeps that heavy however clear its panels are. */
+    val sceneBlur: Float get() = if (blurRadius <= 0f) 0f else maxOf(blurRadius, 24f)
+
     /**
      * Tint opacity a role uses when the user has not set one. The dim behind the drawer is firm;
      * everything else, widgets included, follows the global [tintOpacity] so widgets match the background glass.
      */
     fun defaultOpacity(kind: SurfaceKind): Float = when (kind) {
         SurfaceKind.Background -> 0.5f
-        // Widgets are thinner than panels so the wallpaper colour shows through the glass.
-        SurfaceKind.Widget -> tintOpacity * 0.6f
+        // Liquid Glass is one material everywhere; the denser looks keep widgets thinner than panels.
+        SurfaceKind.Widget -> if (preset == ThemePreset.Liquid) tintOpacity else tintOpacity * 0.6f
         else -> tintOpacity
     }
 
@@ -172,11 +175,16 @@ data class GlassStyle(
     }
 
     companion object {
+        /** Liquid Glass brightens what is behind it; the frosted and solid looks sit on a dark tint. */
+        const val IOS_TINT: Int = -1
+        const val DARK_TINT: Int = 0xFF16171D.toInt()
+
         /** Applies a preset's material values, keeping colours, roles and other choices. */
         fun applyPreset(base: GlassStyle, preset: ThemePreset): GlassStyle {
             val d = GlassStyle()
             // Leaving AMOLED drops its black overrides so the other looks get their own colours back.
-            val base = if (base.preset == ThemePreset.Amoled && preset != ThemePreset.Amoled) base.copy(roles = emptyMap(), tintColor = d.tintColor) else base
+            val unroled = if (base.preset == ThemePreset.Amoled && preset != ThemePreset.Amoled) base.copy(roles = emptyMap(), tintColor = DARK_TINT) else base
+            val base = if (unroled.tintColor == IOS_TINT && preset != ThemePreset.Custom) unroled.copy(tintColor = DARK_TINT) else unroled
             return when (preset) {
                 // True black for OLED: black panels and dim, no blur or wallpaper behind them, a faint lens for the edges.
                 ThemePreset.Amoled -> base.copy(
@@ -193,7 +201,7 @@ data class GlassStyle(
                     specular = 0.3f, liquidEffects = false, wallpaperBackdrop = true,
                 )
                 ThemePreset.Liquid -> base.copy(
-                    preset = preset, blurRadius = d.blurRadius, tintOpacity = d.tintOpacity, refraction = d.refraction,
+                    preset = preset, blurRadius = d.blurRadius, tintColor = d.tintColor, tintOpacity = d.tintOpacity, refraction = d.refraction,
                     chromaticAberration = d.chromaticAberration, specular = d.specular, liquidEffects = true, wallpaperBackdrop = true,
                 )
                 ThemePreset.Custom -> base.copy(preset = preset)
@@ -202,7 +210,7 @@ data class GlassStyle(
     }
 }
 
-private const val MIN_CLEAR_TINT = 0.06f
+private const val MIN_CLEAR_TINT = 0.03f
 
 @Immutable
 data class ResolvedGlass(

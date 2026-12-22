@@ -241,7 +241,10 @@ class SettingsRepository(private val context: Context, private val scope: Corout
                 widgetCornerRadius = p[K.widgetRadius] ?: d.glass.widgetCornerRadius,
                 appWidgetOpacity = p[K.appWidgetOpacity] ?: d.glass.appWidgetOpacity,
                 preset = p[K.preset]?.let { v -> ThemePreset.entries.firstOrNull { it.name == v } } ?: d.glass.preset,
-            ),
+            ).let { g ->
+                // The look itself, not the numbers saved when it was picked: an older Glass saved darker, blurrier ones.
+                if (g.preset == ThemePreset.Liquid) GlassStyle.applyPreset(g, ThemePreset.Liquid) else g
+            },
             gestures = GestureSettings(
                 bottomEnabled = p[K.gBottom] ?: d.gestures.bottomEnabled,
                 leftEnabled = p[K.gLeft] ?: d.gestures.leftEnabled,

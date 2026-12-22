@@ -26,7 +26,7 @@ import com.shivam.glasslauncher.ui.glass.GlassShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** App icons for notifications and the island (plain system icons, cached). */
+/** Plain system icons for packages without a Home icon (system services), cached. */
 object OverlayAppIcons {
     private val cache = LruCache<String, ImageBitmap>(64)
 
@@ -46,8 +46,11 @@ object OverlayAppIcons {
 fun OverlayAppIcon(pkg: String, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val px = (size.value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-    val bmp by produceState(OverlayAppIcons.cached(pkg, px), pkg, px) {
-        value = withContext(Dispatchers.IO) { OverlayAppIcons.get(context, pkg, px) }
+    // The icon from Home, pack and style included, as on iOS.
+    val app = com.shivam.glasslauncher.GlassApp.from(context)
+    val entry = androidx.compose.runtime.remember(pkg) { app.apps.apps.value.firstOrNull { it.packageName == pkg } }
+    val bmp by produceState(if (entry != null) app.icons.cached(entry, px) else OverlayAppIcons.cached(pkg, px), pkg, px) {
+        value = if (entry != null) app.icons.icon(entry, px) else withContext(Dispatchers.IO) { OverlayAppIcons.get(context, pkg, px) }
     }
     val b = bmp
     if (b != null) {

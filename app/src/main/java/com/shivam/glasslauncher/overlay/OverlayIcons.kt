@@ -18,6 +18,7 @@ object OverlayIcons {
             paths.forEach { d ->
                 addPath(
                     pathData = addPathNodes(d),
+                    pathFillType = if (fill) androidx.compose.ui.graphics.PathFillType.EvenOdd else androidx.compose.ui.graphics.PathFillType.NonZero,
                     fill = if (fill) SolidColor(Color.White) else null,
                     stroke = if (fill) null else SolidColor(Color.White),
                     strokeLineWidth = 1.8f,
@@ -52,6 +53,9 @@ object OverlayIcons {
     )
     val Clock = icon("clock", "M12,3a9,9 0 1,0 0,18a9,9 0 1,0 0,-18z", "M12,7V12L15.5,14")
     val Timer = icon("timer", "M12,7.5a6.5,6.5 0 1,0 0,13a6.5,6.5 0 1,0 0,-13z", "M12,10.5V14L14.2,15.5", "M10,3H14", "M12,3V7.5")
+    /** Solid ones for Notification Centre's corner buttons, as on iOS. */
+    val FlashlightFill = icon("flashlight", "M8,2.5H16V5H8Z M8,6.4H16C16,8.6 14.2,9.4 14.2,11.4V20C14.2,21 13.6,21.5 12.8,21.5H11.2C10.4,21.5 9.8,21 9.8,20V11.4C9.8,9.4 8,8.6 8,6.4Z M12,12.2a1.1,1.1 0 1,0 0,2.2a1.1,1.1 0 1,0 0,-2.2z", fill = true)
+    val CameraFill = icon("camera", "M8.6,4.6H15.4L17,7H19.4C20.8,7 21.8,8 21.8,9.4V17.2C21.8,18.6 20.8,19.6 19.4,19.6H4.6C3.2,19.6 2.2,18.6 2.2,17.2V9.4C2.2,8 3.2,7 4.6,7H7Z M12,8.6a4.4,4.4 0 1,0 0,8.8a4.4,4.4 0 1,0 0,-8.8z M12,10.2a2.8,2.8 0 1,1 0,5.6a2.8,2.8 0 1,1 0,-5.6z", fill = true)
     val Camera = icon("camera", "M3.5,8H7.5L9,5.5H15L16.5,8H20.5V19H3.5Z", "M12,10a3.5,3.5 0 1,0 0,7a3.5,3.5 0 1,0 0,-7z")
     val Qr = icon("qr", "M4,4h6v6h-6z", "M14,4h6v6h-6z", "M4,14h6v6h-6z", "M14,14h2.5", "M14,17.5V20", "M17.5,17.5H20V14", "M17,20H20")
     val Play = icon("play", "M7.5,4.8L19,12L7.5,19.2Z", fill = true)

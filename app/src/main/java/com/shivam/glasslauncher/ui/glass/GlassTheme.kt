@@ -16,9 +16,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import android.content.Context
+import androidx.compose.ui.text.font.AndroidFont
+import androidx.compose.ui.text.font.FontLoadingStrategy
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.shivam.glasslauncher.R
 
@@ -65,24 +74,64 @@ object GlassColors {
     val SecondaryOnLight = Color(0x993C3C43)
 }
 
-val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
-)
+/**
+ * One weight of a bundled variable font, made with the platform's font builder. Compose sets the axes on a Paint
+ * instead, which HyperOS (Android 16) ignores: every weight came out as the file's default one.
+ */
+private data class VariableFont(val res: Int, override val weight: FontWeight, val axes: String) :
+    AndroidFont(FontLoadingStrategy.Blocking, Loader, FontVariation.Settings()) {
+    override val style get() = FontStyle.Normal
 
-/** iOS-like type ramp (Inter by default, or the font picked in Settings), with slightly tightened tracking like SF Pro. */
+    private object Loader : TypefaceLoader {
+        override fun loadBlocking(context: Context, font: AndroidFont): android.graphics.Typeface {
+            font as VariableFont
+            val built = android.graphics.fonts.Font.Builder(context.resources, font.res)
+                .setWeight(font.weight.weight).setFontVariationSettings("'wght' ${font.weight.weight}${font.axes}").build()
+            return android.graphics.Typeface.CustomFallbackBuilder(android.graphics.fonts.FontFamily.Builder(built).build())
+                .setStyle(built.style).setSystemFallback("sans-serif").build()
+        }
+        override suspend fun awaitLoad(context: Context, font: AndroidFont) = loadBlocking(context, font)
+    }
+}
+
+/** The weights Glass uses of the variable font [res]; [axes] adds other settings, such as ", 'opsz' 32". */
+fun variableFonts(res: Int, axes: String = ""): List<Font> =
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { VariableFont(res, it, axes) }
+
+/** Inter's optical sizes: 14 is drawn for text, 32 for titles, like SF Pro Text and Display. */
+val InterFonts = variableFonts(R.font.inter, ", 'opsz' 14")
+val Inter = FontFamily(InterFonts)
+private val InterDisplay = FontFamily(variableFonts(R.font.inter, ", 'opsz' 32"))
+
+/**
+ * iOS's type ramp (Inter by default, or the font picked in Settings). The tracking makes Inter as wide as SF Pro
+ * is on an iPhone, measured from a recording: small text is spaced out, titles are not.
+ */
 object GlassType {
-    val LargeTitle get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.Bold, fontSize = 32.sp, letterSpacing = (-0.6).sp)
-    val Title get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-0.4).sp)
-    val Headline get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, letterSpacing = (-0.3).sp)
-    val Body get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.Normal, fontSize = 17.sp, letterSpacing = (-0.3).sp)
-    val Callout get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = (-0.2).sp)
-    val Subhead get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = (-0.05).sp)
-    val Footnote get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp)
-    val Caption get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.05.sp)
-    val IconLabel get() = TextStyle(fontFamily = GlassRuntimeTheme.fontFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, letterSpacing = (-0.05).sp)
+    private val text get() = GlassRuntimeTheme.fontFamily
+    private val display get() = text.let { if (it === Inter) InterDisplay else it }
+
+    val LargeTitle get() = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 32.sp, letterSpacing = 0.sp)
+    val Title get() = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 0.sp)
+    val Headline get() = TextStyle(fontFamily = text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, letterSpacing = 0.005.em)
+    val Body get() = TextStyle(fontFamily = text, fontWeight = FontWeight.Normal, fontSize = 17.sp, letterSpacing = 0.005.em)
+    val Callout get() = TextStyle(fontFamily = text, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = 0.015.em)
+    val Subhead get() = TextStyle(fontFamily = text, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.02.em)
+    val Footnote get() = TextStyle(fontFamily = text, fontWeight = FontWeight.Normal, fontSize = 13.sp, letterSpacing = 0.02.em)
+    val Caption get() = TextStyle(fontFamily = text, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.025.em)
+    val IconLabel get() = TextStyle(fontFamily = text, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, letterSpacing = 0.03.em)
+}
+
+/**
+ * [GlassType] is in iPhone points and an iPhone is 393 points wide: this gives text the same share of a wider
+ * screen, on top of the phone's own text size. For menus, dialogs and Settings; widgets and Home size their own
+ * text. Nesting changes nothing.
+ */
+@Composable
+fun IphoneTextScale(content: @Composable () -> Unit) {
+    val config = LocalConfiguration.current
+    val scale = (minOf(config.screenWidthDp, config.screenHeightDp) / 393f).coerceIn(1f, 1.25f)
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, config.fontScale * scale), content = content)
 }
 
 /**

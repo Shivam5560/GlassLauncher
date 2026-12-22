@@ -5,12 +5,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import android.content.Intent
 import android.provider.Settings
 import android.text.format.DateFormat
-import android.text.format.DateUtils
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -65,6 +67,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.shivam.glasslauncher.overlay.OverlayAppIcon
 import com.shivam.glasslauncher.overlay.OverlayIcons
@@ -91,13 +95,21 @@ import com.shivam.glasslauncher.ui.glass.SurfaceKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Date
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** Where iOS puts things on its lock screen, scaled to this screen's width (1 pt is about 1.24 dp on it). */
+private val ClockTop = 141.dp
+private val ClockCompact = 116.dp
+private val ClockStretch = 315.dp
+private val ClockBottomGap = 14.dp
+/** How far below the last full card the next ones are kept ready to be tucked behind it. */
+private val PileReach = 150.dp
+private val CardRadius = 28.dp
+
 /**
- * A wallpaper-backed inbox with app stacks, live media, inline actions and a separate bottom bar.
- * The scroll viewport ends above the controls, including when the reply keyboard is open.
+ * iOS 27's Notification Centre: the wallpaper sharp behind it, numerals that stretch as you pull down, what
+ * arrived since the last visit first, and the rest under "Notification Centre". Each chat is its own card.
  */
 @Composable
 fun NotificationCenterPanel(host: PanelHost, progress: Float) {
@@ -107,16 +119,20 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
     val connected by NotificationHub.connected.collectAsState()
     val media by MediaHub.state.collectAsState()
     var expanded by remember { mutableStateOf(emptySet<String>()) }
-    // iOS 26 has no filter chips: everything is one list.
-    val filtered = entries
-    val stacks = remember(filtered, expanded) { NotificationGrouping.stacks(filtered, expanded) }
+    val seenAt = remember { NotificationHub.seenAt }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { NotificationHub.seenAt = System.currentTimeMillis() } }
+    val (fresh, older) = remember(entries, expanded) {
+        val (new, old) = NotificationGrouping.visible(entries).partition { it.postTime > seenAt }
+        NotificationGrouping.stacks(new, expanded) to NotificationGrouping.stacks(old, expanded)
+    }
     val reducedMotion = remember(context) { com.shivam.glasslauncher.widgets.reducedMotion(context) }
 
     val wallpaper by GlassApp.from(context).wallpaper.snapshot.collectAsState()
     val panelDim = remember(wallpaper) {
         PremiumDim.alphaFor(wallpaper.luminance(0f, 0f, wallpaper.screenWidth.toFloat(), wallpaper.screenHeight.toFloat()))
     }
-    // iOS 26 keeps the wallpaper sharp behind Notification Centre; only a faint dim for text.
+    val weather = rememberLockWeather()
+    // iOS keeps the wallpaper sharp behind Notification Centre; only a faint dim for text.
     OverlayWallpaperBackdrop(wallpaper, drawToScreen = true, dimAlpha = 0.12f) {
         Box(
             Modifier
@@ -126,12 +142,46 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
                 .imePadding()
                 .pointerInput(Unit) { detectTapGestures(onTap = { host.close() }) },
         ) {
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            // Opens with the clock short, like iOS; pulling down uncovers the rest of it. With only a few
+            // cards the list can't scroll that far, and the clock fills the space instead.
+            val stretchPx = with(androidx.compose.ui.platform.LocalDensity.current) { ClockStretch.roundToPx() }
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState(0, stretchPx)
+
+            fun androidx.compose.foundation.lazy.LazyListScope.cards(prefix: String, stacks: List<NotifStack>) = stacks.forEachIndexed { index, stack ->
+                if (stack.expanded) {
+                    item("$prefix:h:" + stack.id) {
+                        Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GlassText(stack.appLabel, Modifier.weight(1f), style = HeadingStyle.copy(fontSize = 22.sp), color = Color.White, maxLines = 1)
+                            GlassChip("Show less", selected = false, onClick = { expanded = expanded - stack.id })
+                            Spacer(Modifier.width(8.dp))
+                            val keys = NotificationGrouping.dismissKeys(stack, entries)
+                            if (keys.isNotEmpty()) GlassIconButton(GlassIcons.Close, onClick = { NotificationHub.dismissAll(keys) }, size = 40.dp, contentDescription = "Clear notifications from ${stack.appLabel}")
+                        }
+                    }
+                    items(stack.items, key = { "$prefix:" + it.key }) { e ->
+                        Box(Modifier.animateItem().scrollStack(listState, "$prefix:" + e.key)) {
+                            SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(listOf(e.key)) }, enabled = e.canDismiss) {
+                                NotificationCard(e, host, showActions = true, onClick = { if (NotificationHub.open(context, e.key)) host.close() }, kind = SurfaceKind.Panel)
+                            }
+                        }
+                    }
+                } else {
+                    val key = "$prefix:s:" + stack.id
+                    item(key) {
+                        Box(Modifier.animateItem().scrollStack(listState, key).then(if (reducedMotion) Modifier else Modifier.cascade(progress, index))) {
+                            SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(NotificationGrouping.dismissKeys(stack, entries)) }, enabled = stack.clearableKeys.isNotEmpty()) {
+                                CollapsedStack(stack, host, onExpand = { expanded = expanded + stack.id }, kind = SurfaceKind.Panel)
+                            }
+                        }
+                    }
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 118.dp)
+                    .padding(bottom = (if (weather != null) 274.dp else 182.dp) - PileReach)
                     .graphicsLayer {
                         alpha = progress.coerceIn(0f, 1f)
                         // Per-draw alpha: the default strategy rendered the whole list into a
@@ -140,8 +190,8 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
                         translationY = -(1f - progress) * 120.dp.toPx()
                         transformOrigin = TransformOrigin(0f, 0f)
                     },
-                contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 0.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 0.dp, bottom = PileReach),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
             ) {
                 item("clock") { LockClock(listState, onSwitch = { host.switchPanel() }) }
                 if (!connected) {
@@ -161,60 +211,74 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
                 }
                 val m = media
                 if (m != null) item("media") { MediaCard(m, host, SurfaceKind.Panel) }
-                // "Notification Centre" with a round clear button, as on iOS 26.
+                if (older.isNotEmpty()) cards("new", fresh)
                 item("title") {
-                    Row(Modifier.fillMaxWidth().padding(start = 9.dp, end = 0.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        GlassText("Notification Centre", Modifier.weight(1f), style = GlassType.Title.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium), color = Color.White, maxLines = 1)
+                    Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        GlassText("Notification Centre", Modifier.weight(1f), style = HeadingStyle, color = Color.White, maxLines = 1)
                         // Include dismissible summaries so a cleared group cannot return as an empty pile.
-                        val clear = filtered.filter { !it.isMedia && it.canDismiss }.map { it.key }
-                        if (clear.isNotEmpty()) GlassIconButton(GlassIcons.Close, onClick = { NotificationHub.dismissAll(clear) }, size = 33.dp, contentDescription = "Clear all notifications")
+                        val clear = entries.filter { !it.isMedia && it.canDismiss }.map { it.key }
+                        if (clear.isNotEmpty()) GlassIconButton(GlassIcons.Close, onClick = { NotificationHub.dismissAll(clear) }, size = 40.dp, contentDescription = "Clear all notifications")
                     }
                 }
-                stacks.forEach { stack ->
-                    if (stack.expanded) {
-                        item("h:" + stack.packageName) {
-                            Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                GlassText(stack.appLabel, Modifier.weight(1f), style = GlassType.Headline, color = Color.White, maxLines = 1)
-                                GlassChip("Show less", selected = false, onClick = { expanded = expanded - stack.packageName })
-                                Spacer(Modifier.width(8.dp))
-                                if (appKeys(filtered, stack.packageName).isNotEmpty()) GlassIconButton(GlassIcons.Close, onClick = { NotificationHub.dismissAll(appKeys(filtered, stack.packageName)) }, size = 34.dp, contentDescription = "Clear notifications from ${stack.appLabel}")
-                            }
-                        }
-                        items(stack.items, key = { it.key }) { e ->
-                            Box(Modifier.animateItem().scrollStack(listState, e.key)) {
-                                SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(listOf(e.key)) }, enabled = e.canDismiss) {
-                                    NotificationCard(e, host, showActions = true, onClick = { if (NotificationHub.open(context, e.key)) host.close() }, kind = SurfaceKind.Panel)
-                                }
-                            }
-                        }
-                    } else {
-                        item("s:" + stack.packageName) {
-                            Box(Modifier.animateItem().scrollStack(listState, "s:" + stack.packageName).then(if (reducedMotion) Modifier else Modifier.cascade(progress, stacks.indexOf(stack)))) {
-                                SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(appKeys(filtered, stack.packageName)) }, enabled = stack.clearableKeys.isNotEmpty()) {
-                                    CollapsedStack(stack, host, onExpand = { expanded = expanded + stack.packageName }, kind = SurfaceKind.Panel)
-                                }
-                            }
-                        }
-                    }
-                }
-                if (connected && stacks.isEmpty()) {
+                // Everything is new: the heading (and its clear button) goes first instead of trailing after the list.
+                if (older.isEmpty()) cards("new", fresh) else cards("old", older)
+                if (connected && fresh.isEmpty() && older.isEmpty()) {
                     item("empty") {
-                        GlassText("No older notifications", Modifier.fillMaxWidth().padding(top = 18.dp), style = GlassType.Subhead.copy(textAlign = TextAlign.Center), color = Color.White.copy(alpha = 0.6f))
+                        GlassText("No older notifications", Modifier.fillMaxWidth().padding(top = 12.dp), style = GlassType.Callout.copy(textAlign = TextAlign.Center), color = Color.White.copy(alpha = 0.6f))
                     }
                 }
             }
-            QuickButtons(host, Modifier.align(Alignment.BottomCenter).padding(start = 48.dp, end = 48.dp, bottom = 36.dp).graphicsLayer { alpha = progress.coerceIn(0f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha })
+            val fade = Modifier.graphicsLayer { alpha = progress.coerceIn(0f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+            if (weather != null) LockWeather(weather, Modifier.align(Alignment.BottomStart).padding(start = 41.dp, bottom = 160.dp).then(fade))
+            QuickButtons(host, Modifier.align(Alignment.BottomCenter).padding(start = 57.dp, end = 57.dp, bottom = 62.dp).then(fade))
         }
     }
 }
 
+/** Keeps the full line height around single lines too, so a name and the text under it are spaced like the text. */
+private val EvenLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+private val HeadingStyle get() = GlassType.Title.copy(fontSize = 33.sp, letterSpacing = 0.008.em, fontWeight = FontWeight.Normal, shadow = com.shivam.glasslauncher.ui.glass.screenTextShadow(Color.White))
+
+/** Temperature, sky and range for the lock-screen widget, or null until the weather widget has been set up. */
+@Composable
+private fun rememberLockWeather(): Triple<androidx.compose.ui.graphics.vector.ImageVector, String, List<String>>? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repo = remember { com.shivam.glasslauncher.widgets.WeatherRepository.get(context) }
+    val state by repo.state.collectAsState()
+    val prefs by repo.prefs.weather.collectAsState()
+    LaunchedEffect(Unit) { repo.refreshIfStale() }
+    val data = state.data ?: return null
+    val f = prefs?.fahrenheit == true
+    fun t(c: Double) = com.shivam.glasslauncher.widgets.WeatherCodes.display(c, f)
+    val sky = com.shivam.glasslauncher.widgets.WeatherCodes
+    return Triple(
+        com.shivam.glasslauncher.widgets.WidgetGlyphs.weather(sky.glyph(data.current.code, data.current.isDay)),
+        "${t(data.current.tempC)}°",
+        listOfNotNull(sky.description(data.current.code), data.daily.firstOrNull()?.let { "H:${t(it.maxC)}° L:${t(it.minC)}°" }),
+    )
+}
+
+@Composable
+private fun LockWeather(w: Triple<androidx.compose.ui.graphics.vector.ImageVector, String, List<String>>, modifier: Modifier) {
+    val style = GlassType.Body.copy(fontSize = 18.sp, lineHeight = 27.sp, lineHeightStyle = EvenLines, fontWeight = FontWeight.Medium, shadow = com.shivam.glasslauncher.ui.glass.screenTextShadow(Color.White))
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlassIcon(w.first, size = 22.dp, tint = Color.White)
+            Spacer(Modifier.width(6.dp))
+            GlassText(w.second, style = style.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+        }
+        w.third.forEachIndexed { i, line -> GlassText(line, style = style, color = Color.White.copy(alpha = if (i == 0) 0.95f else 0.6f), maxLines = 1) }
+    }
+}
+
 /**
- * iOS 26 lock-screen header: the date over tall glass numerals. As cards scroll up it shrinks, lifts and
- * fades, like the clock giving way to Notification Centre.
+ * The date over glass numerals. The first [ClockStretch] of scrolling shortens the digits with the date held
+ * in place; after that the clock scrolls away with the cards.
  */
 @Composable
 private fun LockClock(state: androidx.compose.foundation.lazy.LazyListState, onSwitch: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -223,38 +287,34 @@ private fun LockClock(state: androidx.compose.foundation.lazy.LazyListState, onS
         }
     }
     val time = remember(now) { DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", now).toString() }
-    val date = remember(now) { DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), Date(now)).toString() }
+    val date = remember(now) { DateFormat.format("EEE d MMM", Date(now)).toString() }
+    val stretch = with(density) { ClockStretch.toPx() }
+    val compact = with(density) { ClockCompact.toPx() }
+    /** Pixels of the clock scrolled away, counting only the stretch. */
+    fun squeezed() = if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat().coerceIn(0f, stretch) else stretch
     Box(
-        Modifier.fillMaxWidth().graphicsLayer {
-            val off = if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else size.height
-            val p = (off / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            val sc = 1f - 0.3f * p
-            scaleX = sc; scaleY = sc
-            translationY = off * 0.45f
-            alpha = 1f - p
-            transformOrigin = TransformOrigin(0.5f, 0f)
-        },
+        Modifier.fillMaxWidth().height(ClockTop + ClockCompact + ClockStretch + ClockBottomGap)
+            .graphicsLayer {
+                translationY = squeezed()
+                val gone = if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset - stretch else size.height
+                alpha = 1f - (gone / (compact * 1.8f)).coerceIn(0f, 1f)
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            }
+            .semantics(mergeDescendants = false) { contentDescription = "$time, $date" },
     ) {
-        // Date below the camera row (iOS: ~11% of the height), clock right under it; nothing shares the island's row.
-        Column(Modifier.fillMaxWidth().padding(top = 78.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            GlassText(date, style = GlassType.Title.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.9f), maxLines = 1)
-            androidx.compose.material3.Text(
-                time,
-                modifier = Modifier.graphicsLayer { scaleY = 1.12f; transformOrigin = TransformOrigin(0.5f, 0f) }.padding(top = 0.dp, bottom = 22.dp),
-                maxLines = 1,
-                style = GlassType.LargeTitle.copy(
-                    // Light glass numerals from the system sans (Inter here ships no light weight).
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-                    fontSize = 190.sp, lineHeight = 190.sp, fontWeight = FontWeight.Light, letterSpacing = (-4).sp,
-                    textAlign = TextAlign.Center, fontFeatureSettings = "tnum",
-                    // Translucent blue-white glass with a bright specular top.
-                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF2FFFFFF), Color(0xB3DCE8FF), Color(0x80C8D8FF))),
-                    shadow = androidx.compose.ui.graphics.Shadow(Color(0x26000000), androidx.compose.ui.geometry.Offset(0f, 2f), 12f),
-                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
-        }
-        GlassIconButton(OverlayIcons.ControlCenter, onClick = onSwitch, size = 38.dp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 72.dp), contentDescription = "Open system quick settings")
+        // Header sizes follow the screen, not the text size: iOS's clock doesn't grow with Dynamic Type either.
+        GlassText(
+            date, Modifier.align(Alignment.TopCenter).padding(top = 96.dp),
+            style = GlassType.Title.copy(fontSize = with(density) { 27.dp.toSp() }, fontWeight = FontWeight.SemiBold, shadow = com.shivam.glasslauncher.ui.glass.screenTextShadow(Color.White)),
+            color = Color.White.copy(alpha = 0.95f), maxLines = 1,
+        )
+        StretchClock(time, compact, height = { compact + stretch - squeezed() }, Modifier.fillMaxWidth().padding(top = ClockTop).height(ClockCompact + ClockStretch))
+        // iOS's little handle under the status icons: Control Centre is this way.
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = 14.dp).size(width = 92.dp, height = 40.dp)
+                .clip(GlassShape.Capsule).clickable(onClick = onSwitch).semantics { contentDescription = "Open system quick settings" },
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(width = 68.dp, height = 3.dp).background(Color.White.copy(alpha = 0.5f), GlassShape.Capsule)) }
     }
 }
 
@@ -280,17 +340,17 @@ private fun QuickButtons(host: PanelHost, modifier: Modifier) {
     // iOS lock-screen corners: torch on the left, camera on the right.
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         GlassIconButton(
-            OverlayIcons.Flashlight,
+            OverlayIcons.FlashlightFill,
             onClick = { torchId?.let { try { camera?.setTorchMode(it, !torchOn) } catch (_: Exception) { } } },
-            size = 54.dp,
+            size = 72.dp, glyph = 0.58f,
             contentDescription = if (torchOn) "Turn flashlight off" else "Turn flashlight on",
             tint = if (torchOn) Color.White else null,
             tintGlyph = if (torchOn) Color.Black else null,
         )
         GlassIconButton(
-            OverlayIcons.Camera,
+            OverlayIcons.CameraFill,
             onClick = { host.launch(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
-            size = 54.dp,
+            size = 72.dp, glyph = 0.58f,
             contentDescription = "Open camera",
         )
     }
@@ -341,8 +401,8 @@ fun LockScreenNotifications(host: PanelHost, maxHeight: androidx.compose.ui.unit
         }
         stacks.forEach { stack ->
             if (stack.expanded) {
-                item("collapse:" + stack.packageName) {
-                    GlassButton("Show less · ${stack.appLabel}", onClick = { expanded = expanded - stack.packageName })
+                item("collapse:" + stack.id) {
+                    GlassButton("Show less · ${stack.appLabel}", onClick = { expanded = expanded - stack.id })
                 }
                 items(stack.items, key = { "lock:" + it.key }) { e ->
                     // Expanded cards open their notification after unlock; "Show less" collapses.
@@ -351,9 +411,9 @@ fun LockScreenNotifications(host: PanelHost, maxHeight: androidx.compose.ui.unit
                     }
                 }
             } else {
-                item("lock-stack:" + stack.packageName) {
-                    SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(appKeys(entries, stack.packageName)) }, enabled = stack.clearableKeys.isNotEmpty()) {
-                        CollapsedStack(stack, host, onExpand = { expanded = expanded + stack.packageName }, kind = SurfaceKind.Panel, locked = true)
+                item("lock-stack:" + stack.id) {
+                    SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(NotificationGrouping.dismissKeys(stack, entries)) }, enabled = stack.clearableKeys.isNotEmpty()) {
+                        CollapsedStack(stack, host, onExpand = { expanded = expanded + stack.id }, kind = SurfaceKind.Panel, locked = true)
                     }
                 }
             }
@@ -405,17 +465,18 @@ private fun SwipeToDismiss(onDismiss: () -> Unit, enabled: Boolean, content: @Co
 private fun CollapsedStack(stack: NotifStack, host: PanelHost, onExpand: () -> Unit, kind: SurfaceKind? = null, locked: Boolean = false) {
     val layers = stack.visibleLayers
     val openLatest: () -> Unit = { if (NotificationHub.open(host.context, stack.latest.key)) host.close() }
-    Box(Modifier.fillMaxWidth().padding(bottom = (8 * (layers - 1)).dp)) {
+    Box(Modifier.fillMaxWidth().padding(bottom = (10 * (layers - 1)).dp)) {
         for (i in (layers - 1) downTo 1) {
             NotifSurface(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer {
-                        val s = 1f - 0.05f * i
+                        val s = 1f - 0.065f * i
                         scaleX = s
-                        translationY = (9 * i).dp.toPx()
-                        alpha = 1f - 0.25f * i
-                    },
+                        translationY = (10 * i).dp.toPx()
+                        alpha = 1f - 0.2f * i
+                    }
+                    .drawWithContent { drawBelowCard(size.height - 10.dp.toPx(), size.width * (1f - 0.065f * (i - 1)) / (1f - 0.065f * i)) },
                 onClick = null,
                 kind = kind,
             ) {}
@@ -436,8 +497,9 @@ private fun CollapsedStack(stack: NotifStack, host: PanelHost, onExpand: () -> U
 }
 
 /**
- * iOS 26 card: app icon on the left (with the stack's count on it), sender in bold with the time on the
- * right, the message underneath. Actions and replies stay tucked away until a long press.
+ * iOS card: the sender's photo with the app's icon on it (or the app icon with the stack's count), sender in
+ * bold with the time on the right, the chat's name, the message, and a picture at the end if there is one.
+ * Actions and replies stay tucked away until a long press.
  */
 @Composable
 private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolean, onClick: () -> Unit, badge: String? = null, kind: SurfaceKind? = null) {
@@ -447,29 +509,43 @@ private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolea
     var actionsOpen by remember(e.key) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val canAct = showActions && e.actions.isNotEmpty()
+    val artwork = rememberArtwork(e)
+    val line = GlassType.Callout.copy(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.022.em, lineHeightStyle = EvenLines)
     NotifSurface(Modifier.fillMaxWidth(), onClick = onClick, onLongClick = if (canAct) ({ actionsOpen = !actionsOpen }) else null, kind = kind) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(start = 16.dp, end = 20.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                OverlayAppIcon(e.packageName, 38.dp)
+                if (e.artwork == NotifArtwork.Avatar && artwork != null) {
+                    Image(artwork, null, Modifier.size(IconSize).clip(GlassShape.Circle))
+                    OverlayAppIcon(e.packageName, 21.dp, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 3.dp))
+                } else OverlayAppIcon(e.packageName, IconSize)
                 if (badge != null) {
                     // iOS: black count badge on the icon's top-right corner.
                     Box(
-                        Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
-                            .clip(GlassShape.Capsule).background(Color.Black, GlassShape.Capsule).padding(horizontal = 4.dp),
+                        Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-7).dp).heightIn(min = 22.dp).widthIn(min = 22.dp)
+                            .clip(GlassShape.Capsule).background(Color.Black, GlassShape.Capsule).padding(horizontal = 6.dp),
                         contentAlignment = Alignment.Center,
-                    ) { GlassText(badge, style = GlassType.Caption.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1) }
+                    ) { GlassText(badge, style = GlassType.Caption.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1) }
                 }
             }
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(15.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Top) {
-                    GlassText(e.title.ifBlank { e.appLabel }, Modifier.weight(1f), style = GlassType.Subhead.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 2)
+                    GlassText(e.title.ifBlank { e.appLabel }, Modifier.weight(1f), style = line.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
                     Spacer(Modifier.width(8.dp))
-                    GlassText(relativeTime(e.postTime), style = GlassType.Footnote, color = Color(0x8CE6EEFF), maxLines = 1)
+                    GlassText(
+                        notificationTime(e.postTime, System.currentTimeMillis(), DateFormat.is24HourFormat(context)),
+                        style = line, color = Color(0x8CE6EEFF), maxLines = 1,
+                    )
                 }
-                if (e.text.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    GlassText(e.text, style = GlassType.Subhead.copy(fontSize = 15.sp, lineHeight = 20.sp), color = Color.White.copy(alpha = 0.9f), maxLines = if (actionsOpen) 8 else 4)
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        if (e.subtitle.isNotBlank()) GlassText(e.subtitle, style = line.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
+                        if (e.text.isNotBlank()) GlassText(e.text, style = line, color = Color.White.copy(alpha = 0.92f), maxLines = if (actionsOpen) 8 else 4)
+                    }
+                    if (e.artwork == NotifArtwork.Thumbnail && artwork != null) {
+                        Spacer(Modifier.width(12.dp))
+                        Image(artwork, null, Modifier.size(41.dp).clip(GlassShape.rounded(9.dp)))
+                    }
                 }
                 if (e.progressMax > 0 || e.progressIndeterminate) {
                     Spacer(Modifier.height(8.dp))
@@ -525,6 +601,20 @@ private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolea
     }
 }
 
+private val IconSize = 48.dp
+
+/** The entry's own picture, loaded off the main thread; the card is laid out without it until then. */
+@Composable
+private fun rememberArtwork(e: NotifEntry): androidx.compose.ui.graphics.ImageBitmap? {
+    if (e.artwork == NotifArtwork.None) return null
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { IconSize.roundToPx() }
+    val image by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, e.key, e.postTime, e.artwork) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { NotificationHub.artwork(context, e, px)?.asImageBitmap() }
+    }
+    return image
+}
+
 /** The current media session, pinned above the notifications as a live card. */
 @Composable
 private fun MediaCard(m: MediaInfo, host: PanelHost, kind: SurfaceKind? = null) {
@@ -570,16 +660,6 @@ private fun BareGlyph(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     ) { GlassIcon(icon, size = size, tint = Color.White) }
 }
 
-private fun relativeTime(t: Long): String {
-    val now = System.currentTimeMillis()
-    return if (now - t < 60_000) "now"
-    else DateUtils.getRelativeTimeSpanString(t, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
-}
-
-/** Every non-media notification of [pkg], group summaries included (see Clear All). */
-private fun appKeys(entries: List<NotifEntry>, pkg: String) = entries.filter { it.packageName == pkg && !it.isMedia && it.canDismiss }.map { it.key }
-
-
 /**
  * iOS-style entrance: each card rises and fades in a little after the one above it as the panel
  * opens ([progress] 0→1), so the list flows in instead of appearing at once.
@@ -598,8 +678,8 @@ private fun Modifier.cascade(progress: Float, index: Int): Modifier = graphicsLa
 private fun NotifSurface(modifier: Modifier, onClick: (() -> Unit)?, kind: SurfaceKind?, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     GlassSurface(
         modifier = modifier,
-        // Same glass recipe as the home widgets (frosted, rim-lit), at iOS 26's round corner (~30% of a two-line card).
-        shape = GlassShape.rounded(28.dp),
+        // Same glass as the home widgets, at iOS's round corner.
+        shape = GlassShape.rounded(CardRadius),
         variant = GlassVariant.Regular,
         onClick = onClick,
         onLongClick = onLongClick,
@@ -609,46 +689,71 @@ private fun NotifSurface(modifier: Modifier, onClick: (() -> Unit)?, kind: Surfa
 }
 
 /**
- * iOS 26 scrolling: cards slide up under the clock and fade; at the bottom the next card tucks behind
- * the one above as a narrower sliver (a pile) and comes out of it as you scroll. Positions are read in
- * the layer block (draw only); the behind/in-front order changes only when a card enters the pile.
+ * Draws only what a card in front, ending at [bottom] and [frontWidth] wide, leaves uncovered. iOS's glass is
+ * so clear that a card tucked behind another would otherwise show its text through it.
+ */
+private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.drawBelowCard(bottom: Float, frontWidth: Float) {
+    if (bottom <= 0f) { drawContent(); return }
+    val corner = androidx.compose.ui.geometry.CornerRadius(CardRadius.toPx())
+    val left = (size.width - frontWidth) / 2f
+    val card = androidx.compose.ui.graphics.Path().apply {
+        addRoundRect(androidx.compose.ui.geometry.RoundRect(left, -2f * size.height, left + frontWidth, bottom, corner))
+    }
+    clipPath(card, androidx.compose.ui.graphics.ClipOp.Difference) { this@drawBelowCard.drawContent() }
+}
+
+/** Where a list item is drawn: as laid out, or tucked into the pile at the bottom, [depth] cards deep. */
+private class Tucked(val bottom: Float, val depth: Float) { val scale get() = (1f - 0.07f * depth).coerceAtLeast(0.7f) }
+
+private fun tucked(item: androidx.compose.foundation.lazy.LazyListItemInfo, end: Int, step: Float): Tucked {
+    val over = (item.offset + item.size - end).toFloat()
+    if (over <= 0f || item.offset <= 0) return Tucked((item.offset + item.size).toFloat(), 0f)
+    val depth = over / item.size.coerceAtLeast(1)
+    return Tucked(end + step * depth, depth)
+}
+
+/**
+ * iOS scrolling: cards slide up under the clock and fade; at the bottom the next cards tuck behind the last
+ * full one, each a narrower sliver, and come out of the pile as you scroll. Positions are read while drawing
+ * only; the behind/in-front order changes only when a card enters the pile.
  */
 private fun Modifier.scrollStack(state: androidx.compose.foundation.lazy.LazyListState, key: Any): Modifier = composed {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val peek = with(density) { 14.dp.toPx() }
-    val gap = with(density) { 10.dp.toPx() }
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 9.dp.toPx() }
     fun end(info: androidx.compose.foundation.lazy.LazyListLayoutInfo) = info.viewportEndOffset - info.afterContentPadding
     val inPile by remember(state, key) {
         androidx.compose.runtime.derivedStateOf {
             val info = state.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.key == key }
-            item != null && item.offset > 0 && item.offset + item.size > end(info)
+            info.visibleItemsInfo.firstOrNull { it.key == key }?.let { tucked(it, end(info), step).depth > 0f } == true
         }
     }
     zIndex(if (inPile) -1f else 0f).graphicsLayer {
         val info = state.layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return@graphicsLayer
-        val h = item.size.toFloat().coerceAtLeast(1f)
-        val bottom = end(info)
-        when {
-            item.offset < 0 -> {
-                // Leaving at the top: slide under and fade, barely shrinking.
-                val p = (-item.offset / h).coerceIn(0f, 1f)
-                translationY = -item.offset * 0.35f
-                val sc = 1f - 0.04f * p
-                scaleX = sc; scaleY = sc
-                alpha = 1f - p
-                transformOrigin = TransformOrigin(0.5f, 0f)
-            }
-            item.offset + h > bottom -> {
-                // Would be cut by the edge: tuck behind the card above instead, leaving a sliver (iOS pile).
-                val t = ((item.offset + h - bottom) / h).coerceIn(0f, 1f)
-                translationY = -t * (h - peek + gap)
-                val sc = 1f - 0.07f * t
-                scaleX = sc; scaleY = sc
-                alpha = 1f - 0.35f * t
-                transformOrigin = TransformOrigin(0.5f, 1f)
-            }
+        if (item.offset < 0) {
+            // Leaving at the top: slide under and fade, barely shrinking.
+            val p = (-item.offset / item.size.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+            translationY = -item.offset * 0.35f
+            val sc = 1f - 0.04f * p
+            scaleX = sc; scaleY = sc
+            alpha = 1f - p
+            transformOrigin = TransformOrigin(0.5f, 0f)
+        } else {
+            val t = tucked(item, end(info), step)
+            translationY = t.bottom - (item.offset + item.size)
+            scaleX = t.scale; scaleY = t.scale
+            alpha = (1f - 0.12f * t.depth).coerceAtLeast(0f)
+            transformOrigin = TransformOrigin(0.5f, 1f)
+        }
+    }.drawWithContent {
+        val info = state.layoutInfo
+        val at = info.visibleItemsInfo.indexOfFirst { it.key == key }
+        val item = info.visibleItemsInfo.getOrNull(at)
+        val me = item?.let { tucked(it, end(info), step) }
+        val front = info.visibleItemsInfo.getOrNull(at - 1)
+        if (me == null || me.depth <= 0f || front == null) drawContent()
+        else {
+            val f = tucked(front, end(info), step)
+            drawBelowCard(size.height - (me.bottom - f.bottom) / me.scale, size.width * f.scale / me.scale)
         }
     }
 }

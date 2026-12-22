@@ -31,9 +31,7 @@ class IconOverrideStore(private val context: Context, private val scope: Corouti
     private val _overrides = MutableStateFlow<Map<String, IconOverride>>(emptyMap())
     val overrides: StateFlow<Map<String, IconOverride>> = _overrides.asStateFlow()
 
-    fun load() {
-        scope.launch(Dispatchers.IO) { _overrides.value = read() }
-    }
+    fun load() = scope.launch(Dispatchers.IO) { _overrides.value = read() }
 
     private fun read(): Map<String, IconOverride> = try {
         if (file.baseFile.exists()) decode(String(file.readFully())) else emptyMap()

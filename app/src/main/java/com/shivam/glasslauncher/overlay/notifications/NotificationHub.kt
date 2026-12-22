@@ -117,10 +117,17 @@ object NotificationHub {
         val n = sbn.notification
         val x = n.extras ?: Bundle.EMPTY
         val template = x.getString(Notification.EXTRA_TEMPLATE)?.substringAfterLast('$')?.substringAfterLast('.')
+        val message = lastMessage(x)
         val text = x.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.takeIf { it.isNotBlank() }
             ?: x.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ?: lastMessage(x)
+            ?: message?.second
             ?: ""
+        val name = (x.getCharSequence(Notification.EXTRA_TITLE_BIG) ?: x.getCharSequence(Notification.EXTRA_TITLE))?.toString().orEmpty()
+        // iOS puts the sender first and the chat under it; Android's title runs them together ("Family: Mum").
+        val chat = if (template == "MessagingStyle") chatName(x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString().orEmpty()) else ""
+        val title = message?.first?.takeIf { template == "MessagingStyle" && it.isNotBlank() } ?: name
+        val photo = n.getLargeIcon() != null
+        val personal = template == "MessagingStyle" || n.category in PERSONAL
         val ranking = rankingMap?.let { map ->
             val value = NotificationListenerService.Ranking()
             try { value.takeIf { map.getRanking(sbn.key, it) } } catch (_: RuntimeException) { null }
@@ -132,7 +139,14 @@ object NotificationHub {
             key = sbn.key,
             packageName = sbn.packageName,
             appLabel = label(context, sbn.packageName),
-            title = (x.getCharSequence(Notification.EXTRA_TITLE_BIG) ?: x.getCharSequence(Notification.EXTRA_TITLE))?.toString().orEmpty(),
+            title = title,
+            subtitle = chat.takeIf { it != title }.orEmpty(),
+            conversation = if (template == "MessagingStyle") n.shortcutId ?: chat.ifBlank { title } else null,
+            artwork = when {
+                photo && personal -> NotifArtwork.Avatar
+                photo || picture(x) != null -> NotifArtwork.Thumbnail
+                else -> NotifArtwork.None
+            },
             text = text,
             postTime = sbn.postTime,
             subText = x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
@@ -163,12 +177,57 @@ object NotificationHub {
         )
     }
 
+    /** Sender (null for your own reply) and text of the newest message. */
     @Suppress("DEPRECATION")
-    private fun lastMessage(x: Bundle): String? {
+    private fun lastMessage(x: Bundle): Pair<String?, String?>? {
         val msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
         val last = msgs.lastOrNull() as? Bundle ?: return null
-        return last.getCharSequence("text")?.toString()
+        val sender = last.getParcelable<android.app.Person>("sender_person")?.name ?: last.getCharSequence("sender")
+        return sender?.toString() to last.getCharSequence("text")?.toString()
     }
+
+    /** Categories whose large icon is a person's photo rather than a product or promo picture. */
+    private val PERSONAL = setOf(Notification.CATEGORY_MESSAGE, Notification.CATEGORY_EMAIL, Notification.CATEGORY_CALL, Notification.CATEGORY_MISSED_CALL, Notification.CATEGORY_SOCIAL)
+
+    /** The big picture of a promo or screenshot: a Bitmap or an Icon. */
+    @Suppress("DEPRECATION")
+    private fun picture(x: Bundle): Any? = x.get(Notification.EXTRA_PICTURE) ?: x.get("android.pictureIcon")
+
+    /** [NotifEntry.artwork], cropped square to [size] px. Loads and scales: call off the main thread. */
+    fun artwork(context: Context, e: NotifEntry, size: Int): android.graphics.Bitmap? = try {
+        val n = raw[e.key]?.notification
+        val picture = n?.extras?.takeIf { e.artwork == NotifArtwork.Thumbnail }?.let(::picture)
+        val source = picture ?: n?.getLargeIcon()
+        val d = when (source) {
+            is android.graphics.Bitmap -> android.graphics.drawable.BitmapDrawable(context.resources, source)
+            is android.graphics.drawable.Icon -> source.loadDrawable(context)
+            else -> null
+        }
+        d?.let {
+            val w = it.intrinsicWidth.coerceAtLeast(1); val h = it.intrinsicHeight.coerceAtLeast(1)
+            val s = size / minOf(w, h).toFloat()
+            android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888).also { out ->
+                it.setBounds(((size - w * s) / 2).toInt(), ((size - h * s) / 2).toInt(), ((size + w * s) / 2).toInt(), ((size + h * s) / 2).toInt())
+                it.draw(android.graphics.Canvas(out))
+            }
+        }?.takeUnless { e.artwork == NotifArtwork.Thumbnail && picture == null && isLogo(context, e.packageName, it) }
+    } catch (e: Exception) { null }
+
+    /** Many apps send their own logo as the "large icon"; next to the app icon that is just the same picture twice. */
+    private fun isLogo(context: Context, pkg: String, art: android.graphics.Bitmap): Boolean {
+        val icon = android.graphics.Bitmap.createBitmap(art.width, art.height, android.graphics.Bitmap.Config.ARGB_8888)
+        context.packageManager.getApplicationIcon(pkg).apply { setBounds(0, 0, icon.width, icon.height); draw(android.graphics.Canvas(icon)) }
+        /** The middle of the picture as 6 x 6 colours: corners and exact size don't matter. */
+        fun colours(b: android.graphics.Bitmap) = IntArray(36).also {
+            android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createScaledBitmap(b, 32, 32, true), 8, 8, true).getPixels(it, 0, 6, 1, 1, 6, 6)
+        }
+        val a = colours(art); val b = colours(icon)
+        val off = a.indices.sumOf { i -> listOf(0, 8, 16).sumOf { kotlin.math.abs((a[i] shr it and 0xFF) - (b[i] shr it and 0xFF)) } }
+        return off / (36 * 3) < 45
+    }
+
+    /** When Notification Centre was last closed: what came later is new and sits above its heading, as on iOS. */
+    @Volatile var seenAt: Long = System.currentTimeMillis()
 
     // --- actions ---
 

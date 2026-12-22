@@ -53,7 +53,7 @@ class Polish(private val app: GlassApp) {
     private val wallpaperLock = Mutex()
 
     fun start() {
-        iconOverrides.load()
+        val overridesLoaded = iconOverrides.load()
         shortcuts.load()
         app.icons.customDir = iconOverrides.customDir
         app.registerComponentCallbacks(object : ComponentCallbacks {
@@ -62,7 +62,7 @@ class Polish(private val app: GlassApp) {
             override fun onLowMemory() = Unit
         })
 
-        app.scope.launch { iconOverrides.overrides.collect { app.icons.setOverrides(it) } }
+        app.scope.launch { overridesLoaded.join(); iconOverrides.overrides.collect { app.icons.setOverrides(it) } }
 
         app.scope.launch {
             app.wallpaper.snapshot.collect { snap ->
@@ -82,7 +82,9 @@ class Polish(private val app: GlassApp) {
                 GlassRuntimeTheme.wallpaperGlassTint = if (s.themeSource == ThemeSource.Manual) null else Color(palette.glassTint)
                 if (tint != null) {
                     val glass = app.settings.state.value?.glass
-                    if (glass != null && glass.tintColor != tint) app.settings.setGlass(glass.copy(tintColor = tint))
+                    // Liquid Glass takes its colour from what is behind it, as on iOS; only a hand-picked tint changes that.
+                    val own = glass?.preset == com.shivam.glasslauncher.ui.glass.ThemePreset.Liquid && s.themeSource != ThemeSource.Manual
+                    if (glass != null && !own && glass.tintColor != tint) app.settings.setGlass(glass.copy(tintColor = tint, preset = if (glass.preset == com.shivam.glasslauncher.ui.glass.ThemePreset.Liquid) com.shivam.glasslauncher.ui.glass.ThemePreset.Custom else glass.preset))
                 }
                 val variant = when (s.iconStyle) {
                     IconStyle.Auto -> if (n) IconVariant.Dark else IconVariant.Light
