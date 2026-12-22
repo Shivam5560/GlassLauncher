@@ -25,6 +25,20 @@ object BadgeStore {
         val me = ComponentName(context, BadgeListenerService::class.java)
         return flat.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
+
+    /**
+     * Connects the listener again when access is on but Android gave up on it: with Autostart off, HyperOS refuses
+     * the one attempt it makes after Glass was killed. Asking alone does nothing for a listener that Android doesn't
+     * count as let go, so it is let go first (Android 14+; before, only asking is possible).
+     */
+    fun reconnect(context: Context) {
+        if (NotificationHub.connected.value || !isAccessGranted(context)) return
+        val me = ComponentName(context, BadgeListenerService::class.java)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 34) NotificationListenerService.requestUnbind(me)
+            NotificationListenerService.requestRebind(me)
+        } catch (e: RuntimeException) { android.util.Log.w("GlassBadges", "reconnect", e) }
+    }
 }
 
 /**

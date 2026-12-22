@@ -180,7 +180,11 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
             ) {
                 item("clock") { LockClock(listState, onSwitch = { host.switchPanel() }) }
                 if (!connected) {
-                    item("access") {
+                    val granted = com.shivam.glasslauncher.badges.BadgeStore.isAccessGranted(host.context)
+                    if (granted) item("access") {
+                        LaunchedEffect(Unit) { com.shivam.glasslauncher.badges.BadgeStore.reconnect(host.context) }
+                        GlassText("Reconnecting to your notifications…", style = GlassType.Callout, secondary = true)
+                    } else item("access") {
                         GlassSurface(Modifier.fillMaxWidth(), shape = GlassShape.Card, role = null) {
                             Column(Modifier.padding(16.dp)) {
                                 GlassText("Notification access is off", style = GlassType.Headline)
