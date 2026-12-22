@@ -31,4 +31,12 @@ class WidgetPersonalizationTest {
         assertEquals(0f, ProviderGlass.backgroundOpacity(widget.copy(config = mapOf(WidgetKeys.PROVIDER_BACKGROUND to "-2"))), 0.001f)
         assertEquals(1f, ProviderGlass.backgroundOpacity(widget.copy(config = mapOf(WidgetKeys.PROVIDER_BACKGROUND to "2"))), 0.001f)
     }
+
+    @Test fun onlyTextThatClashesWithTheGlassIsRecoloured() {
+        val white = 0xFFFFFFFF.toInt(); val black = 0xFF000000.toInt()
+        assertTrue(ProviderGlass.clashes(0xE6000000.toInt(), white)) // LinkedIn's dark text on dark glass
+        assertFalse(ProviderGlass.clashes(0xFFEEEEEE.toInt(), white))
+        assertTrue(ProviderGlass.clashes(white, black))
+        assertFalse(ProviderGlass.clashes(0xFF222222.toInt(), black))
+    }
 }

@@ -378,12 +378,12 @@ private fun AppWidgetSettings(widgets: WidgetUiState, inst: WidgetInstance, layo
             GlassRow("Reconfigure", icon = WidgetGlyphs.Sliders, onClick = { widgets.reconfigure(inst) })
         }
         GlassSwitchRow("Glass blend", ProviderGlass.enabled(inst), { widgets.repo.setConfig(inst.id, WidgetKeys.PROVIDER_GLASS, if (it) "1" else "0") },
-            subtitle = "Soften compatible backgrounds; keep text and charts crisp")
+            subtitle = "Replace the app's own background with glass")
         if (ProviderGlass.enabled(inst)) {
             com.shivam.glasslauncher.ui.glass.GlassSliderRow("Background opacity", ProviderGlass.backgroundOpacity(inst), 0f..1f, { "${(it * 100).roundToInt()}%" }) {
                 widgets.repo.setConfig(inst.id, WidgetKeys.PROVIDER_BACKGROUND, it.toString())
             }
-            GlassRow("Provider compatibility", subtitle = "Works with plain card backgrounds. Images and custom-drawn backgrounds stay unchanged. Try the provider’s transparency setting if needed; turn Glass blend off if its text becomes hard to read.", showChevron = false)
+            GlassRow("Provider compatibility", subtitle = "0% is glass only. Dark text turns light below 50%. Widgets drawn as one picture stay unchanged; turn Glass blend off if something becomes hard to read.", showChevron = false)
         }
         if (!onHome) {
             GlassRow("Height", subtitle = "$rows row${if (rows == 1) "" else "s"}", showChevron = false) {

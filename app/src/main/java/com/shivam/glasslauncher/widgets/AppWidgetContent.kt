@@ -1,5 +1,6 @@
 package com.shivam.glasslauncher.widgets
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ fun AppWidgetContent(inst: WidgetInstance, modifier: Modifier = Modifier) {
         BoxWithConstraints(Modifier.fillMaxSize().clip(GlassShape.rounded(
             (com.shivam.glasslauncher.ui.glass.LocalGlassStyle.current.widgetCornerRadius - 4f).coerceAtLeast(0f).dp,
         ))) {
+            val onGlass = com.shivam.glasslauncher.ui.glass.LocalGlassContentColor.current.copy(alpha = 1f).toArgb()
             val w = maxWidth.value
             val h = maxHeight.value
             key(id) {
@@ -65,7 +67,7 @@ fun AppWidgetContent(inst: WidgetInstance, modifier: Modifier = Modifier) {
                     // Blend only compatible background paint; preserve full-opacity provider content.
                     modifier = Modifier.fillMaxSize().alpha(if (blend) 1f else com.shivam.glasslauncher.ui.glass.LocalGlassStyle.current.appWidgetOpacity),
                     update = { view ->
-                        (view as? GlassAppWidgetHostView)?.setGlassBlend(blend, backgroundOpacity)
+                        (view as? GlassAppWidgetHostView)?.setGlassBlend(blend, backgroundOpacity, onGlass)
                         if (claude) (view as? GlassAppWidgetHostView)?.let { v ->
                             hostView[0] = v
                             v.onTexts = { texts ->
