@@ -142,8 +142,8 @@ fun GlanceWidget(modifier: Modifier = Modifier) {
                     modifier = Modifier.graphicsLayer { scaleY = stretch },
                     maxLines = 1,
                     style = GlassType.LargeTitle.copy(
-                        // Same light glass numerals as Notification Centre.
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                        // Same light glass numerals as Notification Centre, unless a font was picked for numbers.
+                        fontFamily = com.shivam.glasslauncher.ui.glass.GlassRuntimeTheme.numberFamily ?: androidx.compose.ui.text.font.FontFamily.SansSerif,
                         fontSize = fontSize,
                         lineHeight = fontSize,
                         fontWeight = FontWeight.Light,

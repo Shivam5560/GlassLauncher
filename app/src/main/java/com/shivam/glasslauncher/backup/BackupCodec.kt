@@ -26,6 +26,7 @@ data class PrefEntry(val name: String, val value: Any) {
  * @param prefs DataStore preferences by store name ("settings", "polish").
  * @param customIcons PNGs picked for per-app icons, by file name.
  * @param wallpapers the pictures under My Wallpapers, by file name.
+ * @param fonts the user's own font files, by file name.
  */
 data class BackupData(
     val createdAt: Long,
@@ -34,10 +35,11 @@ data class BackupData(
     val prefs: Map<String, List<PrefEntry>>,
     val customIcons: Map<String, ByteArray>,
     val wallpapers: Map<String, ByteArray> = emptyMap(),
+    val fonts: Map<String, ByteArray> = emptyMap(),
 ) {
     override fun equals(other: Any?): Boolean = other is BackupData &&
         createdAt == other.createdAt && appVersion == other.appVersion && files == other.files && prefs == other.prefs &&
-        sameBytes(customIcons, other.customIcons) && sameBytes(wallpapers, other.wallpapers)
+        sameBytes(customIcons, other.customIcons) && sameBytes(wallpapers, other.wallpapers) && sameBytes(fonts, other.fonts)
 
     private fun sameBytes(a: Map<String, ByteArray>, b: Map<String, ByteArray>) = a.keys == b.keys && a.all { (k, v) -> v.contentEquals(b[k]) }
 
@@ -63,13 +65,15 @@ class BackupFormatException(message: String) : Exception(message)
 
 object BackupCodec {
     const val FORMAT = "glass-launcher-backup"
+    /** A look (see polish/Looks.kt) in the same shape. Restoring a backup empties the settings first, so one must never pass for the other. */
+    const val LOOK = "glass-launcher-look"
     const val VERSION = 1
     /** Refuse absurd files rather than run out of memory. */
     const val MAX_BYTES = 96L * 1024 * 1024
 
-    fun encode(data: BackupData): String {
+    fun encode(data: BackupData, format: String = FORMAT): String {
         val root = JSONObject()
-        root.put("format", FORMAT)
+        root.put("format", format)
         root.put("version", VERSION)
         root.put("createdAt", data.createdAt)
         root.put("appVersion", data.appVersion)
@@ -89,14 +93,16 @@ object BackupCodec {
         fun binary(files: Map<String, ByteArray>) = JSONObject().apply { files.forEach { (k, v) -> put(k, Base64.getEncoder().encodeToString(v)) } }
         root.put("customIcons", binary(data.customIcons))
         root.put("wallpapers", binary(data.wallpapers))
+        root.put("fonts", binary(data.fonts))
         return root.toString(2)
     }
 
-    fun decode(text: String): BackupData {
-        val root = try { JSONObject(text) } catch (e: Exception) { throw BackupFormatException("Not a Glass backup (unreadable JSON)") }
-        if (root.optString("format") != FORMAT) throw BackupFormatException("Not a Glass backup")
+    fun decode(text: String, format: String = FORMAT): BackupData {
+        val what = if (format == LOOK) "look" else "backup"
+        val root = try { JSONObject(text) } catch (e: Exception) { throw BackupFormatException("Not a Glass $what (unreadable JSON)") }
+        if (root.optString("format") != format) throw BackupFormatException("Not a Glass $what")
         val version = root.optInt("version", -1)
-        if (version < 1 || version > VERSION) throw BackupFormatException("Backup version $version is not supported by this Glass")
+        if (version < 1 || version > VERSION) throw BackupFormatException("Version $version of this $what is not supported by this Glass")
         val files = LinkedHashMap<String, String>()
         root.optJSONObject("files")?.let { o -> for (k in o.keys()) if (safeName(k)) files[k] = o.getString(k) }
         val prefs = LinkedHashMap<String, List<PrefEntry>>()
@@ -124,7 +130,7 @@ object BackupCodec {
             val o = root.optJSONObject(key) ?: return emptyMap()
             return o.keys().asSequence().filter(::safeName).associateWith { Base64.getDecoder().decode(o.getString(it)) }
         }
-        return BackupData(root.optLong("createdAt"), root.optString("appVersion"), files, prefs, binary("customIcons"), binary("wallpapers"))
+        return BackupData(root.optLong("createdAt"), root.optString("appVersion"), files, prefs, binary("customIcons"), binary("wallpapers"), binary("fonts"))
     }
 
     /** File names must be plain names in the target directory (no paths). */

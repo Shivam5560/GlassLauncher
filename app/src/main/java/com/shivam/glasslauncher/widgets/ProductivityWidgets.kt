@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shivam.glasslauncher.ui.glass.numbers
 import com.shivam.glasslauncher.ui.glass.*
 import java.util.UUID
 
@@ -115,7 +116,7 @@ fun FocusWidget(inst: WidgetInstance, modifier: Modifier = Modifier) {
                     GlassText(if (minutes == 5) "Take a breath" else "Time to focus", style = GlassType.Headline)
                     GlassText("Timer opens in your Clock app", style = GlassType.Caption, secondary = true)
                 }
-                GlassText("$minutes", style = GlassType.LargeTitle.copy(fontSize = 36.sp))
+                GlassText("$minutes", style = GlassType.LargeTitle.copy(fontSize = 36.sp).numbers)
                 GlassText(" min", style = GlassType.Caption, secondary = true)
             }
             GlassSegmented(listOf("25 min", "50 min", "5 min"), presets.indexOf(minutes), {

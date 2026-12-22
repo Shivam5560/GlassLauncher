@@ -32,6 +32,8 @@ class CardSprings(private val density: Float, private val enabled: Boolean) : Ne
     /** 0..1: the pile has settled under the clock (see [settle]). */
     var rest by mutableFloatStateOf(0f)
         internal set
+    /** How far below their place all cards are drawn, in px (see [LockReveal]). */
+    internal var sink: () -> Float = { 0f }
     /** How many thin edges each stack of the list shows below its card, by the item's key. */
     internal val edges = HashMap<Any, Int>()
     private var speed = 0f

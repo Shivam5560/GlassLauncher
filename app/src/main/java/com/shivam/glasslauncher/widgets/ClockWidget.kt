@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shivam.glasslauncher.ui.glass.numbers
 import com.shivam.glasslauncher.ui.glass.currentAccent
 import com.shivam.glasslauncher.ui.glass.GlassColors
 import com.shivam.glasslauncher.ui.glass.GlassText
@@ -104,7 +105,7 @@ private fun DigitalClockWidget(size: WidgetSize, modifier: Modifier) {
             GlassText(date, style = GlassType.Subhead, secondary = true, maxLines = 1)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
-                GlassText(time, style = GlassType.LargeTitle.copy(fontSize = if (size == WidgetSize.SMALL) 44.sp else 64.sp, fontWeight = FontWeight.Normal, letterSpacing = (-2).sp, fontFeatureSettings = "tnum"), maxLines = 1)
+                GlassText(time, style = GlassType.LargeTitle.copy(fontSize = if (size == WidgetSize.SMALL) 44.sp else 64.sp, fontWeight = FontWeight.Normal, letterSpacing = (-2).sp, fontFeatureSettings = "tnum").numbers, maxLines = 1)
             }
             GlassText((if (!is24) if (t.hour < 12) "AM · " else "PM · " else "") + ZoneId.systemDefault().id.let { ClockStyles.cityName(it) }, style = GlassType.Footnote, secondary = true, maxLines = 1)
         }

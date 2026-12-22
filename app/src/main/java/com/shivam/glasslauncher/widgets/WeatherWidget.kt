@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.shivam.glasslauncher.ui.glass.numbers
 import com.shivam.glasslauncher.ui.glass.GlassIcon
 import com.shivam.glasslauncher.ui.glass.GlassText
 import com.shivam.glasslauncher.ui.glass.GlassType
@@ -106,7 +107,7 @@ fun WeatherWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier = M
                     }
                     GlassText(
                         "${WeatherCodes.display(c.tempC, fahrenheit)}°",
-                        style = GlassType.LargeTitle.copy(fontSize = if (size == WidgetSize.SMALL) 44.sp else 52.sp, fontWeight = FontWeight.Normal, letterSpacing = (-1.5).sp, fontFeatureSettings = "tnum"),
+                        style = GlassType.LargeTitle.copy(fontSize = if (size == WidgetSize.SMALL) 44.sp else 52.sp, fontWeight = FontWeight.Normal, letterSpacing = (-1.5).sp, fontFeatureSettings = "tnum").numbers,
                         maxLines = 1,
                     )
                 }

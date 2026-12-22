@@ -29,6 +29,8 @@ data class ShortcutResult(val app: AppEntry, val info: ShortcutInfo) {
 
 data class SpotlightResults(
     val query: String = "",
+    /** What the text asks Glass to do, ready to run; it comes first. */
+    val command: Command? = null,
     val calculation: String? = null,
     val calculationExpression: String? = null,
     val conversion: UnitConverter.Conversion? = null,
@@ -165,10 +167,14 @@ class SearchEngine(private val context: Context) {
             .toList()
 
         val hasContacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-        val contacts = if (hasContacts && calc == null && conversion == null) queryContacts(q) else emptyList()
+        val typed = Commands.parse(q)
+        val contacts = if (hasContacts && calc == null && conversion == null) queryContacts((typed as? Command.Call)?.who ?: q) else emptyList()
+        // A name nobody has is no call ("call of duty"); the people it could mean stay listed below.
+        val command = if (typed is Command.Call && typed.number == null) Commands.pick(typed.who, contacts)?.let { Command.Call(it.name, it.number) } else typed
 
         return SpotlightResults(
             query = q,
+            command = command,
             calculation = calc,
             calculationExpression = if (calc != null) q else null,
             conversion = conversion,

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.shivam.glasslauncher.ui.glass.numbers
 import com.shivam.glasslauncher.ui.glass.GlassButton
 import com.shivam.glasslauncher.ui.glass.GlassColors
 import com.shivam.glasslauncher.ui.glass.GlassIcon
@@ -156,7 +157,7 @@ private fun Ring(r: BatteryRow, size: Dp, prominent: Boolean = false) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             GlassIcon(if (r.charging) WidgetGlyphs.Bolt else r.icon, size = size * if (prominent) 0.20f else 0.3f, tint = if (r.charging) GlassColors.Green else LocalGlassContentColor.current)
-            GlassText("${r.percent}%", style = if (prominent) GlassType.Title.copy(fontSize = 26.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum") else GlassType.Caption, maxLines = 1)
+            GlassText("${r.percent}%", style = if (prominent) GlassType.Title.copy(fontSize = 26.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum").numbers else GlassType.Caption, maxLines = 1)
         }
     }
 }

@@ -41,6 +41,7 @@ class Polish(private val app: GlassApp) {
     val iconOverrides = IconOverrideStore(app, app.scope)
     val shortcuts = PinnedShortcutStore(app, app.scope)
     val wallpapers = GlassWallpapers(app)
+    val looks by lazy { Looks(app) }
 
     private val _night = MutableStateFlow(isNight(app.resources.configuration))
     /** System dark mode. */
@@ -99,8 +100,18 @@ class Polish(private val app: GlassApp) {
 
         // Font.
         app.scope.launch {
-            settings.state.filterNotNull().map { it.fontId }.distinctUntilChanged().collect { id ->
-                GlassRuntimeTheme.fontFamily = withContext(Dispatchers.IO) { Fonts.family(app, id) }
+            settings.state.filterNotNull().distinctUntilChanged { a, b ->
+                a.fontId == b.fontId && a.fontShift == b.fontShift && a.numberFontId == b.numberFontId && a.numberShift == b.numberShift
+            }.collect { s ->
+                val (text, display, numbers) = withContext(Dispatchers.IO) {
+                    Triple(
+                        Fonts.family(app, s.fontId, s.fontShift), Fonts.family(app, s.fontId, s.fontShift, display = true),
+                        s.numberFontId.ifEmpty { null }?.let { Fonts.family(app, it, s.numberShift, display = true) },
+                    )
+                }
+                GlassRuntimeTheme.fontFamily = text
+                GlassRuntimeTheme.displayFamily = display
+                GlassRuntimeTheme.numberFamily = numbers
             }
         }
 

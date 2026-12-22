@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.shivam.glasslauncher.launch.flashId
 import com.shivam.glasslauncher.overlay.OverlayAppIcon
 import com.shivam.glasslauncher.overlay.OverlayIcons
 import com.shivam.glasslauncher.GlassApp
@@ -111,8 +112,6 @@ private val ClockBottomGap = 14.dp
 /** How far below the last full card the next ones are kept ready to be tucked behind it. */
 private val PileReach = 150.dp
 private val CardRadius = 28.dp
-/** iOS darkens the wallpaper this much behind Notification Centre (measured), so numerals and cards stand out. */
-internal const val CentreDim = 0.2f
 
 /**
  * iOS 27's Notification Centre: the wallpaper sharp behind it, numerals that stretch as you pull down, what
@@ -140,8 +139,12 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
         PremiumDim.alphaFor(wallpaper.luminance(0f, 0f, wallpaper.screenWidth.toFloat(), wallpaper.screenHeight.toFloat()))
     }
     val weather = rememberLockWeather()
+    // Opens with the clock short, like iOS; pulling down uncovers the rest of it. With only a few
+    // cards the list can't scroll that far, and the clock fills the space instead.
+    val stretchPx = with(androidx.compose.ui.platform.LocalDensity.current) { ClockStretch.roundToPx() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(0, stretchPx)
     // iOS keeps the wallpaper sharp behind Notification Centre, only darker.
-    OverlayWallpaperBackdrop(wallpaper, drawToScreen = true, dimAlpha = CentreDim) {
+    OverlayWallpaperBackdrop(wallpaper, drawToScreen = true, dimAlpha = { centreDim(1f, listState.squeezed(stretchPx.toFloat()) / stretchPx) }, evenDim = centreDim(1f, 0f)) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -150,11 +153,8 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
                 .imePadding()
                 .pointerInput(Unit) { detectTapGestures(onTap = { host.close() }) },
         ) {
-            // Opens with the clock short, like iOS; pulling down uncovers the rest of it. With only a few
-            // cards the list can't scroll that far, and the clock fills the space instead.
-            val stretchPx = with(androidx.compose.ui.platform.LocalDensity.current) { ClockStretch.roundToPx() }
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState(0, stretchPx)
             val springs = rememberCardSprings(!reducedMotion, listState)
+            PileTicks(listState, springs)
 
             fun androidx.compose.foundation.lazy.LazyListScope.cards(prefix: String, stacks: List<NotifStack>) =
                 stackCards(prefix, stacks, entries, listState, springs, host, onExpand = { id, open -> expanded = if (open) expanded + id else expanded - id }) { index ->
@@ -264,23 +264,28 @@ private fun LockClock(state: androidx.compose.foundation.lazy.LazyListState, onS
         Modifier.height(ClockTop + ClockCompact + ClockStretch + ClockBottomGap)
             .graphicsLayer {
                 translationY = state.squeezed(stretch)
-                val gone = if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset - stretch else size.height
-                alpha = 1f - (gone / (compact * 1.8f)).coerceIn(0f, 1f)
+                alpha = 1f - state.gone(stretch, compact)
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             },
     ) {
-        // iOS's little handle under the status icons: Control Centre is this way.
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = 14.dp).size(width = 92.dp, height = 40.dp)
-                .clip(GlassShape.Capsule).clickable(onClick = onSwitch).semantics { contentDescription = "Open system quick settings" },
-            contentAlignment = Alignment.Center,
-        ) { Box(Modifier.size(width = 68.dp, height = 3.dp).background(Color.White.copy(alpha = 0.5f), GlassShape.Capsule)) }
+        ControlsHandle(Modifier.clip(GlassShape.Capsule).clickable(onClick = onSwitch).semantics { contentDescription = "Open system quick settings" })
     }
 }
+
+/** iOS's little handle under the status icons: Control Centre is this way. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.ControlsHandle(touch: Modifier = Modifier) = Box(
+    Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = 14.dp).size(width = 92.dp, height = 40.dp).then(touch),
+    contentAlignment = Alignment.Center,
+) { Box(Modifier.size(width = 68.dp, height = 3.dp).background(Color.White.copy(alpha = 0.5f), GlassShape.Capsule)) }
 
 /** Pixels of the clock's [stretch] that have been scrolled away. */
 private fun androidx.compose.foundation.lazy.LazyListState.squeezed(stretch: Float) =
     if (firstVisibleItemIndex == 0) firstVisibleItemScrollOffset.toFloat().coerceIn(0f, stretch) else stretch
+
+/** 0..1: how far the short clock has gone up with the cards; it fades on the way. */
+private fun androidx.compose.foundation.lazy.LazyListState.gone(stretch: Float, compact: Float) =
+    if (firstVisibleItemIndex == 0) ((firstVisibleItemScrollOffset - stretch) / (compact * 1.8f)).coerceIn(0f, 1f) else 1f
 
 /** The date and the numerals, as tall as [state]'s scrolling leaves them. The time only runs while [awake]. */
 @Composable
@@ -288,6 +293,8 @@ private fun ClockFace(
     state: androidx.compose.foundation.lazy.LazyListState,
     modifier: Modifier,
     awake: Boolean = true,
+    bright: () -> Float = { 0f },
+    small: Modifier? = null,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -303,6 +310,9 @@ private fun ClockFace(
     val date = remember(now) { DateFormat.format("EEE d MMM", Date(now)).toString() }
     val stretch = with(density) { ClockStretch.toPx() }
     val compact = with(density) { ClockCompact.toPx() }
+    if (small != null) Box(Modifier.size(150.dp, 60.dp).then(small), contentAlignment = Alignment.Center) {
+        GlassText(time, style = GlassType.Body.copy(fontSize = with(density) { 19.dp.toSp() }, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
+    }
     Box(modifier.fillMaxWidth().semantics(mergeDescendants = false) { contentDescription = "$time, $date" }) {
         // Header sizes follow the screen, not the text size: iOS's clock doesn't grow with Dynamic Type either.
         GlassText(
@@ -311,7 +321,7 @@ private fun ClockFace(
             color = Color.White.copy(alpha = 0.95f), maxLines = 1,
         )
         val look by com.shivam.glasslauncher.overlay.OverlayPrefs.state(context).collectAsState()
-        StretchClock(time, compact, look.clock, height = { compact + stretch - state.squeezed(stretch) }, Modifier.fillMaxWidth().padding(top = ClockTop).height(ClockCompact + ClockStretch))
+        StretchClock(time, compact, look.clock, height = { compact + stretch - state.squeezed(stretch) }, bright = bright, modifier = Modifier.fillMaxWidth().padding(top = ClockTop).height(ClockCompact + ClockStretch))
         content()
     }
 }
@@ -320,13 +330,7 @@ private fun ClockFace(
 private fun QuickButtons(host: PanelHost, modifier: Modifier) {
     val context = host.context
     val camera = remember { context.getSystemService(android.hardware.camera2.CameraManager::class.java) }
-    val torchId = remember {
-        try {
-            camera?.cameraIdList?.firstOrNull { id ->
-                camera.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            }
-        } catch (_: Exception) { null }
-    }
+    val torchId = remember { camera?.flashId() }
     var torchOn by remember { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(camera) {
         val cb = object : android.hardware.camera2.CameraManager.TorchCallback() {
@@ -458,16 +462,24 @@ internal fun lockPrivacy(context: android.content.Context) = LockPrivacy(
     lockedPackages = GlassApp.from(context).settings.state.value?.locked.orEmpty().mapTo(HashSet()) { it.substringBefore('/') },
 )
 
-/** Where the lock screen's list starts under Glass's clock: right below the short numerals. */
-internal val LockListTop = ClockTop + ClockCompact
+/** The lock screen's list starts right below the status bar; the clock is in its way only until it is scrolled. */
+internal val LockListTop = 60.dp
+/** The empty space the list begins with: room for the clock at its tallest. */
+private val LockClockRoom = ClockTop + ClockCompact + ClockStretch + ClockBottomGap - LockListTop
+/** This much further than the pile's edge the first card has to be to be gone (see [PileCurve]). */
+internal val LockSink = 63.dp - LockClockRoom
 internal val LockClockStretch = ClockStretch
+/** The screen is dark this long after it was switched off. */
+internal const val LockSleepMs = 400L
+private const val NightMs = 140
 
 /**
  * Notification Centre's clock on the lock screen. HyperOS's own clock can't be moved or resized, so the same
- * [wallpaper] is drawn over it, fading out below the status bar and behind the cards.
+ * [wallpaper] is drawn over it, fading out below the status bar and behind the cards. Like iOS's it is bright
+ * while it is alone, and leaves upwards when the cards need its place; the time then stands in the status bar.
  */
 @Composable
-fun LockScreenClock(state: androidx.compose.foundation.lazy.LazyListState, wallpaper: androidx.compose.ui.graphics.ImageBitmap, awake: Boolean) {
+fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.ImageBitmap, awake: Boolean) {
     val screen = androidx.compose.ui.platform.LocalContext.current.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
     val full = ClockTop + ClockCompact + ClockStretch + ClockBottomGap
     val end = full + 74.dp
@@ -476,9 +488,19 @@ fun LockScreenClock(state: androidx.compose.foundation.lazy.LazyListState, wallp
             0f to Color.Transparent, 60.dp / end to Color.Transparent, 88.dp / end to Color.Black, full / end to Color.Black, 1f to Color.Transparent,
         )
     }
-    // The screen lights up from black. Fading in instead would let HyperOS's clock shine through meanwhile.
-    val night = remember(awake) { Animatable(1f) }
-    LaunchedEffect(night) { if (awake) night.animateTo(0f, androidx.compose.animation.core.tween(260)) }
+    // The screen lights up from black and goes back to it. HyperOS does the same in its own time, and shows its clock
+    // meanwhile: until the light is on, and from when it goes out, the picture covers the whole screen.
+    val night = remember { Animatable(1f) }
+    val cover = remember { Animatable(1f) }
+    LaunchedEffect(awake) {
+        if (awake) {
+            night.animateTo(0f, androidx.compose.animation.core.tween(260))
+            cover.animateTo(0f, androidx.compose.animation.core.tween(160))
+        } else {
+            cover.snapTo(1f)
+            night.animateTo(1f, androidx.compose.animation.core.tween(NightMs))
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         androidx.compose.foundation.Canvas(
             Modifier.fillMaxWidth().height(end).graphicsLayer { clip = true; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen },
@@ -487,10 +509,32 @@ fun LockScreenClock(state: androidx.compose.foundation.lazy.LazyListState, wallp
             drawRect(Color.Black.copy(alpha = night.value))
             drawRect(mask, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = CentreDim)))
-        ClockFace(state, Modifier.height(full).graphicsLayer { alpha = 1f - night.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }, awake)
+        val state = reveal.list
+        val stretch = reveal.stretch.toFloat()
+        val compact = with(androidx.compose.ui.platform.LocalDensity.current) { ClockCompact.toPx() }
+        // HyperOS has its next alarm here; iOS the time, once the clock is gone.
+        val small = Modifier.graphicsLayer { alpha = ((state.gone(stretch, compact) - 0.6f) / 0.4f).coerceIn(0f, 1f) * (1f - night.value) }
+        androidx.compose.foundation.Canvas(Modifier.size(150.dp, 60.dp).then(small).graphicsLayer { clip = true }) {
+            drawImage(wallpaper, dstSize = androidx.compose.ui.unit.IntSize(screen.width(), screen.height()))
+        }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val a = cover.value
+            if (a > 0f && night.value < 1f) drawImage(wallpaper, dstSize = androidx.compose.ui.unit.IntSize(screen.width(), screen.height()), alpha = a)
+            if (a > 0f) drawRect(Color.Black, alpha = night.value * a)
+        }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = centreDim(reveal.shown, state.squeezed(stretch) / stretch)) }
+        ClockFace(
+            state,
+            Modifier.height(full).graphicsLayer {
+                val gone = state.gone(stretch, compact)
+                translationY = -gone * compact * 1.8f
+                alpha = (1f - gone) * (1f - night.value)
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            },
+            awake, bright = { 1f - reveal.shown }, small = small,
+        ) { ControlsHandle() }
         val prefs by com.shivam.glasslauncher.overlay.OverlayPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState()
-        if (prefs.lockWidgets) LockWidgets(awake, Modifier.align(Alignment.BottomCenter).padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) { (screen.height() * (1f - LockWidgetsBottom)).toDp() }))
+        if (prefs.lockWidgets) LockWidgets(awake, Modifier.graphicsLayer { alpha = 1f - night.value }.align(Alignment.BottomCenter).padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) { (screen.height() * (1f - LockWidgetsBottom)).toDp() }))
     }
 }
 
@@ -503,11 +547,13 @@ fun LockScreenClock(state: androidx.compose.foundation.lazy.LazyListState, wallp
 fun LockScreenNotifications(
     host: PanelHost,
     maxHeight: androidx.compose.ui.unit.Dp,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    reveal: LockReveal,
     clock: Boolean,
     awake: Boolean,
+    onSleep: () -> Unit,
     onEmpty: (Boolean) -> Unit,
 ) {
+    val listState = reveal.list
     val all by NotificationHub.entries.collectAsState()
     val media by MediaHub.state.collectAsState()
     // Read once per lock: the window is rebuilt every time the phone locks.
@@ -524,19 +570,29 @@ fun LockScreenNotifications(
     // cards stay frozen on screen until the next lock. The owner hides the window instead.
     val empty = trips.isEmpty() && fresh.isEmpty() && older.isEmpty() && song == null
     LaunchedEffect(empty) { onEmpty(empty) }
+    // Older cards wait for a swipe up; with nothing new the clock is alone, as on iOS.
+    val news = trips.isNotEmpty() || fresh.isNotEmpty() || song != null
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(news, empty) { reveal.scope = scope; reveal.news(news, empty) }
     if (empty) return
-    val stretch = with(androidx.compose.ui.platform.LocalDensity.current) { ClockStretch.roundToPx() }
+    val showOlder = if (news || reveal.news == true) reveal.older else true
     // Something new needs room: the clock gets shorter for it, as on iOS.
-    LaunchedEffect(trips.size + fresh.size + older.size) {
-        if (clock && !listState.isScrollInProgress && listState.firstVisibleItemIndex == 0) listState.animateScrollToItem(0, stretch)
+    LaunchedEffect(trips.size + fresh.size) {
+        if (clock && news && !listState.isScrollInProgress && listState.firstVisibleItemIndex == 0) listState.animateScrollToItem(0, reveal.stretch)
     }
     // On every wake the cards come up from the bottom, one after the other.
-    val rise = remember(awake) { Animatable(0f) }
-    LaunchedEffect(rise) { if (awake) rise.animateTo(1f, androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.LinearEasing)) }
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(awake) {
+        if (awake) rise.animateTo(1f, androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.LinearEasing))
+        else { kotlinx.coroutines.delay(LockSleepMs); rise.snapTo(0f) }
+    }
+    val dusk = remember { Animatable(1f) }
+    LaunchedEffect(awake) { if (awake) dusk.snapTo(1f) else dusk.animateTo(0f, androidx.compose.animation.core.tween(NightMs)) }
     val reducedMotion = remember { com.shivam.glasslauncher.widgets.reducedMotion(host.context) }
-    val springs = rememberCardSprings(!reducedMotion, listState)
+    val springs = rememberCardSprings(!reducedMotion, listState).also { it.sink = { reveal.sink } }
+    PileTicks(listState, springs)
     fun rising(index: Int) = if (reducedMotion) Modifier else Modifier.cascade(index, from = 130.dp) { rise.value }
-    val unlock = remember { UnlockSwipe { UnlockAndOpenActivity.start(host.context, null) } }
+    val unlock = remember { UnlockSwipe(moved = { reveal.used }) { UnlockAndOpenActivity.start(host.context, null) } }
     fun androidx.compose.foundation.lazy.LazyListScope.cards(prefix: String, stacks: List<NotifStack>) =
         stackCards(prefix, stacks, entries, listState, springs, host, locked = true, onExpand = { id, open -> expanded = if (open) expanded + id else expanded - id }) { index -> rising(index + 1) }
     LazyColumn(
@@ -544,21 +600,24 @@ fun LockScreenNotifications(
         // fingerprint sensor and the system's buttons below stay free to touch.
         Modifier.fillMaxWidth().layout { list, limits ->
             val below = PileReach.roundToPx()
-            val placed = list.measure(limits.copy(minHeight = 0, maxHeight = maxHeight.roundToPx() + below))
+            val height = maxHeight.roundToPx() + below
+            // Under Glass's clock always as tall: a few cards stand at the bottom, and none is cut off on its way there.
+            val placed = list.measure(limits.copy(minHeight = if (clock) height else 0, maxHeight = height))
             layout(placed.width, (placed.height - below).coerceAtLeast(0)) { placed.place(0, 0) }
-        }.nestedScroll(unlock).nestedScroll(springs)
-            // Under Glass's clock the window's top edge would cut the cards off: they fade out into it.
+        }.nestedScroll(unlock).nestedScroll(reveal).nestedScroll(springs)
+            // Under the status bar the window's top edge would cut the cards off: they fade out into it.
             .then(
-                if (!clock) Modifier else Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+                if (!clock) Modifier else Modifier.graphicsLayer { alpha = dusk.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
                     drawContent()
                     drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, 22.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                 },
             ),
         state = listState,
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (clock) 0.dp else 8.dp, bottom = PileReach + 8.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp, Alignment.Bottom),
     ) {
-        if (clock) item("clock") { Spacer(Modifier.height(ClockStretch + ClockBottomGap)) }
+        // The list covers HyperOS's double tap that switches the screen off.
+        if (clock) item("clock") { Spacer(Modifier.fillMaxWidth().height(LockClockRoom).pointerInput(Unit) { detectTapGestures(onDoubleTap = { onSleep() }) }) }
         tripCards(trips, listState, springs, host, locked = true) { rising(0) }
         if (song != null) item("media") {
             PileItem(listState, "media", springs, then = rising(0)) {
@@ -566,20 +625,22 @@ fun LockScreenNotifications(
             }
         }
         // The same order as in Notification Centre.
-        if (older.isNotEmpty()) cards("new", fresh)
-        if (fresh.isNotEmpty() || older.isNotEmpty()) item("title") { CentreHeading(entries, Modifier.headingStack(listState, "title", springs).then(rising(1))) }
-        if (older.isEmpty()) cards("new", fresh) else cards("old", older)
+        cards("new", fresh)
+        if (older.isNotEmpty() && showOlder) {
+            item("title") { CentreHeading(entries, Modifier.animateItem().headingStack(listState, "title", springs)) }
+            cards("old", older)
+        }
     }
 }
 
 /** The list covers most of the lock screen: a swipe up that has nothing to scroll asks for the unlock, as it does beside it. */
-internal class UnlockSwipe(private val distance: Float = 220f, private val unlock: () -> Unit) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+internal class UnlockSwipe(private val distance: Float = 220f, private val moved: () -> Boolean = { false }, private val unlock: () -> Unit) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
     private var up = 0f
     private var scrolled = false
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
         if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return Offset.Zero
-        if (consumed.y != 0f) scrolled = true
+        if (consumed.y != 0f || moved()) scrolled = true
         up -= available.y
         return Offset.Zero
     }
@@ -973,6 +1034,9 @@ internal fun tucked(offset: Int, size: Int, end: Int, density: Float, last: Bool
     return Tucked(end + mix(1) * density, mix(2), mix(3), true)
 }
 
+/** Far outside the screen. */
+private const val Away = 100_000f
+
 /** Headings lie between cards and are not part of the pile. */
 private fun isHeading(key: Any) = key == "title" || (key as? String)?.drop(3)?.startsWith(":h:") == true
 private fun isCard(key: Any) = !isHeading(key) && key != "clock"
@@ -988,6 +1052,35 @@ private fun androidx.compose.foundation.lazy.LazyListLayoutInfo.placed(at: Int, 
     )[at] ?: return now
     fun mix(a: Float, b: Float) = a + (b - a) * t
     return Tucked(mix(now.bottom, rest.bottom), mix(now.scale, rest.scale), mix(now.alpha, rest.alpha), now.moved || rest.moved, mix(now.full, rest.full), mix(now.line, rest.line))
+}
+
+/** A soft tick when a card leaves or joins the pile under the finger, and one when the clock is at its tallest. */
+@Composable
+private fun PileTicks(state: androidx.compose.foundation.lazy.LazyListState, springs: CardSprings) {
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(state, springs, view) {
+        var before: Pair<Boolean, Int>? = null
+        var last = 0L
+        androidx.compose.runtime.snapshotFlow {
+            val info = state.layoutInfo
+            val items = info.visibleItemsInfo
+            // Only while it moves by hand: nothing ticks on its own when cards arrive or the screen wakes.
+            if (!state.isScrollInProgress || items.isEmpty()) null
+            else (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 && springs.sink() <= 0f) to
+                (items.indices.firstOrNull { isCard(items[it].key) && info.tucked(it, density, springs).moved }?.let { items[it].index } ?: info.totalItemsCount)
+        }.collect { now ->
+            val was = before
+            before = now
+            if (now == null || was == null) return@collect
+            val time = android.os.SystemClock.uptimeMillis()
+            if (now.first && !was.first) view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+            // A fling would buzz.
+            else if (now.second != was.second && time - last > 70) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            else return@collect
+            last = time
+        }
+    }
 }
 
 /** A card in the list, tucked into the pile at the bottom; [edges] are the thin edges its own stack shows below it. */
@@ -1012,7 +1105,7 @@ private fun androidx.compose.foundation.lazy.LazyListLayoutInfo.tucked(at: Int, 
     val next = visibleItemsInfo.getOrNull(at + 1)
     val last = if (next == null) item.index == totalItemsCount - 1 else isHeading(next.key)
     // A card trails the finger by more the further down it is, and the pile sees it where it is drawn.
-    val trail = (springs.lag * (item.offset / viewportEndOffset.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)).roundToInt()
+    val trail = (springs.lag * (item.offset / viewportEndOffset.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f) + springs.sink()).roundToInt()
     return tucked(item.offset + trail, item.size, viewportEndOffset - afterContentPadding, density, last)
 }
 
@@ -1040,7 +1133,8 @@ private fun Modifier.scrollStack(state: androidx.compose.foundation.lazy.LazyLis
             transformOrigin = TransformOrigin(0.5f, 0f)
         } else {
             val t = info.placed(at, density, springs)
-            translationY = t.bottom - (item.offset + item.size)
+            // What can't be seen can't be touched either.
+            translationY = if (t.alpha <= 0f) Away else t.bottom - (item.offset + item.size)
             scaleX = t.scale; scaleY = t.scale
             alpha = t.alpha
             transformOrigin = TransformOrigin(0.5f, 1f)
@@ -1069,7 +1163,7 @@ private fun Modifier.headingStack(state: androidx.compose.foundation.lazy.LazyLi
         val by = if (at + 1 < info.visibleItemsInfo.size) at + 1 else at
         val item = info.visibleItemsInfo[by]
         val t = info.placed(by, density, springs)
-        return if (t.moved) (item.offset - (t.bottom - item.size * t.scale)).coerceAtLeast(0f) else 0f
+        return if (t.moved) (item.offset + springs.sink() - (t.bottom - item.size * t.scale)).coerceAtLeast(0f) else 0f
     }
     val behind by remember(state, key) { androidx.compose.runtime.derivedStateOf { lifted() > 0f } }
     zIndex(if (behind) -2f else 0f).graphicsLayer {
@@ -1078,7 +1172,7 @@ private fun Modifier.headingStack(state: androidx.compose.foundation.lazy.LazyLi
         val info = state.layoutInfo
         val mine = info.visibleItemsInfo.firstOrNull { it.key == key }
         val trail = if (mine == null || up > 0f) 0f else springs.lag * (mine.offset / info.viewportEndOffset.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-        translationY = trail - up * 0.75f
+        translationY = if (p >= 1f) Away else trail + springs.sink() - up * 0.75f
         alpha = 1f - p
         val r = 9.dp.toPx() * p
         renderEffect = if (r > 0.5f && p < 1f) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal) else null

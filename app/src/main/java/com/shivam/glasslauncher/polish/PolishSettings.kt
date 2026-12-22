@@ -37,6 +37,11 @@ data class PolishSettings(
     val manualAccent: Int = 0xFF0A84FF.toInt(),
     val manualTint: Int = 0xFF1E2028.toInt(),
     val fontId: String = Fonts.DEFAULT_ID,
+    /** How much thicker (or thinner) than usual text is drawn, in font weight units. */
+    val fontShift: Int = 0,
+    /** The font of big numerals in widgets; empty = the same as [fontId]. */
+    val numberFontId: String = "",
+    val numberShift: Int = 0,
     /** Bundled Glass wallpaper currently set through the picker, or null. */
     val wallpaperId: String? = null,
     val wallpaperAutoDark: Boolean = true,
@@ -64,6 +69,9 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
         val accent = intPreferencesKey("manual_accent")
         val tint = intPreferencesKey("manual_tint")
         val font = stringPreferencesKey("font_id")
+        val fontShift = intPreferencesKey("font_shift")
+        val numberFont = stringPreferencesKey("number_font_id")
+        val numberShift = intPreferencesKey("number_font_shift")
         val wallpaper = stringPreferencesKey("wallpaper_id")
         val wallpaperAuto = booleanPreferencesKey("wallpaper_auto_dark")
         val wallpaperLock = booleanPreferencesKey("wallpaper_lock_too")
@@ -80,6 +88,9 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
             manualAccent = p[K.accent] ?: d.manualAccent,
             manualTint = p[K.tint] ?: d.manualTint,
             fontId = p[K.font] ?: d.fontId,
+            fontShift = p[K.fontShift] ?: 0,
+            numberFontId = p[K.numberFont] ?: "",
+            numberShift = p[K.numberShift] ?: 0,
             wallpaperId = p[K.wallpaper],
             wallpaperAutoDark = p[K.wallpaperAuto] ?: d.wallpaperAutoDark,
             wallpaperLockToo = p[K.wallpaperLock] ?: d.wallpaperLockToo,
@@ -102,6 +113,9 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
     fun setManualAccent(v: Int) = edit { it[K.accent] = v }
     fun setManualTint(v: Int) = edit { it[K.tint] = v }
     fun setFont(id: String) = edit { it[K.font] = id }
+    fun setFontShift(v: Int) = edit { it[K.fontShift] = v }
+    fun setNumberFont(id: String) = edit { it[K.numberFont] = id }
+    fun setNumberShift(v: Int) = edit { it[K.numberShift] = v }
     fun setWallpaperAutoDark(v: Boolean) = edit { it[K.wallpaperAuto] = v }
 
     fun toggleWallpaperFavorite(id: String) = edit {

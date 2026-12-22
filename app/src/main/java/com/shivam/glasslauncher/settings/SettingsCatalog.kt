@@ -12,12 +12,13 @@ internal data class SettingsDestination(
 internal object SettingsCatalog {
     val entries = listOf(
         SettingsDestination("appearance", "Appearance", "Material, colours, icons & layout", "Personalise", "theme solid frosted liquid glass amoled size dock folders animation corner radius"),
+        SettingsDestination("looks", "Looks", "Change everything about how Glass looks in one tap", "Personalise", "theme save share send switch preset icons glass clock font wallpaper undo"),
         SettingsDestination("wallpapers", "Wallpapers", "Find a new backdrop for your day", "Personalise", "background gallery light dark"),
         SettingsDestination("wallpaper", "Your wallpaper", "Choose a photo or manage wallpaper access", "Personalise", "image photos refraction files"),
         SettingsDestination("iconpack", "Icon packs", "Give your apps a consistent look", "Personalise", "system icons artwork"),
         SettingsDestination("iconstyle", "Icon style", "Default, dark, clear or tinted icons", "Personalise"),
         SettingsDestination("appicons", "Individual app icons", "Choose artwork for a single app", "Personalise", "edit photo custom"),
-        SettingsDestination("fonts", "Fonts", "Find your type", "Personalise", "text typography inter manrope size"),
+        SettingsDestination("fonts", "Fonts", "One for text, one for numbers, and how thick", "Personalise", "text typography inter manrope numbers thickness weight bold thin file ttf otf"),
         SettingsDestination("theme", "Theme colours", "An accent that feels like you", "Personalise", "wallpaper palette custom"),
         SettingsDestination("glass", "Glass tuning", "Fine-tune blur, depth & lighting", "Personalise", "tint opacity refraction rim chromatic lens"),
         SettingsDestination("home", "Home screen", "Labels, badges & wallpaper effects", "Everyday", "notifications infinite scroll blur dim true tone strength 3d parallax immersive"),

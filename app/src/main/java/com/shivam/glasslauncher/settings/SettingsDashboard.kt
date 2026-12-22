@@ -86,7 +86,7 @@ internal fun SettingsDashboard(nav: SettingsNav, settings: LauncherSettings, wal
             }
             item("personalise") {
                 GlassListGroup(title = "The finer details") {
-                    listOf("glass", "theme", "fonts", "iconstyle").forEach { route -> DestinationRow(route, ::open) }
+                    listOf("looks", "glass", "theme", "fonts", "iconstyle").forEach { route -> DestinationRow(route, ::open) }
                 }
             }
             item("navigation") {
@@ -129,7 +129,7 @@ private fun DestinationRow(route: String, open: (String) -> Unit) {
 
 private fun destinationIcon(route: String): ImageVector = when (route) {
     "home", "wallpaper", "wallpapers" -> GlassIcons.Home
-    "appearance", "iconstyle" -> GlassIcons.Sparkle
+    "appearance", "iconstyle", "looks" -> GlassIcons.Sparkle
     "drawer", "widgets", "iconpack", "appicons" -> GlassIcons.Grid
     "glass", "theme" -> GlassIcons.Palette
     "fonts" -> GlassIcons.Pencil

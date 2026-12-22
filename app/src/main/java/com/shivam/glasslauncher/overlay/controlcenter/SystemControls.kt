@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import android.database.ContentObserver
-import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
@@ -20,6 +19,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.telephony.TelephonyManager
 import android.util.Log
+import com.shivam.glasslauncher.launch.flashId
 import com.shivam.glasslauncher.overlay.notifications.NotificationHub
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,11 +68,7 @@ class SystemControls(context: Context) {
     private val _state = MutableStateFlow(ControlState())
     val state: StateFlow<ControlState> = _state.asStateFlow()
 
-    private val torchId: String? = try {
-        cameras?.cameraIdList?.firstOrNull { id ->
-            cameras.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        }
-    } catch (e: Exception) { null }
+    private val torchId: String? = cameras?.flashId()
     private var torchOn = false
 
     private val torchCallback = object : CameraManager.TorchCallback() {

@@ -92,6 +92,9 @@ import com.shivam.glasslauncher.widgets.WidgetUiState
 import com.shivam.glasslauncher.widgets.reducedMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -171,6 +174,12 @@ fun LauncherScreen(
     LaunchedEffect(Unit) {
         // Keyed on the page only, so a ring resize doesn't overwrite the position before the effect above reads it.
         androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collect { lastRing.intValue = ringState.value.of(it) }
+    }
+    // A soft tick as a page lands, like a detent.
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow {
+            if (kotlin.math.abs(pagerState.currentPageOffsetFraction) < 0.02f) ringState.value.of(pagerState.currentPage) to pagerState.isScrollInProgress else null
+        }.filterNotNull().distinctUntilChangedBy { it.first }.drop(1).collect { (_, byHand) -> if (byHand) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     }
     // The page pill reads "Search" at rest and shows the dots while paging, for a second after.
     var pillDots by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -752,7 +761,7 @@ fun LauncherScreen(
                     }
                 }
 
-                CustomiseSheet(visible = ui.customise && ui.editMode, settings = settings, onDismiss = { ui.customise = false })
+                CustomiseSheet(visible = ui.customise && ui.editMode, settings = settings, say = { ui.toast.show(it) }, onDismiss = { ui.customise = false })
 
                 // Icon following the finger while dragging.
                 ui.drag.info?.let { info ->

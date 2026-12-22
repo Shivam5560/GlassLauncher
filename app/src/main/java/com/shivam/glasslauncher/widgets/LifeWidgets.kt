@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.shivam.glasslauncher.ui.glass.numbers
 import com.shivam.glasslauncher.ui.glass.GlassText
 import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.glass.ResumedLoop
@@ -202,8 +203,8 @@ fun ScreenTimeWidget(size: WidgetSize, modifier: Modifier = Modifier) {
                     GlassText("TIME", style = GlassType.Caption.copy(fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold), color = accent, maxLines = 1)
                     Spacer(Modifier.weight(1f))
                     val total = d?.totalMs ?: 0L
-                    GlassText(if (d == null) "–" else "${total / 3_600_000L}h", style = GlassType.Title.copy(fontSize = 34.sp, fontWeight = FontWeight.Light), color = Color.White, maxLines = 1)
-                    GlassText(if (d == null) "" else "${(total / 60_000L) % 60}m", style = GlassType.Title.copy(fontSize = 22.sp, fontWeight = FontWeight.Light), color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+                    GlassText(if (d == null) "–" else "${total / 3_600_000L}h", style = GlassType.Title.copy(fontSize = 34.sp, fontWeight = FontWeight.Light).numbers, color = Color.White, maxLines = 1)
+                    GlassText(if (d == null) "" else "${(total / 60_000L) % 60}m", style = GlassType.Title.copy(fontSize = 22.sp, fontWeight = FontWeight.Light).numbers, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
                     GlassText("${(share * 100).toInt()}% of today", style = GlassType.Caption.copy(fontSize = 10.sp), color = Color.White.copy(alpha = 0.7f), maxLines = 1)
                 }
                 Hourglass(share, accent, Modifier.width(38.dp).height(78.dp))
@@ -215,7 +216,7 @@ fun ScreenTimeWidget(size: WidgetSize, modifier: Modifier = Modifier) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Spacer(Modifier.weight(1f))
-                    GlassText(d?.let { durationLabel(it.totalMs) } ?: "–", style = GlassType.Title.copy(fontSize = if (small) 24.sp else 34.sp, fontWeight = FontWeight.Light), color = Color.White, maxLines = 1)
+                    GlassText(d?.let { durationLabel(it.totalMs) } ?: "–", style = GlassType.Title.copy(fontSize = if (small) 24.sp else 34.sp, fontWeight = FontWeight.Light).numbers, color = Color.White, maxLines = 1)
                     GlassText("today", style = GlassType.Caption, color = Color.White.copy(alpha = 0.7f))
                     if (!small) {
                         Spacer(Modifier.height(6.dp))
@@ -354,7 +355,7 @@ fun StepsWidget(modifier: Modifier = Modifier) {
             drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), tip, stroke * 1.3f), stroke * 1.3f, tip)
         }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            GlassText(if (steps < 0) "–" else "%,d".format(steps), style = GlassType.Title.copy(fontSize = 26.sp, fontWeight = FontWeight.Light), color = Color.White, maxLines = 1)
+            GlassText(if (steps < 0) "–" else "%,d".format(steps), style = GlassType.Title.copy(fontSize = 26.sp, fontWeight = FontWeight.Light).numbers, color = Color.White, maxLines = 1)
             GlassText("of %,d steps".format(STEP_GOAL), style = GlassType.Caption.copy(fontSize = 10.sp), color = Color.White.copy(alpha = 0.7f), maxLines = 1)
         }
     }
@@ -402,7 +403,7 @@ fun AlarmWidget(widgetSize: WidgetSize, modifier: Modifier = Modifier) {
             } else {
                 val at = Instant.ofEpochMilli(alarm.triggerTime).atZone(ZoneId.systemDefault())
                 val fmt = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a")
-                GlassText(at.format(fmt), style = GlassType.Title.copy(fontSize = 32.sp, fontWeight = FontWeight.Light), color = Color.White, maxLines = 1)
+                GlassText(at.format(fmt), style = GlassType.Title.copy(fontSize = 32.sp, fontWeight = FontWeight.Light).numbers, color = Color.White, maxLines = 1)
                 val day = when (at.toLocalDate()) { LocalDate.now() -> "Today"; LocalDate.now().plusDays(1) -> "Tomorrow"; else -> at.format(DateTimeFormatter.ofPattern("EEE d MMM")) }
                 GlassText("$day · in ${durationLabel(left)}", style = GlassType.Caption, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
             }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import com.shivam.glasslauncher.overlay.OverlayIcons
+import com.shivam.glasslauncher.search.Command
 import com.shivam.glasslauncher.search.SearchEngine
 import com.shivam.glasslauncher.ui.glass.glassPressable
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -149,6 +151,12 @@ fun SpotlightOverlay(
         pick { if (!vm.actions.startIntent(activity, a.intent(question))) ui.toast.show("${a.name} isn't available") }
     }
 
+    fun run(c: Command) = pick {
+        val done = vm.actions.run(activity, c)
+        if (!done) ui.toast.show("Your phone can't do that")
+        else if (c !is Command.Call) ui.toast.show(CommandText.done(activity, c))
+    }
+
     LaunchedEffect(visible) {
         if (visible) {
             vm.query.value = ""
@@ -196,6 +204,7 @@ fun SpotlightOverlay(
                     bottomSpace = FieldHeight + fieldGap + 12.dp,
                     assistant = assistant,
                     onAsk = { ask(it) },
+                    onCommand = { run(it) },
                     query = query,
                     results = results,
                     suggestions = suggestions,
@@ -239,8 +248,10 @@ fun SpotlightOverlay(
                     onGo = {
                         // As on iOS 27, Return asks a question instead of opening whatever app came close.
                         val top = results.apps.firstOrNull()
+                        val command = results.command?.takeIf { results.query == query.trim() }
                         val asked = assistant?.takeIf { SearchEngine.isQuestion(query) }
-                        if (asked != null) ask(asked)
+                        if (command != null) run(command)
+                        else if (asked != null) ask(asked)
                         else if (top != null) pick { onLaunch(top, null) }
                         else if (query.isNotBlank()) webSearch()
                     },
@@ -321,6 +332,7 @@ private fun SpotlightResultsList(
     bottomSpace: androidx.compose.ui.unit.Dp,
     assistant: SearchEngine.Assistant?,
     onAsk: (SearchEngine.Assistant) -> Unit,
+    onCommand: (Command) -> Unit,
 ) {
     var allSuggestions by remember { androidx.compose.runtime.mutableStateOf(false) }
     // The query the results were computed for; stale rows never pair with a newer query's text.
@@ -360,6 +372,7 @@ private fun SpotlightResultsList(
         }
         if (query.isBlank()) return@LazyColumn
         val asking = SearchEngine.isQuestion(shown)
+        results.command?.let { c -> item("command") { Platter { CommandRow(c, onCommand) } } }
         if (asking && assistant != null) item("ask") { Section("Ask") { AskRow(assistant, shown, onAsk) } }
         results.calculation?.let { value ->
             item("calc") {
@@ -558,6 +571,53 @@ private fun eventWhen(context: android.content.Context, e: CalendarEvent): Strin
     } else {
         android.text.format.DateUtils.formatDateRange(context, e.begin, e.end, base or android.text.format.DateUtils.FORMAT_SHOW_TIME)
     }
+}
+
+/** What was typed, understood: the whole row does it, as does Return. */
+@Composable
+private fun CommandRow(c: Command, onRun: (Command) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val (icon, tint) = when (c) {
+        is Command.Timer -> OverlayIcons.Timer to GlassColors.Orange
+        is Command.Alarm -> GlassIcons.Clock to GlassColors.Orange
+        is Command.Call -> GlassIcons.Phone to GlassColors.Green
+        is Command.Torch -> OverlayIcons.FlashlightFill to Color(0xFF8E8E93)
+    }
+    GlassRow(CommandText.title(context, c), subtitle = CommandText.detail(c), icon = icon, iconTint = tint, onClick = { onRun(c) }, showChevron = false) {
+        com.shivam.glasslauncher.ui.glass.GlassButton("Go", onClick = { onRun(c) }, prominent = true)
+    }
+}
+
+private object CommandText {
+    fun title(context: android.content.Context, c: Command) = when (c) {
+        is Command.Timer -> "Timer for ${length(c.seconds)}"
+        is Command.Alarm -> "Alarm at ${time(context, c)}"
+        is Command.Call -> "Call ${c.who}"
+        is Command.Torch -> if (c.on) "Turn on the torch" else "Turn off the torch"
+    }
+
+    fun detail(c: Command) = when (c) {
+        is Command.Timer, is Command.Alarm -> "In your Clock app"
+        is Command.Call -> c.number?.takeIf { it != c.who }
+        is Command.Torch -> null
+    }
+
+    fun done(context: android.content.Context, c: Command) = when (c) {
+        is Command.Timer -> "Timer started: ${length(c.seconds)}"
+        is Command.Alarm -> "Alarm set for ${time(context, c)}"
+        is Command.Call -> "Calling ${c.who}"
+        is Command.Torch -> if (c.on) "Torch on" else "Torch off"
+    }
+
+    /** "1 hour, 20 minutes" in the phone's language. */
+    private fun length(seconds: Int): String {
+        val parts = listOf(seconds / 3600 to android.icu.util.MeasureUnit.HOUR, seconds / 60 % 60 to android.icu.util.MeasureUnit.MINUTE, seconds % 60 to android.icu.util.MeasureUnit.SECOND)
+            .filter { it.first > 0 }.map { android.icu.util.Measure(it.first, it.second) }
+        return android.icu.text.MeasureFormat.getInstance(java.util.Locale.getDefault(), android.icu.text.MeasureFormat.FormatWidth.WIDE).formatMeasures(*parts.toTypedArray())
+    }
+
+    private fun time(context: android.content.Context, c: Command.Alarm): String =
+        android.text.format.DateFormat.getTimeFormat(context).format(java.util.GregorianCalendar(2000, 0, 1, c.hour, c.minute).time)
 }
 
 /** iOS 27 "Ask Siri", with the assistant app the user has. */

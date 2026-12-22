@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.shivam.glasslauncher.GlassApp
@@ -32,10 +33,10 @@ import com.shivam.glasslauncher.polish.PaletteExtractor
 /**
  * iOS's lock-screen numerals: glass strokes that keep their thickness while the digits stretch. Fonts
  * can't do that (scaling text also thickens its horizontal strokes), so the digits are drawn as strokes.
- * [height] is read while drawing only, so stretching never recomposes.
+ * [height] and [bright] (0..1, how white the glass is) are read while drawing only, so stretching never recomposes.
  */
 @Composable
-internal fun StretchClock(time: String, compact: Float, look: ClockLook, height: () -> Float, modifier: Modifier = Modifier) {
+internal fun StretchClock(time: String, compact: Float, look: ClockLook, height: () -> Float, modifier: Modifier = Modifier, bright: () -> Float = { 0f }) {
     val palette by GlassApp.from(LocalContext.current).polish.wallpaperPalette.collectAsState()
     val tint = remember(look.color, palette) {
         when (look.color) {
@@ -55,7 +56,7 @@ internal fun StretchClock(time: String, compact: Float, look: ClockLook, height:
         val full = 78.dp.toPx() + 14.dp.toPx() * stretch
         fun width(scale: Float) = time.sumOf { (digitWidth(it) * full * scale).toDouble() }.toFloat() + gap * (time.length - 1)
         val fit = ((size.width * 0.92f - gap * (time.length - 1)) / (width(1f) - gap * (time.length - 1))).coerceAtMost(1f)
-        val pen = Pen(stroke, look.shape, fill(h, tint), rim(h, tint))
+        val pen = Pen(stroke, look.shape, fill(h, tint, bright()), rim(h, tint))
         var x = (size.width - width(fit)) / 2f
         for (c in time) {
             val w = digitWidth(c) * full * fit
@@ -71,8 +72,10 @@ private class Pen(val width: Float, val shape: ClockShape, val fill: Brush, val 
 
 private fun digitWidth(c: Char) = when (c) { ':' -> 0.26f; '1' -> 0.64f; else -> 1f }
 
-private fun fill(h: Float, tint: Color?) = Brush.verticalGradient(
-    if (tint == null) listOf(Color(0xA6DCE4F6), Color(0x85BCC8E4), Color(0x96CED2E0)) else listOf(tint.copy(alpha = 0.9f), tint.copy(alpha = 0.78f), tint.copy(alpha = 0.86f)), 0f, h,
+private fun fill(h: Float, tint: Color?, bright: Float) = Brush.verticalGradient(
+    if (tint == null) listOf(
+        lerp(Color(0xA6DCE4F6), Color(0xF2E6F6FF), bright), lerp(Color(0x85BCC8E4), Color(0xF5FFFFFF), bright), lerp(Color(0x96CED2E0), Color(0xF5FFFFFF), bright),
+    ) else listOf(tint.copy(alpha = 0.9f), tint.copy(alpha = 0.78f), tint.copy(alpha = 0.86f)), 0f, h,
 )
 private fun rim(h: Float, tint: Color?) = Brush.verticalGradient(
     if (tint == null) listOf(Color(0xE0FFFFFF), Color(0x9EE4EAFA), Color(0xCCFFFFFF)) else listOf(Color(0xF0FFFFFF), tint, Color(0xE0FFFFFF)), 0f, h,

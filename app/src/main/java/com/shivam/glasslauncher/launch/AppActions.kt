@@ -10,11 +10,15 @@ import android.content.pm.ShortcutInfo
 import android.graphics.Rect
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.CancellationSignal
+import android.provider.AlarmClock
 import android.util.Log
 import com.shivam.glasslauncher.data.AppEntry
 import com.shivam.glasslauncher.gestures.GlassGestureService
+import com.shivam.glasslauncher.search.Command
 
 /** Launching apps and shortcuts, app info/uninstall, and the biometric gate for locked apps. */
 class AppActions(private val context: Context) {
@@ -152,6 +156,23 @@ class AppActions(private val context: Context) {
         try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (e: Exception) { Log.w(TAG, "No browser", e) }
     }
 
+    /** Does what was typed in Spotlight; false when no app here can. */
+    fun run(activity: Activity, command: Command): Boolean = when (command) {
+        is Command.Timer -> startIntent(activity, Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, command.seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+        is Command.Alarm -> startIntent(activity, Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, command.hour).putExtra(AlarmClock.EXTRA_MINUTES, command.minute).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+        is Command.Call -> command.number?.let { call(activity, it); true } ?: false
+        is Command.Torch -> try {
+            val cameras = context.getSystemService(CameraManager::class.java)
+            cameras.setTorchMode(cameras.flashId()!!, command.on)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "torch", e)
+            false
+        }
+    }
+
     fun startIntent(activity: Activity, intent: Intent): Boolean = try {
         activity.startActivity(intent)
         true
@@ -161,3 +182,8 @@ class AppActions(private val context: Context) {
 
     companion object { private const val TAG = "GlassActions" }
 }
+
+/** The camera whose flash is the torch, or null when there is none. */
+fun CameraManager.flashId(): String? = try {
+    cameraIdList.firstOrNull { getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+} catch (e: Exception) { null }

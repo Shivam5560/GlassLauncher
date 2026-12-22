@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +42,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shivam.glasslauncher.GlassApp
@@ -68,6 +72,7 @@ import com.shivam.glasslauncher.ui.glass.GlassListGroup
 import com.shivam.glasslauncher.ui.glass.GlassRow
 import com.shivam.glasslauncher.ui.glass.GlassSegmented
 import com.shivam.glasslauncher.ui.glass.GlassShape
+import com.shivam.glasslauncher.ui.glass.GlassSlider
 import com.shivam.glasslauncher.ui.glass.GlassSliderRow
 import com.shivam.glasslauncher.ui.glass.GlassSurface
 import com.shivam.glasslauncher.ui.glass.GlassSwitch
@@ -88,7 +93,7 @@ import java.util.Date
 
 /** Screens owned by Phase 4 (wallpapers, theme, fonts, icons, pinned shortcuts, backup). */
 fun isPolishScreen(screen: String) =
-    screen in setOf("polish", "wallpapers", "theme", "fonts", "iconstyle", "appicons", "pinned", "backup") ||
+    screen in setOf("polish", "wallpapers", "theme", "fonts", "iconstyle", "appicons", "pinned", "backup", "looks") ||
         screen.startsWith("wallpaper:") || screen.startsWith("editicon:")
 
 @Composable
@@ -99,12 +104,13 @@ fun PolishScreen(nav: SettingsNav, toast: GlassToastState) {
         s == "wallpapers" -> WallpaperGalleryScreen(nav)
         s.startsWith("wallpaper:") -> WallpaperDetailScreen(nav, s.removePrefix("wallpaper:"), toast)
         s == "theme" -> ThemeScreen(nav)
-        s == "fonts" -> FontScreen(nav)
+        s == "fonts" -> FontScreen(nav, toast)
         s == "iconstyle" -> IconStyleScreen(nav)
         s == "appicons" -> AppIconsScreen(nav)
         s.startsWith("editicon:") -> IconEditScreen(nav, s.removePrefix("editicon:"), toast)
         s == "pinned" -> PinnedShortcutsScreen(nav, toast)
         s == "backup" -> BackupScreen(nav, toast)
+        s == "looks" -> LooksScreen(nav, toast)
     }
 }
 
@@ -123,7 +129,7 @@ private fun PolishHub(nav: SettingsNav) {
             GlassListGroup(title = "Look") {
                 GlassRow("Wallpapers", subtitle = app.polish.wallpapers.byId(p.wallpaperId)?.name ?: "${app.polish.wallpapers.all.size} wallpapers · Wallpaper Studio", icon = GlassIcons.Home, iconTint = Color(0xFF64D2FF), onClick = { nav.push("wallpapers") })
                 GlassRow("Theme", subtitle = when (p.themeSource) { ThemeSource.Default -> "Default"; ThemeSource.Wallpaper -> "From wallpaper"; ThemeSource.Manual -> "Custom colours" }, icon = GlassIcons.Palette, iconTint = GlassColors.Accent, onClick = { nav.push("theme") })
-                GlassRow("Font", subtitle = Fonts.entry(p.fontId).name, icon = GlassIcons.Pencil, iconTint = Color(0xFFFF9F0A), onClick = { nav.push("fonts") })
+                GlassRow("Fonts", subtitle = listOf(p.fontId, p.numberFontId).filter { it.isNotEmpty() }.distinct().joinToString(" · ") { Fonts.entry(it).name }, icon = GlassIcons.Pencil, iconTint = Color(0xFFFF9F0A), onClick = { nav.push("fonts") })
                 GlassRow("Icon style", subtitle = "${p.iconStyle.title} · ${settings.iconPack.ifEmpty { "System icons" }}", icon = GlassIcons.Grid, iconTint = Color(0xFF30D158), onClick = { nav.push("iconstyle") })
             }
         }
@@ -211,22 +217,84 @@ private fun ThemeScreen(nav: SettingsNav) {
 // ---------------------------------------------------------------------------------- fonts
 
 @Composable
-private fun FontScreen(nav: SettingsNav) {
+private fun FontScreen(nav: SettingsNav, toast: GlassToastState) {
     val context = LocalContext.current
     val app = GlassApp.from(context)
     val p = app.polish.settings.state.collectAsState().value ?: return
+    val scope = rememberCoroutineScope()
     val downloads by produceState<Boolean?>(null) { value = withContext(Dispatchers.IO) { Fonts.downloadsAvailable(context) } }
-    ScreenScaffold("Font", nav) {
-        item {
-            GlassListGroup(title = "Bundled", footer = "Open-licensed fonts (SIL OFL 1.1) that ship with Glass and always work offline.") {
-                Fonts.bundled.forEach { f ->
-                    val family = remember(f.id) { Fonts.family(context, f.id) }
-                    GlassRow(f.name, subtitle = f.licence, onClick = { app.polish.settings.setFont(f.id) }, showChevron = false) {
-                        GlassText("Aa", style = TextStyle(fontFamily = family, fontSize = 22.sp))
-                        Spacer(Modifier.width(10.dp))
-                        if (p.fontId == f.id) GlassIcon(GlassIcons.Check, size = 18.dp, tint = GlassColors.Accent)
+    var numbers by rememberSaveable { mutableStateOf(false) }
+    var added by remember { mutableStateOf(0) }
+    val own by produceState(emptyList<Fonts.Entry>(), added) { value = withContext(Dispatchers.IO) { Fonts.own(context) } }
+    val picked = if (numbers) p.numberFontId else p.fontId
+    fun pick(id: String) = if (numbers) app.polish.settings.setNumberFont(id) else app.polish.settings.setFont(id)
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val font = withContext(Dispatchers.IO) { runCatching { Fonts.import(context, uri) }.getOrNull() }
+            added++
+            if (font != null) pick(font.id) else toast.show("That isn't a font file Glass can use")
+        }
+    }
+    val tick: @Composable (Fonts.Entry) -> Unit = { f ->
+        if (picked == f.id) GlassIcon(GlassIcons.Check, size = 18.dp, tint = GlassColors.Accent)
+    }
+    ScreenScaffold("Fonts", nav, subtitle = "One for names and text, another for big numbers in widgets.") {
+        item { GlassSegmented(listOf("Text", "Numbers"), if (numbers) 1 else 0, { numbers = it == 1 }) }
+        item("thickness") {
+            // Follows the finger here; the rest of Glass changes once it lets go.
+            val saved = if (numbers) p.numberShift else p.fontShift
+            var shift by remember(numbers, saved) { mutableStateOf(saved.toFloat()) }
+            val id = picked.ifEmpty { p.fontId }
+            val thickness by produceState(Fonts.Thickness.Smooth, id) { value = withContext(Dispatchers.IO) { Fonts.thickness(context, id) } }
+            val step = if (picked.isEmpty()) p.fontShift else shift.toInt() / 10 * 10
+            val family = remember(id, step) { Fonts.family(context, id, step, display = true) }
+            GlassListGroup(
+                footer = when {
+                    picked.isEmpty() -> "Numbers use the text's font. Pick one below to give them their own thickness."
+                    thickness == Fonts.Thickness.Steps -> "A downloaded font changes in steps."
+                    thickness == Fonts.Thickness.Fixed -> "This font file has one thickness only."
+                    numbers -> "For the clock, temperature, battery and other big numbers in widgets, and StandBy. The lock screen's clock has its own styles under Island & Centers."
+                    else -> null
+                },
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    if (numbers) GlassText("10:24  24°", style = TextStyle(fontFamily = family, fontSize = 46.sp, letterSpacing = (-1).sp), maxLines = 1)
+                    else {
+                        GlassText("The quick brown fox", style = TextStyle(fontFamily = family, fontSize = 24.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                        GlassText("jumps over the lazy dog", style = TextStyle(fontFamily = family, fontSize = 17.sp), maxLines = 1)
                     }
                 }
+                if (picked.isNotEmpty() && thickness != Fonts.Thickness.Fixed) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row {
+                        GlassText("Thickness", Modifier.weight(1f), style = GlassType.Callout)
+                        GlassText(when { step == 0 -> "Normal"; step > 0 -> "Thicker +${step / 10}"; else -> "Thinner −${-step / 10}" }, style = GlassType.Callout, secondary = true)
+                    }
+                    GlassSlider(
+                        shift, { shift = if (kotlin.math.abs(it) < 12f) 0f else it }, Modifier.semantics { contentDescription = "Thickness" }, -300f..300f,
+                        onValueChangeFinished = { (shift.toInt() / 10 * 10).let { if (numbers) app.polish.settings.setNumberShift(it) else app.polish.settings.setFontShift(it) } },
+                    )
+                }
+            }
+        }
+        item {
+            GlassListGroup(title = "On this phone", footer = "The fonts that ship with Glass are open-licensed (SIL OFL 1.1). Text inside other apps keeps the phone's font.") {
+                if (numbers) GlassRow("Same as text", subtitle = Fonts.entry(p.fontId).name, onClick = { pick("") }, showChevron = false) {
+                    if (picked.isEmpty()) GlassIcon(GlassIcons.Check, size = 18.dp, tint = GlassColors.Accent)
+                }
+                (own + Fonts.bundled).forEach { f ->
+                    val family = remember(f.id) { Fonts.family(context, f.id, display = true) }
+                    GlassRow(f.name, subtitle = f.licence, onClick = { pick(f.id) }, showChevron = false) {
+                        GlassText(if (numbers) "12" else "Aa", style = TextStyle(fontFamily = family, fontSize = 22.sp))
+                        Spacer(Modifier.width(10.dp))
+                        tick(f)
+                        if (Fonts.isOwn(f.id)) GlassIconButton(GlassIcons.Close, onClick = {
+                            if (p.fontId == f.id) app.polish.settings.setFont(Fonts.DEFAULT_ID)
+                            if (p.numberFontId == f.id) app.polish.settings.setNumberFont("")
+                            scope.launch { withContext(Dispatchers.IO) { Fonts.ownFile(context, f.id).delete() }; added++ }
+                        }, size = 32.dp, contentDescription = "Remove ${f.name}")
+                    }
+                }
+                GlassRow("Add a font file", subtitle = "A .ttf or .otf file from your phone", icon = GlassIcons.Plus, onClick = { importer.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream")) })
             }
         }
         item {
@@ -236,21 +304,11 @@ private fun FontScreen(nav: SettingsNav) {
                 footer = when (downloads) {
                     null -> "Checking Google Play services…"
                     true -> "Downloaded once by Google Play services and shared with other apps. Text shows in Inter until a font has downloaded, and stays in Inter if it can't."
-                    false -> "Google Play services isn't available on this phone, so only the bundled fonts can be used."
+                    false -> "Google Play services isn't available on this phone, so only the fonts above can be used."
                 },
             ) {
                 Fonts.downloadable.forEach { f ->
-                    GlassRow(f.name, subtitle = if (ok) null else "Needs Google Play services", onClick = if (ok) ({ app.polish.settings.setFont(f.id) }) else null, showChevron = false) {
-                        if (p.fontId == f.id) GlassIcon(GlassIcons.Check, size = 18.dp, tint = GlassColors.Accent)
-                    }
-                }
-            }
-        }
-        item {
-            GlassListGroup(title = "Preview") {
-                Column(Modifier.padding(16.dp)) {
-                    GlassText("The quick brown fox", style = GlassType.Title)
-                    GlassText("jumps over the lazy dog. 0123456789", style = GlassType.Body, secondary = true)
+                    GlassRow(f.name, subtitle = if (ok) null else "Needs Google Play services", onClick = if (ok) ({ pick(f.id) }) else null, showChevron = false) { tick(f) }
                 }
             }
         }
@@ -525,7 +583,7 @@ private fun BackupScreen(nav: SettingsNav, toast: GlassToastState) {
     }
     ScreenScaffold("Backup & restore", nav) {
         item {
-            GlassListGroup(footer = "One file with your Home Screen layout, all Glass settings, hidden and locked apps, per-app icons and pinned shortcuts. Saved wherever you choose (Files, Drive, a USB stick). It isn't encrypted, so keep it somewhere private. My Wallpapers are included; Photos widget pictures aren't.") {
+            GlassListGroup(footer = "One file with your Home Screen layout, all Glass settings, hidden and locked apps, per-app icons and pinned shortcuts. Saved wherever you choose (Files, Drive, a USB stick). It isn't encrypted, so keep it somewhere private. My Wallpapers and fonts you added are included; Photos widget pictures and saved looks aren't.") {
                 GlassRow(if (busy) "Working…" else "Export backup", icon = GlassIcons.Check, iconTint = GlassColors.Green, onClick = if (busy) null else {
                     { export.launch("glass-backup-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(Date())}.json") }
                 })

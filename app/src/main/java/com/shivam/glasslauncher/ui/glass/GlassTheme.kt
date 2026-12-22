@@ -62,6 +62,10 @@ object GlassRuntimeTheme {
     /** Quiet wallpaper hue for default widget materials; null preserves a manually authored theme. */
     var wallpaperGlassTint by mutableStateOf<Color?>(null)
     var fontFamily by mutableStateOf<FontFamily>(Inter)
+    /** The same font as drawn for titles. */
+    var displayFamily by mutableStateOf<FontFamily>(InterDisplay)
+    /** The font of big numerals in widgets; null while they share the text's. */
+    var numberFamily by mutableStateOf<FontFamily?>(null)
 }
 
 object GlassColors {
@@ -75,18 +79,29 @@ object GlassColors {
 }
 
 /**
- * One weight of a bundled variable font, made with the platform's font builder. Compose sets the axes on a Paint
- * instead, which HyperOS (Android 16) ignores: every weight came out as the file's default one.
+ * One weight of a variable font, bundled as [res] or in a [file] of the user's (the phone's own font when neither),
+ * made with the platform's font builder. Compose sets the axes on a Paint instead, which HyperOS (Android 16)
+ * ignores: every weight came out as the file's default one. [shift] draws it thicker or thinner than [weight] says,
+ * so that Compose still picks the right one and never fakes a bold. A null [axes] is a font of one fixed weight.
  */
-private data class VariableFont(val res: Int, override val weight: FontWeight, val axes: String) :
+private data class VariableFont(val res: Int, override val weight: FontWeight, val axes: String?, val shift: Int = 0, val file: String? = null) :
     AndroidFont(FontLoadingStrategy.Blocking, Loader, FontVariation.Settings()) {
     override val style get() = FontStyle.Normal
 
     private object Loader : TypefaceLoader {
         override fun loadBlocking(context: Context, font: AndroidFont): android.graphics.Typeface {
             font as VariableFont
-            val built = android.graphics.fonts.Font.Builder(context.resources, font.res)
-                .setWeight(font.weight.weight).setFontVariationSettings("'wght' ${font.weight.weight}${font.axes}").build()
+            val drawn = (font.weight.weight + font.shift).coerceIn(1, 1000)
+            val source = when {
+                font.file != null -> android.graphics.fonts.Font.Builder(java.io.File(font.file))
+                font.res != 0 -> android.graphics.fonts.Font.Builder(context.resources, font.res)
+                else -> return android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, drawn, false)
+            }
+            val built = try {
+                source.setWeight(font.weight.weight).apply { font.axes?.let { setFontVariationSettings("'wght' $drawn$it") } }.build()
+            } catch (e: Exception) {
+                return android.graphics.Typeface.SANS_SERIF // The user's file is gone or damaged.
+            }
             return android.graphics.Typeface.CustomFallbackBuilder(android.graphics.fonts.FontFamily.Builder(built).build())
                 .setStyle(built.style).setSystemFallback("sans-serif").build()
         }
@@ -94,14 +109,22 @@ private data class VariableFont(val res: Int, override val weight: FontWeight, v
     }
 }
 
+val GlassWeights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+
 /** The weights Glass uses of the variable font [res]; [axes] adds other settings, such as ", 'opsz' 32". */
-fun variableFonts(res: Int, axes: String = ""): List<Font> =
-    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { VariableFont(res, it, axes) }
+fun variableFonts(res: Int, axes: String = "", shift: Int = 0): List<Font> = GlassWeights.map { VariableFont(res, it, axes, shift) }
+
+/** The phone's own font, thicker or thinner. */
+fun systemFonts(shift: Int): List<Font> = GlassWeights.map { VariableFont(0, it, null, shift) }
+
+/** A font file of the user's. One without a thickness axis stays as it is, and bold text is thickened by Compose. */
+fun fileFonts(path: String, variable: Boolean, shift: Int): List<Font> =
+    if (variable) GlassWeights.map { VariableFont(0, it, "", shift, path) } else listOf(VariableFont(0, FontWeight.Normal, null, 0, path))
 
 /** Inter's optical sizes: 14 is drawn for text, 32 for titles, like SF Pro Text and Display. */
 val InterFonts = variableFonts(R.font.inter, ", 'opsz' 14")
 val Inter = FontFamily(InterFonts)
-private val InterDisplay = FontFamily(variableFonts(R.font.inter, ", 'opsz' 32"))
+val InterDisplay = FontFamily(variableFonts(R.font.inter, ", 'opsz' 32"))
 
 /**
  * iOS's type ramp (Inter by default, or the font picked in Settings). The tracking makes Inter as wide as SF Pro
@@ -109,7 +132,7 @@ private val InterDisplay = FontFamily(variableFonts(R.font.inter, ", 'opsz' 32")
  */
 object GlassType {
     private val text get() = GlassRuntimeTheme.fontFamily
-    private val display get() = text.let { if (it === Inter) InterDisplay else it }
+    private val display get() = GlassRuntimeTheme.displayFamily
 
     val LargeTitle get() = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 32.sp, letterSpacing = 0.sp)
     val Title get() = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 0.sp)
@@ -121,6 +144,9 @@ object GlassType {
     val Caption get() = TextStyle(fontFamily = text, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.025.em)
     val IconLabel get() = TextStyle(fontFamily = text, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, letterSpacing = 0.03.em)
 }
+
+/** This style for a big numeral, in the font picked for numbers. */
+val TextStyle.numbers: TextStyle get() = GlassRuntimeTheme.numberFamily?.let { copy(fontFamily = it) } ?: this
 
 /**
  * [GlassType] is in iPhone points and an iPhone is 393 points wide: this gives text the same share of a wider
