@@ -49,6 +49,12 @@ object Contrast {
         return backdropLinear.coerceIn(0f, 1f) * (1f - a) + relativeLuminance(tintArgb) * a
     }
 
+    /** Gamma-encoded brightness of that glass: how the screen really mixes it, which matters for a white tint. */
+    fun glassGamma(backdropGamma: Float, tintArgb: Int, tintAmount: Float): Float {
+        val a = tintAmount.coerceIn(0f, 1f)
+        return backdropGamma.coerceIn(0f, 1f) * (1f - a) + linearToGamma(relativeLuminance(tintArgb)) * a
+    }
+
     /**
      * The text colour with the higher contrast on a background of linear luminance [bgLinear]:
      * white on dark glass, near-black on light glass. Never white on light. The worse of the two

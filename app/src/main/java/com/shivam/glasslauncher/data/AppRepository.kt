@@ -60,7 +60,22 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
         }
     }
 
+    /**
+     * App names from last time, by install folder (new with every update) and language. Reading them from the
+     * apps took over a second after a cold start, and Home had no icons until then.
+     */
+    private val labelFile = java.io.File(context.cacheDir, "labels")
+    private var labels: Map<String, String>? = null
+
+    private fun savedLabels(): Map<String, String> = try {
+        labelFile.readLines().associate { it.substringBefore('\t') to it.substringAfter('\t') }
+    } catch (_: Exception) { emptyMap() }
+
+    @Synchronized
     private fun load(): List<AppEntry> {
+        val known = labels ?: savedLabels()
+        val names = HashMap<String, String>()
+        val language = context.resources.configuration.locales[0].toLanguageTag()
         val me = Process.myUserHandle()
         val collator = Collator.getInstance()
         val list = ArrayList<AppEntry>()
@@ -75,9 +90,12 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
             for (info in activities) {
                 if (info.componentName.packageName == context.packageName && info.componentName.className.endsWith("MainActivity")) continue
                 if (info.componentName.packageName in BLOATWARE) continue
+                val id = "$language|$serial|${info.componentName.className}|${info.applicationInfo.sourceDir}"
+                val name = known[id] ?: info.label?.toString()?.replace(Regex("\\s+"), " ")?.trim().orEmpty().ifEmpty { info.componentName.packageName }
+                names[id] = name
                 list += AppEntry(
                     key = AppEntry.keyOf(info.componentName, if (isWork) serial else 0L),
-                    label = info.label?.toString()?.trim().orEmpty().ifEmpty { info.componentName.packageName },
+                    label = name,
                     component = info.componentName,
                     user = user,
                     isWorkProfile = isWork,
@@ -91,6 +109,12 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
                 )
             }
         }
+        labels = names
+        if (names != known) try {
+            val tmp = java.io.File(labelFile.path + ".tmp")
+            tmp.writeText(names.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+            tmp.renameTo(labelFile)
+        } catch (_: Exception) { } // Only a head start: next time the names are read from the apps again.
         return list.sortedWith { a, b -> collator.compare(a.label, b.label) }
     }
 

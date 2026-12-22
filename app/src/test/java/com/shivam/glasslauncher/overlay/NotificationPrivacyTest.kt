@@ -17,7 +17,9 @@ class NotificationPrivacyTest {
     }
 
     @Test fun lockedCardsNeverContainPrivateTextOrActions() {
-        val redacted = lockScreenEntries(listOf(entry("a").copy(progress = 45, progressMax = 100))).single()
+        val redacted = lockScreenEntries(listOf(entry("a").copy(progress = 45, progressMax = 100, subtitle = "Private group", artwork = NotifArtwork.Avatar))).single()
+        assertEquals("", redacted.subtitle)
+        assertEquals(NotifArtwork.None, redacted.artwork)
         assertEquals("Messages", redacted.title)
         assertEquals("Unlock to view notification", redacted.text)
         assertEquals("", redacted.subText)

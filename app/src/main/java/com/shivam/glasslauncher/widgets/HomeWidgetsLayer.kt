@@ -9,8 +9,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -42,7 +44,10 @@ import com.shivam.glasslauncher.data.HomeWidget
 import com.shivam.glasslauncher.ui.glass.GlassShape
 import com.shivam.glasslauncher.ui.glass.GlassSurface
 import com.shivam.glasslauncher.ui.glass.GlassVariant
+import com.shivam.glasslauncher.ui.home.IconLabel
+import com.shivam.glasslauncher.ui.home.LabelGap
 import com.shivam.glasslauncher.ui.home.RemoveBadge
+import com.shivam.glasslauncher.ui.home.WidgetInsets
 import com.shivam.glasslauncher.ui.home.jiggleRotation
 
 /**
@@ -58,6 +63,8 @@ fun BoxScope.HomeWidgetsLayer(
     cellH: Dp,
     ui: WidgetUiState,
     editMode: Boolean,
+    insets: WidgetInsets,
+    labelSize: Float,
 ) {
     if (widgets.isEmpty()) return
     ui.cellWidthDp = cellW.value
@@ -66,9 +73,22 @@ fun BoxScope.HomeWidgetsLayer(
     widgets.forEach { w ->
         key(w.id) {
             val inst = state?.instances?.get(w.id)
-            HomeWidgetFrame(page, w, inst, widgets, cellW, cellH, ui, editMode)
+            HomeWidgetFrame(page, w, inst, widgets, cellW, cellH, ui, editMode, insets, labelSize)
         }
     }
+}
+
+/** What iOS would print under the widget: an app widget goes by its app's name. */
+private fun widgetName(context: android.content.Context, inst: WidgetInstance): String? = when (inst.kind) {
+    WidgetKind.GLANCE, WidgetKind.SEARCH -> null
+    WidgetKind.APP_WIDGET -> inst[WidgetKeys.APP_WIDGET_ID]?.toIntOrNull()?.let { id ->
+        val pm = context.packageManager
+        try {
+            val info = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetInfo(id)
+            pm.getApplicationInfo(info.provider.packageName, 0).loadLabel(pm).toString()
+        } catch (_: Exception) { null }
+    }
+    else -> inst.kind.title
 }
 
 @Composable
@@ -81,6 +101,8 @@ private fun HomeWidgetFrame(
     cellH: Dp,
     ui: WidgetUiState,
     editMode: Boolean,
+    insets: WidgetInsets,
+    labelSize: Float,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -91,6 +113,9 @@ private fun HomeWidgetFrame(
     var resize by remember { mutableStateOf<GridRect?>(null) }
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val rect = w.rect
+    // The name goes under the card, as on iOS; widgets without a card have nothing to name.
+    val name = if (insets.label > 0.dp && inst != null) remember(inst) { widgetName(context, inst) } else null
+    val bottomInset = if (name != null) insets.bottom else insets.top
     val others = remember(all, w.id) { all.filter { it.id != w.id }.map { it.rect } }
     val current by rememberUpdatedState(rect)
 
@@ -110,7 +135,7 @@ private fun HomeWidgetFrame(
             Modifier
                 .offset(cellW * ghost.col, cellH * ghost.row)
                 .size(cellW * ghost.w, cellH * ghost.h)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(insets.side, insets.top, insets.side, bottomInset),
             shape = WidgetShape,
             variant = GlassVariant.Clear,
             highlighted = true,
@@ -134,7 +159,7 @@ private fun HomeWidgetFrame(
                 }
                 rotationZ = rotation * 0.5f
             }
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(insets.side, insets.top, insets.side, bottomInset)
             .onGloballyPositioned { coords[0] = it }
             .widgetLongPress(enabled = !editMode) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -147,6 +172,11 @@ private fun HomeWidgetFrame(
         } else {
             WidgetPrompt(WidgetGlyphs.Widgets, "Widget missing", "Remove", { ui.remove(w.id) }, WidgetSize.SMALL, Modifier.fillMaxSize())
         }
+        if (name != null) IconLabel(
+            name, false, Modifier.align(Alignment.BottomCenter).height(insets.label).offset(y = insets.label).padding(top = LabelGap)
+                .wrapContentHeight(Alignment.Top, unbounded = true), // fonts taller than the line keep their descenders
+            sizeSp = labelSize,
+        )
         if (editMode) {
             // Edit mode: the widget itself is not interactive; tap edits, drag moves.
             Box(

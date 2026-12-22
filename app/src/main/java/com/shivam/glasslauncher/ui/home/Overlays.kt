@@ -212,9 +212,9 @@ fun ContextMenuOverlay(
     var progress by remember { mutableFloatStateOf(0f) }
     if (current != null) BackHandler { ui.menu = null }
     val entry = target.entry
-    val shortcuts by produceState<List<Pair<ShortcutInfo, androidx.compose.ui.graphics.ImageBitmap?>>>(emptyList(), entry?.key) {
+    val shortcuts by produceState<List<Pair<ShortcutInfo, com.shivam.glasslauncher.icons.IconRenderer.ActionIcon?>>>(emptyList(), entry?.key) {
         value = if (entry == null) emptyList() else withContext(Dispatchers.IO) {
-            vm.actions.shortcuts(entry).map { it to vm.icons.renderShortcut(vm.actions.shortcutIcon(it), 72) }
+            vm.actions.shortcuts(entry).map { it to vm.icons.renderAction(it, vm.actions.shortcutIcon(it), 144) }
         }
     }
     val close = { ui.menu = null }
@@ -262,7 +262,7 @@ fun ContextMenuOverlay(
                         com.shivam.glasslauncher.ui.glass.GlassMenuDivider()
                     }
                     shortcuts.forEach { (info, icon) ->
-                        MenuRow(info.shortLabel?.toString() ?: "", null, bitmap = icon) {
+                        MenuRow(info.shortLabel?.toString() ?: "", null, action = icon) {
                             close()
                             vm.actions.startShortcut(info, target.anchor.toAndroid())
                         }
@@ -308,14 +308,20 @@ private fun MenuRow(
     text: String,
     icon: ImageVector?,
     destructive: Boolean = false,
-    bitmap: androidx.compose.ui.graphics.ImageBitmap? = null,
+    action: com.shivam.glasslauncher.icons.IconRenderer.ActionIcon? = null,
     onClick: () -> Unit,
 ) {
     com.shivam.glasslauncher.ui.glass.GlassMenuRow(
         text,
         icon,
         destructive,
-        trailing = if (bitmap != null) ({ Image(bitmap, null, Modifier.size(24.dp)) }) else null,
+        trailing = if (action != null) ({
+            // A symbol has room around it: enlarged to the size of the menu's own icons.
+            Image(
+                action.image, null, Modifier.size(24.dp).graphicsLayer { if (action.symbol) { scaleX = 1.7f; scaleY = 1.7f } },
+                colorFilter = if (action.symbol) androidx.compose.ui.graphics.ColorFilter.tint(LocalGlassContentColor.current) else null,
+            )
+        }) else null,
         onClick = onClick,
     )
 }

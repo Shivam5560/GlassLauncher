@@ -65,7 +65,7 @@ fun GlassAlert(
     var progress by remember { mutableFloatStateOf(0f) }
     if (visible) BackHandler(onBack = onDismiss)
     if (visible || progress > 0.01f) GlassScrim(progress, if (visible) onDismiss else null)
-    GlassMorph(visible = visible, origin = origin, modifier = Modifier.fillMaxSize(), onProgress = { progress = it }) {
+    GlassMorph(visible = visible, origin = origin, modifier = Modifier.fillMaxSize(), onProgress = { progress = it }) { IphoneTextScale {
         GlassSurface(
             modifier = Modifier.widthIn(max = 320.dp).padding(24.dp),
             shape = GlassShape.Panel,
@@ -103,7 +103,7 @@ fun GlassAlert(
                 }
             }
         }
-    }
+    } }
 }
 
 /** Holder for transient glass toasts (snackbar replacement). */

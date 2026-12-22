@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.shivam.glasslauncher.data.DOCK_SIZE
 import com.shivam.glasslauncher.data.DropTarget
 import com.shivam.glasslauncher.data.HomeItem
@@ -65,7 +66,7 @@ fun Dock(
     val iconSize = 60.dp * (ctx.appearance.iconScale * ctx.appearance.dockScale).coerceIn(0.7f, 1.3f)
     val icons: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 26.dp, horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -90,6 +91,9 @@ fun Dock(
         GlassSurface(
             modifier = barModifier,
             shape = GlassShape.rounded(maxOf(34.dp, screenRadius - DockMargin)),
+            // The dock barely brightens the wallpaper on iOS; cards and widgets do.
+            variant = GlassVariant.Clear,
+            kind = com.shivam.glasslauncher.ui.glass.SurfaceKind.Panel,
             role = null,
         ) { icons() }
     } else {
@@ -112,19 +116,19 @@ fun PageDots(
 ) {
     val bounds = androidx.compose.runtime.remember { arrayOfNulls<Rect>(1) }
     GlassSurface(
-        modifier = modifier.heightIn(min = 44.dp).semantics { contentDescription = "Search apps, contacts and settings" }.onGloballyPositioned { bounds[0] = it.boundsInWindow() },
+        modifier = modifier.height(37.dp).semantics { contentDescription = "Search apps, contacts and settings" }.onGloballyPositioned { bounds[0] = it.boundsInWindow() },
         shape = GlassShape.Capsule,
         variant = GlassVariant.Clear,
         onClick = { onClick(bounds[0]) },
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.padding(horizontal = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val c = LocalGlassContentColor.current
             GlassIcon(GlassIcons.Search, size = 13.dp, tint = c.copy(alpha = 0.85f))
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(5.dp))
             androidx.compose.animation.AnimatedContent(
                 targetState = showDots,
                 transitionSpec = {
@@ -135,7 +139,7 @@ fun PageDots(
                 label = "pill",
             ) { dots ->
                 if (!dots) {
-                    com.shivam.glasslauncher.ui.glass.GlassText("Search", style = com.shivam.glasslauncher.ui.glass.GlassType.Footnote, color = c.copy(alpha = 0.9f))
+                    com.shivam.glasslauncher.ui.glass.GlassText("Search", style = com.shivam.glasslauncher.ui.glass.GlassType.IconLabel.copy(fontSize = 16.sp), color = c.copy(alpha = 0.9f))
                 } else Row(verticalAlignment = Alignment.CenterVertically) { PageDotRow(homePages, current, c) }
             }
         }

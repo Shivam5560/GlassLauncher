@@ -137,7 +137,7 @@ fun GlassSurface(
 
     val configuredTint = Color(roleStyle.color ?: style.tintColor).copy(alpha = 1f)
     val wallpaperTint = if (kind == SurfaceKind.Widget && roleStyle.color == null &&
-        style.preset != ThemePreset.Solid && style.preset != ThemePreset.Amoled
+        (style.preset == ThemePreset.Frosted || style.preset == ThemePreset.Custom)
     ) GlassRuntimeTheme.wallpaperGlassTint else null
     val baseTint = tintOverride ?: wallpaperTint?.let { lerp(configuredTint, it, 0.65f) } ?: configuredTint
     val tint = if (tintOverride != null) baseTint else lerp(baseTint, lerp(baseTint, Color.White, 0.85f), tone)
@@ -146,10 +146,9 @@ fun GlassSurface(
     // chosen from the backdrop that is actually visible. It gets a black scrim that rises with
     // backdrop luminance (zero over dark areas), then the text is picked on the scrimmed luminance.
     val thinDarkGlass = tintOverride == null && tone < 0.5f && tintAmount < Contrast.THIN_GLASS_TINT
-    val glassLinear = Contrast.glassLuminance(Contrast.gammaToLinear(luminance), tint.toArgb(), tintAmount)
     val automaticLightText = roleStyle.contentColor == null && (thinDarkGlass ||
         (style.tone == GlassTone.Dark && variant == GlassVariant.Regular && tintOverride == null))
-    val scrim = if (automaticLightText) Contrast.legibilityScrim(Contrast.linearToGamma(glassLinear)) else 0f
+    val scrim = if (automaticLightText) Contrast.legibilityScrim(Contrast.glassGamma(luminance, tint.toArgb(), tintAmount)) else 0f
     val contentColor = roleStyle.contentColor?.let { Color(it) }
         ?: if (thinDarkGlass) Color(Contrast.LIGHT_TEXT)
         // Regular dark-tone glass is dark by definition (Clear stays thin and follows the measure): the averaged backdrop can read bright while the panel

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.shivam.glasslauncher.data.AppEntry
 import com.shivam.glasslauncher.search.FuzzyMatcher
 import com.shivam.glasslauncher.ui.LibraryGroup
@@ -51,6 +55,7 @@ import com.shivam.glasslauncher.ui.glass.GlassIndexScrubber
 import com.shivam.glasslauncher.ui.glass.GlassShape
 import com.shivam.glasslauncher.ui.glass.GlassSurface
 import com.shivam.glasslauncher.ui.glass.GlassText
+import com.shivam.glasslauncher.ui.glass.GlassIcons
 import com.shivam.glasslauncher.ui.glass.GlassTextField
 import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.glass.GlassVariant
@@ -59,6 +64,7 @@ import com.shivam.glasslauncher.ui.home.HomeCallbacks
 import com.shivam.glasslauncher.ui.home.dragInGestures
 import com.shivam.glasslauncher.ui.home.IconLabel
 import com.shivam.glasslauncher.ui.home.MenuTarget
+import com.shivam.glasslauncher.ui.glass.glassPressable
 import kotlinx.coroutines.launch
 
 /**
@@ -81,22 +87,32 @@ fun AppLibrary(
     var listMode by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(8.dp))
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp)) {
+        Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GlassTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) listMode = true },
-                placeholder = "App Library",
-                variant = GlassVariant.Clear,
-            )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                GlassTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) listMode = true },
+                    placeholder = if (listMode) "App Library" else "",
+                    leadingIcon = if (listMode) GlassIcons.Search else null,
+                    height = 56.dp,
+                )
+                // At rest the name sits in the middle, as on iOS; it moves to the start once you search.
+                if (!listMode) Row(verticalAlignment = Alignment.CenterVertically) {
+                    val ink = com.shivam.glasslauncher.ui.glass.LocalScreenContentColor.current.copy(alpha = 0.95f)
+                    com.shivam.glasslauncher.ui.glass.GlassIcon(GlassIcons.Search, size = 23.dp, tint = ink)
+                    Spacer(Modifier.width(12.dp))
+                    com.shivam.glasslauncher.ui.glass.GlassText("App Library", style = com.shivam.glasslauncher.ui.glass.GlassType.Title.copy(fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = ink)
+                }
+            }
             if (listMode) {
                 Spacer(Modifier.width(8.dp))
                 GlassButton("Cancel", onClick = { query = ""; listMode = false; keyboard?.hide() })
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(if (listMode) 14.dp else 30.dp))
         if (listMode) {
             AlphabeticalList(allApps, query, label, onLaunch, onMenu)
         } else {
@@ -104,7 +120,7 @@ fun AppLibrary(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(TileSpacing),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(bottom = 40.dp),
             ) {
                 items(groups, key = { it.id }) { group ->
@@ -161,7 +177,7 @@ private fun LibraryTile(
             }
         }
         Spacer(Modifier.height(6.dp))
-        IconLabel(group.title, false)
+        IconLabel(group.title, false, sizeSp = 16f)
     }
 }
 
@@ -182,10 +198,10 @@ private fun MiniGrid(apps: List<AppEntry>, size: Dp, onClick: () -> Unit) {
     }
 }
 
-private val TilePad = 12.dp
-private val TileGap = 10.dp
-private val TileSpacing = 18.dp
-private val TileIconMax = 68.dp
+private val TilePad = 15.dp
+private val TileGap = 13.dp
+private val TileSpacing = 24.dp
+private val TileIconMax = 80.dp
 
 @Composable
 private fun LibraryIcon(entry: AppEntry, size: Dp, onLaunch: (AppEntry, android.graphics.Rect?) -> Unit, onMenu: (MenuTarget) -> Unit, callbacks: HomeCallbacks) {
@@ -238,6 +254,7 @@ private fun AlphabeticalList(
     val sections = remember(filtered, query) {
         if (query.isNotBlank()) listOf("" to filtered) else filtered.groupBy { letterOf(it) }.toSortedMap().toList()
     }
+    val ink = com.shivam.glasslauncher.ui.glass.LocalScreenContentColor.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val letterIndex = remember(sections) {
@@ -249,26 +266,28 @@ private fun AlphabeticalList(
             sections.forEach { (letter, list) ->
                 item(key = "h$letter") {
                     if (letter.isNotEmpty()) {
-                        GlassText(letter, Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp), style = GlassType.Headline)
+                        GlassText(letter, Modifier.padding(top = 14.dp, bottom = 6.dp), style = GlassType.Headline.copy(fontSize = 18.sp), color = ink.copy(alpha = 0.65f))
                     }
                 }
                 items(list, key = { it.key }) { e ->
                     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
-                    GlassSurface(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).onGloballyPositioned { coords[0] = it },
-                        shape = GlassShape.Row,
-                        variant = GlassVariant.Clear,
-                        onClick = {
-                            val b = coords[0]?.boundsInWindow()
-                            onLaunch(e, b?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) })
-                        },
-                        onLongClick = { coords[0]?.boundsInWindow()?.let { onMenu(MenuTarget(e, null, null, it)) } },
+                    // Straight on the blurred wallpaper with a hairline above, as on iOS.
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .drawBehind { drawLine(ink.copy(alpha = 0.2f), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+                            .glassPressable(
+                                onClick = {
+                                    val b = coords[0]?.boundsInWindow()
+                                    onLaunch(e, b?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) })
+                                },
+                                onLongClick = { coords[0]?.boundsInWindow()?.let { onMenu(MenuTarget(e, null, null, it)) } },
+                            )
+                            .padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AppIconImage(e, 40.dp)
-                            Spacer(Modifier.width(12.dp))
-                            GlassText(label(e), style = GlassType.Body, maxLines = 1)
-                        }
+                        AppIconImage(e, 52.dp, Modifier.onGloballyPositioned { coords[0] = it })
+                        Spacer(Modifier.width(16.dp))
+                        GlassText(label(e), style = GlassType.Headline.copy(fontSize = 18.sp), color = ink, maxLines = 1)
                     }
                 }
             }
@@ -278,7 +297,7 @@ private fun AlphabeticalList(
             GlassIndexScrubber(
                 letters = sections.map { it.first },
                 onLetter = { l -> letterIndex[l]?.let { idx -> scope.launch { listState.scrollToItem(idx) } } },
-                modifier = Modifier.fillMaxHeight(0.75f).align(Alignment.CenterVertically),
+                modifier = Modifier.imePadding().padding(vertical = 14.dp).fillMaxHeight(),
             )
         }
     }

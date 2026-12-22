@@ -10,6 +10,7 @@ Status legend: ✅ works as designed · ⚠️ works with a caveat · ❌ not po
 |---|---|---|
 | Sideloaded app permissions | ⚠️ | Accessibility and notification access need **Settings → Apps → Glass Launcher → ⋮ → Allow restricted settings** first. Onboarding must explain this before linking. |
 | HyperOS background killing | ⚠️ | Overlays and listeners die unless **Autostart = on** and **Battery = No restrictions**. Onboarding deep-links both; a health check in Settings shows a red row if either is off. |
+| "Clear all" in Recents | ⚠️ | HyperOS ends every app, the Home app included ("SwipeUpClean"), unless it is locked in Security → Boost speed → Lock apps. Glass restarts by itself; finished icons and app names are kept on disk, and Home fades in once it is complete (at most 1.5 s) instead of assembling itself on screen. |
 | Every permission | ✅ | Ask lazily, at first use, with a one-line reason. Feature degrades gracefully if denied. |
 | Analytics, ads, billing | — | None. No network except weather and Google search intents. |
 
@@ -56,7 +57,7 @@ Status legend: ✅ works as designed · ⚠️ works with a caveat · ❌ not po
 | Control Center: Wi-Fi, Bluetooth, mobile data, airplane mode | ❌ | Third-party apps can't toggle these since Android 10 → open `Settings.Panel` pop-ups. |
 | Control Center: flashlight, brightness, volume, DND, rotation | ✅ | Torch API; WRITE_SETTINGS (user grants once); AudioManager; DND access permission. |
 | Control Center: full system quick settings | ✅ | Long-press → `GLOBAL_ACTION_QUICK_SETTINGS`. |
-| Notification Center | ⚠️ | Notification access: read, group, dismiss, run actions, inline reply via RemoteInput. HyperOS heads-up banners can't be suppressed. |
+| Notification Center | ⚠️ | Notification access: read, group, dismiss, run actions, inline reply via RemoteInput. HyperOS heads-up banners can't be suppressed. Laid out like iOS 27: sender photo, chat name and picture come from the notification itself; each chat is its own card; what arrived since the last visit sits above the heading. The text is always the app's own: LinkedIn's "Missed Notifications" is a digest LinkedIn posts, not a hidden original. |
 | Opening our panels from the top edge | ⚠️ | Corner swipe zones through the accessibility overlay. A pull from the status-bar centre may still open the HyperOS shade, and we can't block it. |
 | Replacing the lock screen | ❌ | Not possible without root. Out of scope. |
 
@@ -110,7 +111,9 @@ See [verification record](WIDGET_NOTIFICATION_VERIFICATION.md) for tested paths 
 | Quick actions | ⚠️ | Internet and volume open Android panels; Bluetooth opens its settings; Alarms opens Clock. No direct radio toggles. Missing handlers show a glass message. |
 | Quotes | ✅ | Editable Hindi default, optional attribution, Medium/Large glass layouts and local persistence. Long text scrolls. Preview, add, edit/save and process-restart persistence checked on the device. |
 | Provider Glass blend | ⚠️ | Per-widget opt-in. Full-size provider cards and scrims fade to the chosen opacity; a full-size photo behind text (LinkedIn) stays at full strength and dissolves into the glass above its caption; text that would clash with the glass is recoloured below 50%. Checked on the device with LinkedIn in light and dark mode. Widgets drawn as one picture stay provider-owned. No capture or pixel rewriting. |
-| Spotlight | ⚠️ | iOS layout: suggestions and results from the top, one floating field above the keyboard. "Ask Siri" has no Android equivalent, so the row hands the question to the first installed of Claude, Gemini or ChatGPT through the normal share intent; hidden when none is installed, and nothing is sent until it is tapped. |
+| Spotlight | ⚠️ | iOS layout: suggestions and results from the top, one floating field above the keyboard that finishes the top app's name ("— Open"). Back, Home or a tap beside the results closes it. "Ask Siri" has no Android equivalent, so the row hands the question to the first installed of Claude, Gemini or ChatGPT through the normal share intent; hidden when none is installed, and nothing is sent until it is tapped. |
+| Liquid Glass "Default" | ✅ | The Liquid preset is iOS 27's Default, measured from an iPhone recording: 14% white lift, light blur, a hairline of light on the top and bottom edges. A legibility scrim (AA) still darkens it over very bright wallpaper, a little more than iOS does. The dock is nearly clear and menus use dark glass in dark mode, as on iOS. |
+| iOS type | ✅ | Default font is Inter (variable, with its text and title cuts), the closest open match to San Francisco: Apple licenses SF for its own platforms only, so it is not shipped. Sizes and letter spacing are measured from an iPhone recording; menus, dialogs and Settings scale iPhone points to the screen width (`IphoneTextScale`) on top of the phone's text size. |
 | Notification material and lists | ✅ | Shared Panel GlassSurface, softened wallpaper backdrop, readable message hierarchy and a separate bottom toolbar. All / Alerting / Quiet filters use Android channel importance. Both lists are lazy. Clear actions preserve ongoing activities. Panel, Quiet filter, stack expansion, sample dismissal and 150% text inspected on the device; lock-card rendering remains compiled only. |
 
 ## Definition of done for every phase

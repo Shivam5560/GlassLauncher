@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.sp
 import com.shivam.glasslauncher.data.AppEntry
 import com.shivam.glasslauncher.data.AppItem
 import com.shivam.glasslauncher.data.DropTarget
@@ -99,12 +101,12 @@ fun HomeGridPage(
     /** Long-press on empty page space (not on an icon or widget): enters Edit Home Screen. */
     onLongPressEmpty: (() -> Unit)? = null,
     blocked: BooleanArray? = null,
-    widgetLayer: (@Composable BoxScope.(cellW: Dp, cellH: Dp) -> Unit)? = null,
+    widgetLayer: (@Composable BoxScope.(cellW: Dp, cellH: Dp, insets: WidgetInsets) -> Unit)? = null,
 ) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = PageMargin)
             .then(
                 if (onDoubleTap == null && onLongPressEmpty == null) Modifier
                 else Modifier.pointerInput(onDoubleTap, onLongPressEmpty) {
@@ -144,8 +146,25 @@ fun HomeGridPage(
                 }
             }
         }
-        widgetLayer?.invoke(this, cellW, cellH)
+        val labelH = if (ctx.showLabels) with(LocalDensity.current) { (ctx.appearance.labelSize * 1.2f).sp.toDp() } + LabelGap else 0.dp
+        widgetLayer?.invoke(this, cellW, cellH, widgetInsets(cellW, cellH, iconSize, labelH))
     }
+}
+
+/** Space at the sides of a home page, as on iPhone (5% of the width). */
+private val PageMargin = 19.dp
+internal val LabelGap = 5.dp
+
+/** Room around a widget inside its cells; [label] is what its name below takes, 0 without names. */
+data class WidgetInsets(val side: Dp, val top: Dp, val bottom: Dp, val label: Dp)
+
+/**
+ * iOS lines widgets up with the icons beside them: the top with an icon's top, the name with an icon's
+ * name, and the sides 5 dp outside an icon's.
+ */
+internal fun widgetInsets(cellW: Dp, cellH: Dp, icon: Dp, label: Dp): WidgetInsets {
+    val v = ((cellH - icon - label) / 2).coerceIn(4.dp, 18.dp)
+    return WidgetInsets(((cellW - icon) / 2 - 5.dp).coerceIn(6.dp, 14.dp), v, v + label, label)
 }
 
 /**
@@ -265,7 +284,7 @@ fun HomeCell(
             }
         }
         if (showLabel) {
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(LabelGap))
             val text = when (item) {
                 is AppItem -> ctx.apps[item.appKey]?.let { ctx.label(it) } ?: ""
                 is FolderItem -> item.name

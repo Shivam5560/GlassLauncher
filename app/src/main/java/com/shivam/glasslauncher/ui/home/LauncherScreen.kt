@@ -92,6 +92,7 @@ import com.shivam.glasslauncher.widgets.WidgetUiState
 import com.shivam.glasslauncher.widgets.reducedMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -185,7 +186,7 @@ fun LauncherScreen(
     val overlayOpen = ui.overlayOpen || widgetUi.open
     // The compositor's blur re-blurs the whole screen on every frame while an overlay is up (13-25 ms of GPU
     // on a Redmi Turbo 5). It is only for when the wallpaper can't be read; else our blurred copy fades in.
-    val crossWindowBlur = rememberCrossWindowBlur(if (overlayOpen && snapshot.image == null) glass.blurRadius else 0f)
+    val crossWindowBlur = rememberCrossWindowBlur(if (overlayOpen && snapshot.image == null) glass.sceneBlur else 0f)
     val overlayAnimState = animateFloatAsState(if (overlayOpen) 1f else 0f, spring(dampingRatio = 1f, stiffness = 300f), label = "overlay")
     val editShift = animateFloatAsState(if (ui.editMode) with(LocalDensity.current) { 36.dp.toPx() } else 0f, spring(dampingRatio = 1f, stiffness = 400f), label = "editShift")
     val lightWallpaper = snapshot.globalLuminance > 0.7f
@@ -235,8 +236,9 @@ fun LauncherScreen(
     // Overlay panels refract blurred stills (blurred wallpaper + blurred home) and skip their own live blur.
     val panelWallLayer = rememberGraphicsLayer()
     val panelHomeLayer = rememberGraphicsLayer()
-    val panelWall = rememberBlurredCopy(snapshot.image, glass.blurRadius)
-    val panelHome = rememberBlurredCopy(frozenHome, glass.blurRadius, FROZEN_SCALE)
+    // As soft as the screen behind them: a panel over blurred Home must not show it sharper than it is.
+    val panelWall = rememberBlurredCopy(snapshot.image, glass.sceneBlur)
+    val panelHome = rememberBlurredCopy(frozenHome, glass.sceneBlur, FROZEN_SCALE)
     val stills = hasWallpaper && panelWall != null && panelHome != null
     // Glass on the pages refracts the blurred wallpaper still, not the live copy: every widget, folder
     // and App Library panel otherwise re-blurred the wallpaper on every frame of a swipe.
@@ -503,7 +505,7 @@ fun LauncherScreen(
     GlassTheme(style = glass, light = light, fallbackLuminance = snapshot.globalLuminance, backdrop = homeBackdrop) {
         CompositionLocalProvider(LocalIconRenderer provides vm.icons, LocalIconGeneration provides generation, LocalWidgetEnv provides widgetEnv) {
             WidgetHostLifecycle()
-            Box(Modifier.fillMaxSize().outsideDragTracker(ui.drag, callbacks)) {
+            Box(Modifier.fillMaxSize().then(homeReveal(vm)).outsideDragTracker(ui.drag, callbacks)) {
                 SnapshotBackdropLayer(frozenHome, frozenHomeLayer)
                 SnapshotBackdropLayer(panelWall, panelWallLayer)
                 SnapshotBackdropLayer(panelHome, panelHomeLayer)
@@ -647,7 +649,7 @@ fun LauncherScreen(
                                                 ui.editMode = true
                                             }),
                                             blocked = remember(layout, page) { layout.blockedCells(page) },
-                                            widgetLayer = { cellW, cellH -> HomeWidgetsLayer(page, pageWidgets, cellW, cellH, widgetUi, ui.editMode) },
+                                            widgetLayer = { cellW, cellH, insets -> HomeWidgetsLayer(page, pageWidgets, cellW, cellH, widgetUi, ui.editMode, insets, ctx.appearance.labelSize) },
                                         )
                                     } else {
                                         AppLibrary(
@@ -681,7 +683,7 @@ fun LauncherScreen(
                                 .onSizeChanged { chromeHeight = it.height },
                         ) {
                         Box(
-                            Modifier.fillMaxWidth().padding(vertical = 8.dp).graphicsLayer { alpha = 1f - libraryFraction() },
+                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - libraryFraction() },
                             contentAlignment = Alignment.Center,
                         ) {
                             // Home pages end above the pill and dock, so both refract the wallpaper alone:
@@ -866,3 +868,28 @@ private fun androidx.compose.ui.graphics.GraphicsLayerScope.homePageTransition(a
 private val HomeBlur = 14.dp
 private val OverlayHomeBlur = 16.dp
 private const val FROZEN_SCALE = 0.25f
+
+private var homeShown = false
+
+/**
+ * After a cold start (HyperOS ends Glass on every "Clear all") names, icons, colours and widget settings arrive
+ * one after another. Home fades in once it is complete instead of assembling itself on the screen.
+ */
+@Composable
+private fun homeReveal(vm: LauncherViewModel): Modifier {
+    val alpha = remember { androidx.compose.animation.core.Animatable(if (homeShown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (homeShown) return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(1500) {
+            vm.appsByKey.first { it.isNotEmpty() }
+            vm.wallpaper.first { it !== com.shivam.glasslauncher.ui.glass.WallpaperSource.Snapshot.EMPTY }
+            repeat(3) { androidx.compose.runtime.withFrameNanos { } } // The icons on the page ask for their pictures.
+            vm.icons.settled()
+            repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        }
+        homeShown = true
+        alpha.animateTo(1f, androidx.compose.animation.core.tween(160))
+    }
+    val done by remember { androidx.compose.runtime.derivedStateOf { alpha.value >= 1f } }
+    return if (done) Modifier else Modifier.graphicsLayer { this.alpha = alpha.value }
+}

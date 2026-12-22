@@ -60,6 +60,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.shivam.glasslauncher.ui.glass.screenTextShadow
+import com.shivam.glasslauncher.ui.glass.LocalScreenContentColor
+import com.shivam.glasslauncher.ui.glass.LocalGlassContentColor
+import com.shivam.glasslauncher.ui.glass.DividedColumn
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.requiredSize
 import com.shivam.glasslauncher.data.AppEntry
 import com.shivam.glasslauncher.search.ContactResult
 import com.shivam.glasslauncher.search.FileResult
@@ -71,13 +79,11 @@ import com.shivam.glasslauncher.ui.LauncherViewModel
 import com.shivam.glasslauncher.ui.glass.GlassColors
 import com.shivam.glasslauncher.ui.glass.GlassIconButton
 import com.shivam.glasslauncher.ui.glass.GlassIcons
-import com.shivam.glasslauncher.ui.glass.GlassListGroup
 import com.shivam.glasslauncher.ui.glass.GlassMorph
 import com.shivam.glasslauncher.ui.glass.GlassRow
 import com.shivam.glasslauncher.ui.glass.PremiumDim
 import com.shivam.glasslauncher.ui.glass.premiumDim
 import com.shivam.glasslauncher.ui.glass.GlassShape
-import com.shivam.glasslauncher.ui.glass.GlassSurface
 import com.shivam.glasslauncher.ui.glass.GlassText
 import com.shivam.glasslauncher.ui.glass.GlassTextField
 import com.shivam.glasslauncher.ui.glass.GlassType
@@ -184,7 +190,7 @@ fun SpotlightOverlay(
             // of the screen without it). A tap on empty space goes back to Home.
             val typing = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current) > 0
             val fieldGap = if (typing) 10.dp else 24.dp // Without the keyboard, clear of the gesture pill like the dock.
-            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } }.padding(horizontal = 14.dp)) {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } }) {
                 SpotlightResultsList(
                     modifier = Modifier.fillMaxSize(),
                     bottomSpace = FieldHeight + fieldGap + 12.dp,
@@ -200,6 +206,7 @@ fun SpotlightOverlay(
                         pick { if (!vm.actions.startShortcut(r.info.`package`, r.info.id, r.info.userHandle, b)) ui.toast.show("This shortcut isn't available") }
                     },
                     loadShortcutIcon = { r -> vm.icons.renderShortcut(vm.actions.shortcutIcon(r.info), 96) },
+                    loadActionIcon = { r -> vm.icons.renderAction(r.info, vm.actions.shortcutIcon(r.info), 192) },
                     onCall = { c -> c.number?.let { pick { vm.actions.call(activity, it) } } },
                     onWhatsApp = { c -> c.number?.let { pick { vm.actions.whatsApp(activity, it) } } },
                     onSetting = { s -> pick { if (!vm.actions.startIntent(activity, s.intent())) ui.toast.show("Not available on this phone") } },
@@ -222,7 +229,10 @@ fun SpotlightOverlay(
                     onAllowFiles = { close(); vm.actions.startIntent(activity, FileSearch.accessIntent(activity)) },
                 )
                 SpotlightSearchField(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = fieldGap),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = fieldGap),
+                    // Only once the results belong to this text; until then it could finish into the wrong app.
+                    completion = results.apps.firstOrNull()?.takeIf { results.query == query && !SearchEngine.isQuestion(query) }
+                        ?.let { SearchEngine.completion(query, label(it)) },
                     query = query,
                     onQuery = { vm.query.value = it },
                     focus = focus,
@@ -234,7 +244,6 @@ fun SpotlightOverlay(
                         else if (top != null) pick { onLaunch(top, null) }
                         else if (query.isNotBlank()) webSearch()
                     },
-                    onClose = { close() },
                     onVoice = {
                         close()
                         try {
@@ -247,35 +256,43 @@ fun SpotlightOverlay(
     }
 }
 
-/** Spotlight sections use the Notification Centre's card glass: frosted widget material, 28 dp corners. */
-private val SectionShape = GlassShape.rounded(28.dp)
-private val SectionKind = com.shivam.glasslauncher.ui.glass.SurfaceKind.Widget
+// Measured on an iPhone with iOS 27 and scaled to this screen's width (1 pt is about 1.24 dp here).
+private val FieldHeight = 54.dp
+private val PlatterShape = GlassShape.rounded(33.dp)
+private val IconSize = 78.dp
+private val DiscSize = 74.dp
 
-private val FieldHeight = 50.dp
-
-/** An iOS search platter: a sentence-case heading with an optional action beside it, over one glass card. */
+/** The flat, slightly lighter panel iOS puts suggestions and the Top Hit on. */
 @Composable
-private fun Section(
-    title: String? = null,
-    footer: String? = null,
-    action: String? = null,
-    onAction: () -> Unit = {},
-    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-) = Column {
-    if (title != null) {
-        val ink = com.shivam.glasslauncher.ui.glass.LocalScreenContentColor.current
-        val style = GlassType.Callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, shadow = com.shivam.glasslauncher.ui.glass.screenTextShadow(ink))
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlassText(title, Modifier.weight(1f).padding(vertical = 6.dp).semantics { heading() }, style = style, color = ink.copy(alpha = 0.72f), maxLines = 1)
-            if (action != null) GlassText(
-                action,
-                Modifier.glassPressable(onAction, shape = GlassShape.Capsule).padding(horizontal = 8.dp, vertical = 6.dp),
-                style = style, color = ink.copy(alpha = 0.72f), maxLines = 1,
-            )
-        }
-        Spacer(Modifier.height(2.dp))
+private fun Platter(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(LocalScreenContentColor.current.copy(alpha = 0.11f), PlatterShape), content = content,
+)
+
+/** A result's name. */
+private val RowTitle get() = GlassType.Headline.copy(fontSize = 17.5.sp, letterSpacing = 0.02.em)
+
+/** A sentence-case heading with an optional action beside it. */
+@Composable
+private fun Heading(title: String, action: String? = null, onAction: () -> Unit = {}) {
+    val ink = LocalScreenContentColor.current
+    val style = GlassType.IconLabel.copy(fontSize = 15.5.sp, shadow = screenTextShadow(ink))
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassText(title, Modifier.weight(1f).padding(vertical = 6.dp).semantics { heading() }, style = style, color = ink.copy(alpha = 0.65f), maxLines = 1)
+        if (action != null) GlassText(
+            action, Modifier.glassPressable(onAction, shape = GlassShape.Capsule).padding(horizontal = 8.dp, vertical = 6.dp),
+            style = style, color = ink.copy(alpha = 0.65f), maxLines = 1,
+        )
     }
-    GlassListGroup(footer = footer, shape = SectionShape, kind = SectionKind, content = content)
+}
+
+/** Results straight on the blurred home: a heading, a hairline and plain rows, as on iOS. */
+@Composable
+private fun Section(title: String, footer: String? = null, content: @Composable () -> Unit) = Column {
+    val ink = LocalScreenContentColor.current
+    Heading(title)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(ink.copy(alpha = 0.22f)))
+    DividedColumn(ink.copy(alpha = 0.1f), inset = 18.dp, content = content)
+    if (footer != null) GlassText(footer, Modifier.padding(horizontal = 18.dp), style = GlassType.Footnote.copy(shadow = screenTextShadow(ink)), color = ink.copy(alpha = 0.65f))
 }
 
 @Composable
@@ -289,6 +306,7 @@ private fun SpotlightResultsList(
     onLaunch: (AppEntry, android.graphics.Rect?) -> Unit,
     onShortcut: (ShortcutResult, android.graphics.Rect?) -> Unit,
     loadShortcutIcon: (ShortcutResult) -> androidx.compose.ui.graphics.ImageBitmap?,
+    loadActionIcon: (ShortcutResult) -> com.shivam.glasslauncher.icons.IconRenderer.ActionIcon?,
     onCall: (ContactResult) -> Unit,
     onWhatsApp: (ContactResult) -> Unit,
     onSetting: (com.shivam.glasslauncher.search.SettingsShortcut) -> Unit,
@@ -314,20 +332,18 @@ private fun SpotlightResultsList(
     // requestScrollToItem, not scrollToItem: that counts as scrolling and would put the keyboard away.
     LaunchedEffect(shown) { listState.requestScrollToItem(0) }
     LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) keyboard?.hide() }
-    LazyColumn(
+    // Rows sit on the blurred home, not on glass, so they take the colour that reads there.
+    androidx.compose.runtime.CompositionLocalProvider(LocalGlassContentColor provides LocalScreenContentColor.current) { LazyColumn(
         modifier.fillMaxWidth(),
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(top = 10.dp, bottom = bottomSpace),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(start = 4.dp, top = 10.dp, end = 4.dp, bottom = bottomSpace),
     ) {
         if (suggestions.isNotEmpty() && query.isBlank()) {
             item("suggestions") {
-                Section(
-                    title = "Suggestions",
-                    action = if (suggestions.size <= 4) null else if (allSuggestions) "Show Less" else "Show More",
-                    onAction = { allSuggestions = !allSuggestions },
-                ) {
-                    AppIconGrid(if (allSuggestions) suggestions else suggestions.take(4), label, onLaunch)
+                Column {
+                    Heading("Suggestions", if (suggestions.size <= 4) null else if (allSuggestions) "Show Less" else "Show More") { allSuggestions = !allSuggestions }
+                    Platter { AppIconGrid(if (allSuggestions) suggestions else suggestions.take(4), label, onLaunch) }
                 }
             }
         }
@@ -344,10 +360,10 @@ private fun SpotlightResultsList(
         }
         if (query.isBlank()) return@LazyColumn
         val asking = SearchEngine.isQuestion(shown)
-        if (asking && assistant != null) item("ask") { Section { AskRow(assistant, shown, onAsk) } }
+        if (asking && assistant != null) item("ask") { Section("Ask") { AskRow(assistant, shown, onAsk) } }
         results.calculation?.let { value ->
             item("calc") {
-                GlassSurface(Modifier.fillMaxWidth(), shape = SectionShape, role = null, kind = SectionKind) {
+                Platter {
                     Column(Modifier.padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             com.shivam.glasslauncher.ui.glass.GlassIcon(GlassIcons.Calculator, size = 18.dp)
@@ -362,7 +378,7 @@ private fun SpotlightResultsList(
         }
         results.conversion?.let { c ->
             item("convert") {
-                GlassSurface(Modifier.fillMaxWidth(), shape = SectionShape, role = null, kind = SectionKind) {
+                Platter {
                     Column(Modifier.padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             com.shivam.glasslauncher.ui.glass.GlassIcon(GlassIcons.Ruler, size = 18.dp)
@@ -377,15 +393,18 @@ private fun SpotlightResultsList(
         }
         results.apps.firstOrNull()?.let { top ->
             item("top") {
-                Section(title = "Top Hit") {
-                    TopHitRow(top, label(top), onLaunch)
-                    if (results.topShortcuts.isNotEmpty()) TopHitActions(results.topShortcuts, onShortcut)
+                Column {
+                    Heading("Top Hit")
+                    Platter { TopHit(top, label(top), results.topShortcuts, loadActionIcon, onLaunch, onShortcut) }
                 }
             }
         }
         if (results.apps.size > 1) {
             item("apps") {
-                Section(title = "Apps") { AppIconGrid(results.apps.drop(1).take(8), label, onLaunch) }
+                Column {
+                    Heading("Apps")
+                    Platter { AppIconGrid(results.apps.drop(1).take(8), label, onLaunch) }
+                }
             }
         }
         val shortcuts = results.shortcuts - results.topShortcuts.toSet()
@@ -421,7 +440,7 @@ private fun SpotlightResultsList(
         }
         if (results.needsContactsPermission) {
             item("contactsPerm") {
-                Section(footer = "Contacts stay on your phone; Glass only reads them to show matches here.") {
+                Section("Contacts", footer = "Contacts stay on your phone; Glass only reads them to show matches here.") {
                     GlassRow("Search your contacts too", icon = GlassIcons.Person, onClick = onAllowContacts)
                 }
             }
@@ -469,7 +488,7 @@ private fun SpotlightResultsList(
         }
         if (results.needsFilesPermission) {
             item("filesPerm") {
-                Section(footer = "Turn on All files access for Glass. Files are searched on your phone; nothing leaves it.") {
+                Section("Files", footer = "Turn on All files access for Glass. Files are searched on your phone; nothing leaves it.") {
                     GlassRow("Search your files too", icon = GlassIcons.Doc, onClick = onAllowFiles)
                 }
             }
@@ -483,7 +502,7 @@ private fun SpotlightResultsList(
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -507,7 +526,7 @@ private fun ShortcutResultRow(
             else AppIconImage(r.app, 34.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                GlassText(r.label, style = GlassType.Body, maxLines = 1)
+                GlassText(r.label, style = RowTitle, maxLines = 1)
                 GlassText(appLabel, style = GlassType.Footnote, secondary = true, maxLines = 1)
             }
         }
@@ -546,71 +565,73 @@ private fun eventWhen(context: android.content.Context, e: CalendarEvent): Strin
 private fun AskRow(assistant: SearchEngine.Assistant, query: String, onAsk: (SearchEngine.Assistant) -> Unit) =
     GlassRow("Ask ${assistant.name} “$query”", icon = GlassIcons.Sparkle, iconTint = Color(0xFFD97757), onClick = { onAsk(assistant) })
 
+/** One of four across: an icon or an action's disc over its name. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.Cell(name: String, dim: Boolean, onClick: (android.graphics.Rect?) -> Unit, icon: @Composable (Modifier) -> Unit) {
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    Column(
+        Modifier.weight(1f).glassPressable({ onClick(coords[0]?.boundsInWindow()?.toAndroid()) }).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(IconSize), contentAlignment = Alignment.Center) { icon(Modifier.onGloballyPositioned { coords[0] = it }) }
+        Spacer(Modifier.height(7.dp))
+        GlassText(name, Modifier.padding(horizontal = 4.dp), style = GlassType.IconLabel.copy(fontSize = 15.sp), secondary = dim, maxLines = 1)
+    }
+}
+
 /** Apps four to a row, sized and labelled like the Home Screen. */
 @Composable
 private fun AppIconGrid(apps: List<AppEntry>, label: (AppEntry) -> String, onLaunch: (AppEntry, android.graphics.Rect?) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f)).padding(horizontal = 6.dp, vertical = 8.dp),
-    ) {
+    Column(Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f)).padding(horizontal = 6.dp, vertical = 8.dp)) {
         apps.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth()) {
-                row.forEach { e ->
-                    val coords = remember(e.key) { arrayOfNulls<LayoutCoordinates>(1) }
-                    // Plain icons inside the frosted section card: glass inside glass mirrored the icons below.
-                    Column(
-                        Modifier.weight(1f).glassPressable({ onLaunch(e, coords[0]?.boundsInWindow()?.toAndroid()) }).padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        AppIconImage(e, 62.dp, Modifier.onGloballyPositioned { coords[0] = it })
-                        Spacer(Modifier.height(6.dp))
-                        GlassText(label(e), Modifier.padding(horizontal = 4.dp), style = GlassType.IconLabel, maxLines = 1)
-                    }
-                }
+                row.forEach { e -> androidx.compose.runtime.key(e.key) { Cell(label(e), false, { onLaunch(e, it) }) { m -> AppIconImage(e, IconSize, m) } } }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** The best match, large, as the first thing on the screen; the keyboard's Go key opens it too. */
+/** The best match, ringed because the keyboard's Go key opens it, with its own actions beside it. */
 @Composable
-private fun TopHitRow(e: AppEntry, label: String, onLaunch: (AppEntry, android.graphics.Rect?) -> Unit) {
-    val coords = remember(e.key) { arrayOfNulls<LayoutCoordinates>(1) }
-    Row(
-        Modifier.fillMaxWidth().glassPressable({ onLaunch(e, coords[0]?.boundsInWindow()?.toAndroid()) }, shape = SectionShape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIconImage(e, 62.dp, Modifier.onGloballyPositioned { coords[0] = it })
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            GlassText(label, style = GlassType.Headline, maxLines = 1)
-            GlassText("App", style = GlassType.Footnote, secondary = true)
+private fun TopHit(
+    e: AppEntry,
+    label: String,
+    shortcuts: List<ShortcutResult>,
+    loadIcon: (ShortcutResult) -> com.shivam.glasslauncher.icons.IconRenderer.ActionIcon?,
+    onLaunch: (AppEntry, android.graphics.Rect?) -> Unit,
+    onShortcut: (ShortcutResult, android.graphics.Rect?) -> Unit,
+) {
+    val ink = LocalScreenContentColor.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
+        Cell(label, false, { onLaunch(e, it) }) { m ->
+            Box(Modifier.requiredSize(IconSize + 8.dp).background(ink.copy(alpha = 0.4f), GlassShape.rounded((IconSize + 8.dp) * 0.25f)))
+            AppIconImage(e, IconSize, m)
         }
-        GlassText("Open", style = GlassType.Callout, secondary = true)
-    }
-}
-
-/** The Top Hit app's own shortcuts ("New chat", "Scan"), one tap away. */
-@Composable
-private fun TopHitActions(shortcuts: List<ShortcutResult>, onShortcut: (ShortcutResult, android.graphics.Rect?) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         shortcuts.forEach { r ->
-            val coords = remember(r.info.id) { arrayOfNulls<LayoutCoordinates>(1) }
-            Box(
-                Modifier.weight(1f).height(40.dp).onGloballyPositioned { coords[0] = it }
-                    .background(com.shivam.glasslauncher.ui.glass.LocalGlassContentColor.current.copy(alpha = 0.12f), GlassShape.Capsule)
-                    .glassPressable({ onShortcut(r, coords[0]?.boundsInWindow()?.toAndroid()) }, shape = GlassShape.Capsule)
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { GlassText(r.label, style = GlassType.Subhead, maxLines = 1) }
+            androidx.compose.runtime.key(r.info.id) {
+                val icon by androidx.compose.runtime.produceState<com.shivam.glasslauncher.icons.IconRenderer.ActionIcon?>(null, r.info.id, r.info.`package`) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadIcon(r) }
+                }
+                Cell(r.label, true, { onShortcut(r, it) }) { m ->
+                    Box(m.size(DiscSize).background(ink.copy(alpha = 0.13f), GlassShape.Circle), contentAlignment = Alignment.Center) {
+                        icon?.let {
+                            androidx.compose.foundation.Image(
+                                it.image, null, Modifier.fillMaxSize(),
+                                colorFilter = if (it.symbol) androidx.compose.ui.graphics.ColorFilter.tint(ink) else null,
+                            )
+                        }
+                    }
+                }
+            }
         }
+        repeat(3 - shortcuts.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
 private fun Rect.toAndroid() = android.graphics.Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
 
-/** iOS's floating search field: the mic (or the clear button) inside it, close beside it. */
+/** iOS's floating search field, with the mic or the clear button inside. Back, Home or a tap beside the results closes it. */
 @Composable
 private fun SpotlightSearchField(
     query: String,
@@ -618,19 +639,17 @@ private fun SpotlightSearchField(
     focus: FocusRequester,
     onGo: () -> Unit,
     onVoice: () -> Unit,
-    onClose: () -> Unit,
+    completion: String?,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        GlassTextField(query, onQuery, Modifier.weight(1f), placeholder = "Search or Ask", focusRequester = focus, height = FieldHeight,
-            trailing = {
-                val ink = com.shivam.glasslauncher.ui.glass.LocalGlassContentColor.current
-                Box(
-                    Modifier.size(40.dp).glassPressable(onVoice, shape = GlassShape.Circle).semantics { contentDescription = "Voice search" },
-                    contentAlignment = Alignment.Center,
-                ) { com.shivam.glasslauncher.ui.glass.GlassIcon(com.shivam.glasslauncher.overlay.OverlayIcons.Mic, size = 20.dp, tint = ink.copy(alpha = 0.7f)) }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { onGo() }))
-        GlassIconButton(GlassIcons.Close, onClick = onClose, size = FieldHeight, contentDescription = "Close search")
-    }
+    GlassTextField(query, onQuery, modifier.fillMaxWidth(), placeholder = "Search", focusRequester = focus, height = FieldHeight, textStyle = RowTitle.copy(fontWeight = FontWeight.Normal),
+        completion = completion?.let { it to "Open" },
+        trailing = {
+            val ink = LocalGlassContentColor.current
+            Box(
+                Modifier.size(44.dp).glassPressable(onVoice, shape = GlassShape.Circle).semantics { contentDescription = "Voice search" },
+                contentAlignment = Alignment.Center,
+            ) { com.shivam.glasslauncher.ui.glass.GlassIcon(com.shivam.glasslauncher.overlay.OverlayIcons.Mic, size = 20.dp, tint = ink.copy(alpha = 0.7f)) }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { onGo() }))
 }

@@ -42,7 +42,15 @@ data class NotifEntry(
     /** Notification.publicVersion: the app's own safe lock-screen text ("2 new messages"). */
     val publicTitle: String = "",
     val publicText: String = "",
+    /** The chat or group a message belongs to, under the sender's name. */
+    val subtitle: String = "",
+    /** Set for messages: each chat is its own card on iOS instead of joining the app's pile. */
+    val conversation: String? = null,
+    val artwork: NotifArtwork = NotifArtwork.None,
 ) {
+    /** What it stacks with: its chat, or everything else from the app. */
+    val stackId: String get() = conversation?.let { "$packageName|$it" } ?: packageName
+
     /**
      * Sticky system status (USB debugging, charging, "running in background") that Android won't let
      * anyone cancel. Listed like the system shade, but Glass can hide it. Calls, timers, progress and
@@ -55,9 +63,12 @@ data class NotifEntry(
     val canDismiss: Boolean get() = isClearable || isSystemStatus
 }
 
+/** The notification's own picture: a sender's photo in place of the app icon, or a thumbnail on the right. */
+enum class NotifArtwork { None, Avatar, Thumbnail }
+
 data class NotifAction(val index: Int, val title: String, val hasRemoteInput: Boolean)
 
-/** One app's notifications, shown as an iOS-style pile (collapsed) or a list (expanded). */
+/** One app's (or one chat's) notifications, shown as an iOS-style pile (collapsed) or a list (expanded). */
 data class NotifStack(
     val packageName: String,
     val appLabel: String,
@@ -65,6 +76,7 @@ data class NotifStack(
     val items: List<NotifEntry>,
     val expanded: Boolean,
 ) {
+    val id: String get() = latest.stackId
     val latest: NotifEntry get() = items.first()
     val count: Int get() = items.size
     /** Cards drawn: every card when expanded, otherwise the front card plus up to two slivers. */
@@ -91,17 +103,28 @@ object NotificationGrouping {
     }
 
     /**
-     * Groups [entries] into one stack per app. Items inside a stack are newest first, and stacks are
-     * ordered by their newest notification. Stacks whose package is in [expanded] are expanded.
+     * Groups [entries] into one stack per app, and one per chat. Items inside a stack are newest first, and stacks are
+     * ordered by their newest notification. Stacks whose id is in [expanded] are expanded.
      */
     fun stacks(entries: List<NotifEntry>, expanded: Set<String> = emptySet()): List<NotifStack> =
         visible(entries)
-            .groupBy { it.packageName }
-            .map { (pkg, items) ->
+            .groupBy { it.stackId }
+            .map { (id, items) ->
                 val sorted = items.sortedWith(compareByDescending<NotifEntry> { it.postTime }.thenBy { it.key })
-                NotifStack(pkg, sorted.first().appLabel, sorted, expanded = pkg in expanded && sorted.size > 1)
+                NotifStack(sorted.first().packageName, sorted.first().appLabel, sorted, expanded = id in expanded && sorted.size > 1)
             }
-            .sortedWith(compareByDescending<NotifStack> { it.latest.postTime }.thenBy { it.packageName })
+            .sortedWith(compareByDescending<NotifStack> { it.latest.postTime }.thenBy { it.id })
+
+    /**
+     * What clearing [stack] removes: its cards, plus the summary of any group that would be left empty and
+     * otherwise come back as a card of its own.
+     */
+    fun dismissKeys(stack: NotifStack, entries: List<NotifEntry>): List<String> {
+        val mine = stack.items.mapTo(HashSet()) { it.key }
+        val groups = stack.items.mapNotNullTo(HashSet()) { it.groupKey }
+        val shared = entries.filter { !it.isGroupSummary && it.key !in mine }.mapTo(HashSet()) { it.groupKey }
+        return stack.clearableKeys + entries.filter { it.isGroupSummary && it.canDismiss && it.key !in mine && it.groupKey in groups && it.groupKey !in shared }.map { it.key }
+    }
 
     /** Keys removed by "Clear All": every clearable notification that is listed. */
     fun clearAllKeys(entries: List<NotifEntry>): List<String> = visible(entries).filter { it.canDismiss }.map { it.key }
@@ -125,8 +148,8 @@ fun lockScreenEntries(entries: List<NotifEntry>, privacy: LockPrivacy = LockPriv
             // Apps locked in Glass keep their text behind the unlock, like a hidden-content app.
             !privacy.deviceSecure || (e.packageName !in privacy.lockedPackages && (e.visibility == 1 || privacy.allowPrivate)) -> base
             e.publicTitle.isNotBlank() || e.publicText.isNotBlank() ->
-                base.copy(title = e.publicTitle.ifBlank { e.appLabel }, text = e.publicText, subText = "", progress = 0, progressMax = 0, progressIndeterminate = false)
-            else -> base.copy(title = e.appLabel, text = LOCK_REDACTED_TEXT, subText = "", progress = 0, progressMax = 0, progressIndeterminate = false)
+                base.copy(title = e.publicTitle.ifBlank { e.appLabel }, text = e.publicText, subText = "", subtitle = "", artwork = NotifArtwork.None, progress = 0, progressMax = 0, progressIndeterminate = false)
+            else -> base.copy(title = e.appLabel, text = LOCK_REDACTED_TEXT, subText = "", subtitle = "", artwork = NotifArtwork.None, progress = 0, progressMax = 0, progressIndeterminate = false)
         }
     }
 
@@ -151,3 +174,23 @@ fun shouldShowLockCards(optedIn: Boolean, nativeNotificationsShown: Boolean, loc
 /** Preserve the most private valid setting; VISIBILITY_NO_OVERRIDE is not a visibility value. */
 fun effectiveLockScreenVisibility(notification: Int, rankingOverride: Int?, channel: Int?): Int =
     listOfNotNull(notification, rankingOverride, channel).filter { it in -1..1 }.minOrNull() ?: -1
+
+/** WhatsApp puts its unread count in the chat's name: "Family (3 messages)". */
+fun chatName(title: String): String = title.replace(Regex("""\s*\(\d+ (new )?messages?\)$""", RegexOption.IGNORE_CASE), "")
+
+/** "now", "25m ago", "2h ago", then the clock time, "Yesterday, 2:40 PM" and "Sun, 10:08 PM", as on iOS. */
+fun notificationTime(time: Long, now: Long, is24Hour: Boolean, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), locale: java.util.Locale = java.util.Locale.getDefault()): String {
+    val minutes = (now - time) / 60_000
+    if (minutes < 1) return "now"
+    if (minutes < 60) return "${minutes}m ago"
+    if (minutes < 4 * 60) return "${minutes / 60}h ago"
+    val at = java.time.Instant.ofEpochMilli(time).atZone(zone)
+    fun text(pattern: String) = at.format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale))
+    val clock = text(if (is24Hour) "H:mm" else "h:mm a").uppercase(locale)
+    return when (java.time.temporal.ChronoUnit.DAYS.between(at.toLocalDate(), java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate())) {
+        0L -> clock
+        1L -> "Yesterday, $clock"
+        in 2L..6L -> "${text("EEE")}, $clock"
+        else -> text("d MMM")
+    }
+}

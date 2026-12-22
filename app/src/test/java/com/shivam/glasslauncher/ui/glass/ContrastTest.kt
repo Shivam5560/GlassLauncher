@@ -39,9 +39,9 @@ class ContrastTest {
 
     @Test
     fun darkGlassOverBrightWallpaperStillChoosesByMeasuredLuminance() {
-        val tint = GlassStyle().tintColor
-        // Mid-grey wallpaper under 8% Liquid glass: the backdrop shows, so dark text (white misses AA).
-        assertEquals(Contrast.DARK_TEXT, Contrast.textOnGlass(0.5f, tint, GlassStyle().tintOpacity))
+        val tint = GlassStyle.DARK_TINT
+        // Mid-grey wallpaper under thin glass: the backdrop shows, so dark text (white misses AA).
+        assertEquals(Contrast.DARK_TEXT, Contrast.textOnGlass(0.5f, tint, 0.08f))
         // Mid-grey under the same glass at a dense tint still picks white.
         assertEquals(Contrast.LIGHT_TEXT, Contrast.textOnGlass(0.5f, tint, 0.5f))
         // White wallpaper under light (Clear) glass: dark text, never white on light.
@@ -83,8 +83,8 @@ class ContrastTest {
         for (tintAmount in listOf(GlassStyle().tintOpacity, GlassStyle().resolve(GlassVariant.Clear).tintOpacity)) {
             for (i in 0..1000) {
                 val backdropGamma = i / 1000f
-                val glass = Contrast.glassLuminance(Contrast.gammaToLinear(backdropGamma), GlassStyle().tintColor, tintAmount)
-                val lum = Contrast.scrimmed(glass, Contrast.legibilityScrim(Contrast.linearToGamma(glass)))
+                val glass = Contrast.glassGamma(backdropGamma, GlassStyle().tintColor, tintAmount)
+                val lum = Contrast.scrimmed(Contrast.gammaToLinear(glass), Contrast.legibilityScrim(glass))
                 val text = Contrast.LIGHT_TEXT // thin dark glass always takes white text; the scrim makes that pass
                 val r = Contrast.ratio(Contrast.relativeLuminance(text), lum)
                 assertTrue("g=$backdropGamma tint=$tintAmount ratio=$r", r >= Contrast.AA)
@@ -96,9 +96,11 @@ class ContrastTest {
     fun toneDefaultsAreToneDownAndRolesRoundTrip() {
         val d = GlassStyle()
         assertEquals(0.4f, d.refraction, 0f)
-        assertEquals(0.12f, d.chromaticAberration, 0f)
         assertEquals(0.6f, d.specular, 0f)
-        assertEquals(0.08f, d.tintOpacity, 0f)
+        assertEquals(0.14f, d.tintOpacity, 0f)
+        // Liquid Glass is iOS's Default exactly, whatever was saved before; the dense looks stay dark.
+        assertEquals(d, GlassStyle.applyPreset(d.copy(blurRadius = 24f, tintOpacity = 0.08f, tintColor = GlassStyle.DARK_TINT), ThemePreset.Liquid))
+        assertEquals(GlassStyle.DARK_TINT, GlassStyle.applyPreset(d, ThemePreset.Frosted).tintColor)
         val roles = mapOf(
             SurfaceKind.Panel to RoleStyle(color = 0xFF112233.toInt(), opacity = 0.6f, contentColor = 0xFFFFFFFF.toInt(), blur = 12f, stroke = 1f, accent = 0xFFFF9F0A.toInt()),
             SurfaceKind.Widget to RoleStyle(stroke = 2f),
