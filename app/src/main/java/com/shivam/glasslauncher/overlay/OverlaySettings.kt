@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Phase 3 keeps its own preferences file so it never touches the launcher's settings store. */
-private val Context.overlayStore: DataStore<Preferences> by preferencesDataStore(name = "overlays")
+internal val Context.overlayStore: DataStore<Preferences> by preferencesDataStore(name = "overlays")
 
 data class IslandSettings(
     val enabled: Boolean = true,

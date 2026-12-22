@@ -25,6 +25,7 @@ data class PrefEntry(val name: String, val value: Any) {
  *   pinned shortcuts and any `*.json` state other phases keep there), stored as text.
  * @param prefs DataStore preferences by store name ("settings", "polish").
  * @param customIcons PNGs picked for per-app icons, by file name.
+ * @param wallpapers the pictures under My Wallpapers, by file name.
  */
 data class BackupData(
     val createdAt: Long,
@@ -32,10 +33,13 @@ data class BackupData(
     val files: Map<String, String>,
     val prefs: Map<String, List<PrefEntry>>,
     val customIcons: Map<String, ByteArray>,
+    val wallpapers: Map<String, ByteArray> = emptyMap(),
 ) {
     override fun equals(other: Any?): Boolean = other is BackupData &&
         createdAt == other.createdAt && appVersion == other.appVersion && files == other.files && prefs == other.prefs &&
-        customIcons.keys == other.customIcons.keys && customIcons.all { (k, v) -> v.contentEquals(other.customIcons[k]) }
+        sameBytes(customIcons, other.customIcons) && sameBytes(wallpapers, other.wallpapers)
+
+    private fun sameBytes(a: Map<String, ByteArray>, b: Map<String, ByteArray>) = a.keys == b.keys && a.all { (k, v) -> v.contentEquals(b[k]) }
 
     override fun hashCode(): Int = files.hashCode() * 31 + prefs.hashCode()
 }
@@ -61,7 +65,7 @@ object BackupCodec {
     const val FORMAT = "glass-launcher-backup"
     const val VERSION = 1
     /** Refuse absurd files rather than run out of memory. */
-    const val MAX_BYTES = 32L * 1024 * 1024
+    const val MAX_BYTES = 96L * 1024 * 1024
 
     fun encode(data: BackupData): String {
         val root = JSONObject()
@@ -82,9 +86,9 @@ object BackupCodec {
                 }))
             }
         })
-        root.put("customIcons", JSONObject().apply {
-            data.customIcons.forEach { (k, v) -> put(k, Base64.getEncoder().encodeToString(v)) }
-        })
+        fun binary(files: Map<String, ByteArray>) = JSONObject().apply { files.forEach { (k, v) -> put(k, Base64.getEncoder().encodeToString(v)) } }
+        root.put("customIcons", binary(data.customIcons))
+        root.put("wallpapers", binary(data.wallpapers))
         return root.toString(2)
     }
 
@@ -116,11 +120,11 @@ object BackupCodec {
                 }
             }
         }
-        val icons = LinkedHashMap<String, ByteArray>()
-        root.optJSONObject("customIcons")?.let { o ->
-            for (k in o.keys()) if (safeName(k)) icons[k] = Base64.getDecoder().decode(o.getString(k))
+        fun binary(key: String): Map<String, ByteArray> {
+            val o = root.optJSONObject(key) ?: return emptyMap()
+            return o.keys().asSequence().filter(::safeName).associateWith { Base64.getDecoder().decode(o.getString(it)) }
         }
-        return BackupData(root.optLong("createdAt"), root.optString("appVersion"), files, prefs, icons)
+        return BackupData(root.optLong("createdAt"), root.optString("appVersion"), files, prefs, binary("customIcons"), binary("wallpapers"))
     }
 
     /** File names must be plain names in the target directory (no paths). */

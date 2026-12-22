@@ -525,7 +525,7 @@ private fun BackupScreen(nav: SettingsNav, toast: GlassToastState) {
     }
     ScreenScaffold("Backup & restore", nav) {
         item {
-            GlassListGroup(footer = "One file with your Home Screen layout, all Glass settings, hidden and locked apps, per-app icons and pinned shortcuts. Saved wherever you choose (Files, Drive, a USB stick). It isn't encrypted, so keep it somewhere private. Wallpaper pictures aren't included.") {
+            GlassListGroup(footer = "One file with your Home Screen layout, all Glass settings, hidden and locked apps, per-app icons and pinned shortcuts. Saved wherever you choose (Files, Drive, a USB stick). It isn't encrypted, so keep it somewhere private. My Wallpapers are included; Photos widget pictures aren't.") {
                 GlassRow(if (busy) "Working…" else "Export backup", icon = GlassIcons.Check, iconTint = GlassColors.Green, onClick = if (busy) null else {
                     { export.launch("glass-backup-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(Date())}.json") }
                 })
