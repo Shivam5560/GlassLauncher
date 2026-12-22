@@ -44,6 +44,8 @@ fun AppWidgetContent(inst: WidgetInstance, modifier: Modifier = Modifier) {
     }
     val blend = ProviderGlass.enabled(inst)
     val backgroundOpacity = ProviderGlass.backgroundOpacity(inst)
+    // Blended widgets fill the glass, leaving only its lit rim; others sit inside it as a card.
+    val inset = if (blend) 1f else 4f
     // u.sage's Claude usage gets Glass's own Liquid Tank; its widget stays underneath, invisible,
     // so it keeps receiving updates. Unrecognised layouts fall back to u.sage's widget.
     val claude = info.provider.packageName == ClaudeUsage.PACKAGE
@@ -54,9 +56,9 @@ fun AppWidgetContent(inst: WidgetInstance, modifier: Modifier = Modifier) {
     var readAt by androidx.compose.runtime.remember(id) { androidx.compose.runtime.mutableLongStateOf(cached?.second ?: 0L) }
     val hostView = androidx.compose.runtime.remember(id) { arrayOfNulls<GlassAppWidgetHostView>(1) }
     androidx.compose.foundation.layout.Box(modifier) {
-    WidgetFrame(Modifier.matchParentSize().alpha(if (usage != null) 0f else 1f), padding = 4.dp) {
+    WidgetFrame(Modifier.matchParentSize().alpha(if (usage != null) 0f else 1f), padding = inset.dp) {
         BoxWithConstraints(Modifier.fillMaxSize().clip(GlassShape.rounded(
-            (com.shivam.glasslauncher.ui.glass.LocalGlassStyle.current.widgetCornerRadius - 4f).coerceAtLeast(0f).dp,
+            (com.shivam.glasslauncher.ui.glass.LocalGlassStyle.current.widgetCornerRadius - inset).coerceAtLeast(0f).dp,
         ))) {
             val onGlass = com.shivam.glasslauncher.ui.glass.LocalGlassContentColor.current.copy(alpha = 1f).toArgb()
             val w = maxWidth.value

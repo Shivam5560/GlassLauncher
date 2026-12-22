@@ -2,6 +2,12 @@ package com.shivam.glasslauncher.widgets
 
 import android.appwidget.AppWidgetHostView
 import android.content.Context
+import android.graphics.BlendMode
+import android.graphics.LinearGradient
+import android.graphics.Rect
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
@@ -15,7 +21,7 @@ import androidx.compose.ui.graphics.luminance
 import java.util.IdentityHashMap
 import kotlin.math.roundToInt
 
-/** Per-instance opt-in: a provider's own card, photo backdrop and dark text give way to Glass. */
+/** Per-instance opt-in: a provider's own card and dark text give way to Glass; its photo melts into it. */
 object ProviderGlass {
     fun enabled(inst: WidgetInstance) = inst[WidgetKeys.PROVIDER_GLASS] == "1"
     fun backgroundOpacity(inst: WidgetInstance): Float =
@@ -23,10 +29,20 @@ object ProviderGlass {
 
     /** Dark text on dark glass, or light on light. */
     internal fun clashes(text: Int, onGlass: Int): Boolean = (Color(text).luminance() > 0.35f) != (Color(onGlass).luminance() > 0.35f)
+
+    /**
+     * Where a backdrop photo fades out, as fractions of its height: solid until the first, gone at the
+     * second. The caption is the first text in the lower part; a header over the photo keeps its shadow.
+     */
+    internal fun photoFade(textTops: List<Float>): Pair<Float, Float> {
+        val caption = textTops.filter { it > 0.35f }.minOrNull() ?: 1f
+        return (caption - 0.26f).coerceAtLeast(0f) to (caption + 0.08f).coerceAtMost(1f)
+    }
 }
 
 /**
- * Only full-size layers are blended: card backgrounds and a picture behind text (LinkedIn's photo).
+ * Only full-size layers are blended: card backgrounds and scrims thin out, and a photo behind text
+ * (LinkedIn's) stays at full strength but dissolves into the glass where the caption starts.
  * Smaller images, buttons and charts are left alone, and every original is restored before the
  * provider's next update is applied.
  */
@@ -34,7 +50,10 @@ class GlassAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     private data class Paint(val original: Drawable, val blended: Drawable)
     private val paints = IdentityHashMap<View, Paint>()
     private val backdrops = IdentityHashMap<ImageView, Int>()
+    private val photos = IdentityHashMap<ImageView, Int>()
     private val texts = IdentityHashMap<TextView, android.content.res.ColorStateList>()
+    private class Shadow(val radius: Float, val dx: Float, val dy: Float, val color: Int)
+    private val shadows = IdentityHashMap<TextView, Shadow>()
     private var contentColor = android.graphics.Color.WHITE
     private var blend = false
     private var backgroundOpacity = 0.25f
@@ -78,6 +97,11 @@ class GlassAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         if (blend == enabled && backgroundOpacity == opacity && contentColor == onGlass) return
         restoreBackgrounds()
         contentColor = onGlass
+        if (blend != enabled) {
+            // The framework insets every widget; a glass one runs to the edge of its frame.
+            val inset = if (enabled) Rect() else appWidgetInfo?.let { getDefaultPaddingForWidget(context, it.provider, null) } ?: Rect()
+            setPadding(inset.left, inset.top, inset.right, inset.bottom)
+        }
         blend = enabled
         backgroundOpacity = opacity
         applyBackgrounds()
@@ -111,6 +135,10 @@ class GlassAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         paints.clear()
         backdrops.forEach { (view, alpha) -> view.imageAlpha = alpha }
         backdrops.clear()
+        photos.keys.forEach { it.setRenderEffect(null) }
+        photos.clear()
+        shadows.forEach { (view, s) -> view.setShadowLayer(s.radius, s.dx, s.dy, s.color) }
+        shadows.clear()
         texts.forEach { (view, original) -> if (view.currentTextColor == contentColor) view.setTextColor(original) }
         texts.clear()
     }
@@ -119,6 +147,8 @@ class GlassAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         if (!blend || width <= 0 || height <= 0) return
         // A full-size picture is a backdrop only when text sits on it; alone it is the widget's whole content.
         val captioned = hasText(this)
+        val labels = ArrayList<TextView>()
+        var photo: ImageView? = null
         // Providers commonly wrap one full-size card. Limit traversal; preserve smaller inner cards.
         fun visit(view: View, depth: Int, onOwnPaint: Boolean) {
             if (depth > 12) return
@@ -132,19 +162,53 @@ class GlassAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                     view.background = copy
                 }
             }
-            if (fullSize && captioned && view is ImageView && view !in backdrops) {
-                backdrops[view] = view.imageAlpha
-                view.imageAlpha = (view.imageAlpha * backgroundOpacity).roundToInt().coerceIn(0, 255)
+            if (fullSize && captioned && view is ImageView) {
+                // Bitmaps are photos; shapes, gradients and colours are the provider's card and scrims.
+                if (view.drawable is BitmapDrawable) photo = view
+                else if (view !in backdrops) {
+                    backdrops[view] = view.imageAlpha
+                    view.imageAlpha = (view.imageAlpha * backgroundOpacity).roundToInt().coerceIn(0, 255)
+                }
             }
             // Text on a button or chip of its own keeps its colour; the rest now sits on the glass.
             val ownPaint = onOwnPaint || (!fullSize && bg != null && paintsSomething(bg))
-            if (view is TextView && !ownPaint && backgroundOpacity < 0.5f && ProviderGlass.clashes(view.currentTextColor, contentColor)) {
-                texts[view] = view.textColors
-                view.setTextColor(contentColor)
+            if (view is TextView && !ownPaint) {
+                if (backgroundOpacity < 0.5f && ProviderGlass.clashes(view.currentTextColor, contentColor)) {
+                    texts[view] = view.textColors
+                    view.setTextColor(contentColor)
+                }
+                if (view.isShown && !view.text.isNullOrBlank()) labels += view
             }
             if (view is ViewGroup) for (i in 0 until view.childCount.coerceAtMost(64)) visit(view.getChildAt(i), depth + 1, ownPaint)
         }
         for (i in 0 until childCount) visit(getChildAt(i), 0, false)
+        photo?.let { meltPhoto(it, labels) }
+    }
+
+    /** Fades [photo] into the glass above its caption and keeps text over the picture readable. */
+    private fun meltPhoto(photo: ImageView, labels: List<TextView>) {
+        val h = photo.height.toFloat()
+        if (h <= 0f) return
+        fun top(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }.top
+        val origin = top(photo)
+        val (solid, gone) = ProviderGlass.photoFade(labels.map { (top(it) - origin) / h })
+        val key = (solid * 1000).toInt() * 10000 + photo.height
+        if (photos[photo] != key) {
+            photos[photo] = key
+            val mask = LinearGradient(0f, 0f, 0f, h, intArrayOf(-1, -1, 0x59FFFFFF, 0x00FFFFFF),
+                floatArrayOf(0f, solid, (solid + gone) / 2f, gone), Shader.TileMode.CLAMP)
+            photo.setRenderEffect(RenderEffect.createBlendModeEffect(
+                RenderEffect.createOffsetEffect(0f, 0f), RenderEffect.createShaderEffect(mask), BlendMode.DST_IN,
+            ))
+        }
+        if (Color(contentColor).luminance() < 0.35f) return
+        val d = resources.displayMetrics.density
+        labels.forEach { t ->
+            if (t !in shadows) {
+                shadows[t] = Shadow(t.shadowRadius, t.shadowDx, t.shadowDy, t.shadowColor)
+                t.setShadowLayer(5f * d, 0f, 1f * d, 0xB3000000.toInt())
+            }
+        }
     }
 
     private fun hasText(v: View): Boolean = when (v) {

@@ -36,6 +36,8 @@ data class SpotlightResults(
     val contacts: List<ContactResult> = emptyList(),
     val settings: List<SettingsShortcut> = emptyList(),
     val shortcuts: List<ShortcutResult> = emptyList(),
+    /** What the best-matching app offers, shown on its Top Hit card. */
+    val topShortcuts: List<ShortcutResult> = emptyList(),
     /** Filled by the second, storage-backed pass ([SearchEngine.searchStorage]). */
     val events: List<CalendarEvent> = emptyList(),
     val files: List<FileResult> = emptyList(),
@@ -174,9 +176,21 @@ class SearchEngine(private val context: Context) {
             contacts = contacts,
             settings = settings,
             shortcuts = if (calc == null && conversion == null) matchShortcuts(q, locked, boost) else emptyList(),
+            topShortcuts = scoredApps.firstOrNull()?.takeIf { it.key !in locked }?.let { top -> shortcutIndex.filter { it.app.key == top.key }.take(3) }.orEmpty(),
             needsContactsPermission = !hasContacts && q.any { it.isLetter() },
             whatsAppInstalled = contacts.isNotEmpty() && whatsAppInstalled(),
         )
+    }
+
+    /** The app a question goes to, in place of iOS's "Ask Siri": the first of these that is installed. */
+    val assistant: Assistant? by lazy {
+        ASSISTANTS.firstOrNull { a -> a.intent("").resolveActivity(context.packageManager) != null }
+    }
+
+    data class Assistant(val name: String, val packageName: String) {
+        /** Hands over [question]; nothing is sent until the user picks the row. */
+        fun intent(question: String): Intent = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(packageName)
+            .putExtra(Intent.EXTRA_TEXT, question).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     private fun whatsAppInstalled(): Boolean =
@@ -221,6 +235,20 @@ class SearchEngine(private val context: Context) {
     }
 
     companion object {
+        private val ASSISTANTS = listOf(
+            Assistant("Claude", "com.anthropic.claude"),
+            Assistant("Gemini", "com.google.android.apps.bard"),
+            Assistant("ChatGPT", "com.openai.chatgpt"),
+        )
+
+        private val QUESTION_START = Regex("(who|what|when|where|why|which|how|is|are|can|could|does|do|did|should|will|explain|tell me|write|summari[sz]e)\\s.+", RegexOption.IGNORE_CASE)
+
+        /** Reads like something to ask rather than something to find; the "Ask" row then comes first. */
+        fun isQuestion(query: String): Boolean {
+            val q = query.trim()
+            return q.contains(' ') && (q.endsWith('?') || QUESTION_START.matches(q) || q.split(Regex("\\s+")).size >= 5)
+        }
+
         val SETTINGS = listOf(
             SettingsShortcut("Wi-Fi", listOf("wifi", "wlan", "internet", "network"), Settings.ACTION_WIFI_SETTINGS),
             SettingsShortcut("Bluetooth", listOf("bluetooth", "bt", "pair", "headphones"), Settings.ACTION_BLUETOOTH_SETTINGS),

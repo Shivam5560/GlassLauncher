@@ -216,7 +216,7 @@ fun GlassSurface(
                             width = size.width,
                             height = size.height,
                             radius = shape.radiusPx(size, density),
-                            exponent = shape.exponent,
+                            exponent = shape.exponentFor(size, density),
                             rim = rimPx,
                             refraction = refractionPx,
                             chroma = chroma,

@@ -267,7 +267,8 @@ fun AppDrawerOverlay(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = progress.value }
+                // Fades each element rather than one full-screen offscreen copy of them (14 MB, and slower).
+                .graphicsLayer { alpha = progress.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
                 .background(dim.copy(alpha = dimAlpha))
                 .swipeDownToClose(closeDistance) { close() }
                 // A tap on empty space (not on an app, folder or button) goes back to Home.

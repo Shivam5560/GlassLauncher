@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -98,6 +99,10 @@ internal fun placeLabels(starts: List<Float>, widths: List<Float>, lanes: Int, g
         if (room < minWidth) null else LabelSlot(lane[i], room)
     }
 }
+
+/** Opacity of a title whose start is [left] px into the view: whole until a quarter is cut off, gone at two thirds. */
+internal fun labelAlpha(left: Float, width: Float): Float =
+    if (left >= 0f || width <= 0f) 1f else (((left + width) / width - 0.34f) / 0.41f).coerceIn(0f, 1f)
 
 internal fun isAllDay(e: CalendarEvent) = e.allDay || e.end - e.begin >= 23 * HOUR
 
@@ -249,11 +254,17 @@ fun CalendarStreamWidget(widgetSize: WidgetSize, modifier: Modifier = Modifier) 
                                         )
                                     }
                                 }
-                                titled.forEachIndexed { i, e ->
-                                    val slot = slots.getOrNull(i) ?: return@forEachIndexed
+                                val dayIndex = i
+                                titled.forEachIndexed { n, e ->
+                                    val slot = slots.getOrNull(n) ?: return@forEachIndexed
                                     val xDp = with(density) { (((e.begin - start).toFloat() / DAY) * dayPx).toDp() }
                                     Row(
                                         Modifier.offset(x = xDp, y = -(trackDp / 2 + LABEL_LIFT + LABEL_STEP * slot.lane))
+                                            // Fades out as it slides off the start edge, so no cut-off sliver is left there.
+                                            .graphicsLayer {
+                                                val left = (dayIndex - list.firstVisibleItemIndex) * dayPx + ((e.begin - start).toFloat() / DAY) * dayPx - list.firstVisibleItemScrollOffset
+                                                alpha = labelAlpha(left, size.width)
+                                            }
                                             .widthIn(max = with(density) { slot.maxWidth.toDp() }).clip(GlassShape.Capsule)
                                             .background(Color.White.copy(alpha = 0.16f))
                                             .border(1.dp, Color.White.copy(alpha = 0.3f), GlassShape.Capsule)
@@ -272,7 +283,7 @@ fun CalendarStreamWidget(widgetSize: WidgetSize, modifier: Modifier = Modifier) 
                     if (next == null) {
                         GlassText("Nothing planned around here", Modifier.weight(1f), style = GlassType.Footnote, color = Color.White.copy(alpha = 0.7f), maxLines = 1)
                     } else {
-                        Column(Modifier.weight(1f).glassPressable(onClick = { open(next) }, shape = GlassShape.rounded(10.dp))) {
+                        Column(Modifier.weight(1f).glassPressable(onClick = { open(next) }, shape = GlassShape.rounded(4.dp))) {
                             val d = Instant.ofEpochMilli(next.begin).atZone(zone)
                             val dayName = when (d.toLocalDate()) { today -> "Today"; today.plusDays(1) -> "Tomorrow"; else -> d.format(DateTimeFormatter.ofPattern("EEE d MMM")) }
                             val time = if (next.begin <= now) "Now – ${Instant.ofEpochMilli(next.end).atZone(zone).format(fmt)}" else "${d.format(fmt)} – ${Instant.ofEpochMilli(next.end).atZone(zone).format(fmt)}"

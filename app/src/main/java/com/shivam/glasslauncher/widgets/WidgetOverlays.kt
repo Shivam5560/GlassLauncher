@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -26,9 +28,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.shivam.glasslauncher.badges.BadgeStore
 import com.shivam.glasslauncher.data.HomeLayout
@@ -51,14 +60,16 @@ import com.shivam.glasslauncher.ui.glass.GlassTextField
 import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.glass.GlassVariant
 import com.shivam.glasslauncher.ui.glass.LocalGlassContentColor
+import com.shivam.glasslauncher.ui.glass.MenuLift
+import com.shivam.glasslauncher.ui.glass.menuLift
 import com.shivam.glasslauncher.ui.home.LauncherUiState
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** All widget overlays, drawn in the launcher's overlay layer (they refract the whole home). */
 @Composable
-fun WidgetOverlays(widgets: WidgetUiState, launcher: LauncherUiState, layout: HomeLayout) {
-    WidgetMenuOverlay(widgets, launcher)
+fun WidgetOverlays(widgets: WidgetUiState, launcher: LauncherUiState, layout: HomeLayout, home: GraphicsLayer) {
+    WidgetMenuOverlay(widgets, launcher, home)
     WidgetPickerSheet(widgets)
     PageManagerSheet(widgets, layout)
     WidgetEditSheet(widgets, layout)
@@ -66,18 +77,32 @@ fun WidgetOverlays(widgets: WidgetUiState, launcher: LauncherUiState, layout: Ho
 
 /** Long-press menu on a widget: a Regular glass panel growing out of the widget. */
 @Composable
-private fun WidgetMenuOverlay(widgets: WidgetUiState, launcher: LauncherUiState) {
+private fun WidgetMenuOverlay(widgets: WidgetUiState, launcher: LauncherUiState, home: GraphicsLayer) {
     val current = widgets.menu
     val last = com.shivam.glasslauncher.ui.home.rememberLast(current) ?: return
     var progress by remember { mutableFloatStateOf(0f) }
     if (current != null) BackHandler { widgets.menu = null }
     val inst = widgets.repo.instance(last.id)
     val close = { widgets.menu = null }
+    val lift = remember(last) { MenuLift() }
 
     Box(Modifier.fillMaxSize()) {
         GlassScrim(progress) { close() }
+        // The held widget stays sharp above the blur: its own part of the recorded home, drawn again.
+        if (progress > 0.01f) {
+            val a = last.anchor
+            val d = LocalDensity.current
+            Box(
+                Modifier
+                    .offset { IntOffset(a.left.roundToInt(), a.top.roundToInt()) }
+                    .size(with(d) { a.width.toDp() }, with(d) { a.height.toDp() })
+                    .menuLift(lift, grow = 0.03f) { progress }
+                    .clip(WidgetShape)
+                    .drawBehind { translate(-a.left, -a.top) { drawLayer(home) } },
+            )
+        }
         Box(
-            Modifier.glassMenuPosition(last.anchor, alignEnd = false),
+            Modifier.glassMenuPosition(last.anchor, lift = lift),
         ) {
             GlassMorph(visible = current != null, origin = last.anchor, onProgress = { progress = it }) {
                 com.shivam.glasslauncher.ui.glass.GlassMenuPanel {
@@ -113,10 +138,10 @@ private fun WidgetEditSheet(widgets: WidgetUiState, layout: HomeLayout) {
     val id = widgets.editing
     val lastId = com.shivam.glasslauncher.ui.home.rememberLast(id)
     val inst = lastId?.let { state?.instances?.get(it) }
-    GlassSheet(visible = id != null && inst != null, title = inst?.kind?.title ?: "Widget", onDismiss = { widgets.editing = null }, heightFraction = 0.75f) {
+    GlassSheet(visible = id != null && inst != null, title = inst?.kind?.title ?: "Widget", onDismiss = { widgets.editing = null }, heightFraction = 0.75f, wrap = true) {
         if (inst == null) return@GlassSheet
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -378,12 +403,12 @@ private fun AppWidgetSettings(widgets: WidgetUiState, inst: WidgetInstance, layo
             GlassRow("Reconfigure", icon = WidgetGlyphs.Sliders, onClick = { widgets.reconfigure(inst) })
         }
         GlassSwitchRow("Glass blend", ProviderGlass.enabled(inst), { widgets.repo.setConfig(inst.id, WidgetKeys.PROVIDER_GLASS, if (it) "1" else "0") },
-            subtitle = "Replace the app's own background with glass")
+            subtitle = "Glass instead of the app's own card; photos melt into it")
         if (ProviderGlass.enabled(inst)) {
             com.shivam.glasslauncher.ui.glass.GlassSliderRow("Background opacity", ProviderGlass.backgroundOpacity(inst), 0f..1f, { "${(it * 100).roundToInt()}%" }) {
                 widgets.repo.setConfig(inst.id, WidgetKeys.PROVIDER_BACKGROUND, it.toString())
             }
-            GlassRow("Provider compatibility", subtitle = "0% is glass only. Dark text turns light below 50%. Widgets drawn as one picture stay unchanged; turn Glass blend off if something becomes hard to read.", showChevron = false)
+            GlassRow("Provider compatibility", subtitle = "0% is glass only; a photo behind text stays and fades into it. Dark text turns light below 50%. Widgets drawn as one picture stay unchanged; turn Glass blend off if something becomes hard to read.", showChevron = false)
         }
         if (!onHome) {
             GlassRow("Height", subtitle = "$rows row${if (rows == 1) "" else "s"}", showChevron = false) {

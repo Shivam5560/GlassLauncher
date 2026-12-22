@@ -39,4 +39,11 @@ class WidgetPersonalizationTest {
         assertTrue(ProviderGlass.clashes(white, black))
         assertFalse(ProviderGlass.clashes(0xFF222222.toInt(), black))
     }
+
+    @Test fun photoIsGoneByTheCaptionButIgnoresTheHeader() {
+        val (solid, gone) = ProviderGlass.photoFade(listOf(0.08f, 0.6f, 0.7f)) // LinkedIn: header, name, post
+        assertEquals(0.34f, solid, 0.001f)
+        assertEquals(0.68f, gone, 0.001f)
+        assertEquals(1f, ProviderGlass.photoFade(listOf(0.1f)).second, 0.001f) // header only: photo runs to the bottom
+    }
 }
