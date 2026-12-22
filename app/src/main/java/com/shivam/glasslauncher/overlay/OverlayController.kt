@@ -452,7 +452,8 @@ class OverlayController(
         if (lockWindow == null || lockFace) return
         lockFront.returning(android.os.SystemClock.uptimeMillis())
         lockFace = true
-        showLock()
+        // At once: HyperOS's clock would shine through a fade.
+        showLock(clockNow = true)
     }
 
     private fun closeLock() {

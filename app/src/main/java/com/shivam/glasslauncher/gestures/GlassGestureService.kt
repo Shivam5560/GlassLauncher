@@ -456,8 +456,8 @@ class GlassGestureService : AccessibilityService() {
                 MotionEvent.ACTION_UP -> {
                     val horizontal = abs(dx) > abs(e.rawY - downY) * 0.8f
                     if (dx >= threshold(70f) && horizontal) {
+                        main.post { overlays?.onBack() } // first: it has to cover what Back uncovers; these windows have their own thread
                         performGlobalAction(GLOBAL_ACTION_BACK)
-                        main.post { overlays?.onBack() } // the gesture windows have their own thread
                     }
                     bubble.progress = 0f
                 }
