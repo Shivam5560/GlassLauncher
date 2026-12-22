@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.util.Log
 import com.shivam.glasslauncher.data.AppEntry
+import com.shivam.glasslauncher.gestures.GlassGestureService
 
 /** Launching apps and shortcuts, app info/uninstall, and the biometric gate for locked apps. */
 class AppActions(private val context: Context) {
@@ -25,11 +26,14 @@ class AppActions(private val context: Context) {
         val opts = bounds?.let {
             ActivityOptions.makeScaleUpAnimation(activity.window.decorView, it.left, it.top, it.width(), it.height())
         }
+        // Off before the app starts: payment apps check for accessibility services at launch.
+        GlassGestureService.pauseIfPaymentApp(context, entry.packageName)
         return try {
             launcherApps.startMainActivity(entry.component, entry.user, bounds, opts?.toBundle())
             true
         } catch (e: Exception) {
             Log.w(TAG, "Launch failed for ${entry.key}", e)
+            GlassGestureService.resumeAfterPaymentApp(context)
             false
         }
     }
@@ -87,19 +91,23 @@ class AppActions(private val context: Context) {
     } catch (e: Exception) { null }
 
     fun startShortcut(info: ShortcutInfo, bounds: Rect?) {
+        GlassGestureService.pauseIfPaymentApp(context, info.`package`)
         try {
             launcherApps.startShortcut(info, bounds, null)
         } catch (e: Exception) {
             Log.w(TAG, "startShortcut failed", e)
+            GlassGestureService.resumeAfterPaymentApp(context)
         }
     }
 
     /** Starts a deep shortcut by id (drawer shortcuts); false when Glass isn't the default Home app or it is gone. */
     fun startShortcut(packageName: String, shortcutId: String, user: android.os.UserHandle, bounds: Rect?): Boolean = try {
+        GlassGestureService.pauseIfPaymentApp(context, packageName)
         launcherApps.startShortcut(packageName, shortcutId, bounds, null, user)
         true
     } catch (e: Exception) {
         Log.w(TAG, "startShortcut($packageName/$shortcutId) failed", e)
+        GlassGestureService.resumeAfterPaymentApp(context)
         false
     }
 

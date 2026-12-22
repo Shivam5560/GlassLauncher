@@ -25,6 +25,8 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <!-- Granted once over adb (no root): lets Glass Gestures turn off HyperOS's 3-button bar. -->
@@ -183,6 +185,15 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/gesture_service" />
+        </service>
+
+        <service
+            android:name=".gestures.PauseService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Watches for the user leaving a payment app, to switch gesture navigation back on" />
         </service>
 
         <service

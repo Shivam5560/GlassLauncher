@@ -258,6 +258,8 @@ object NotificationHub {
         val sbn = raw[key]
         val pi = sbn?.notification?.contentIntent
         val ok = if (pi != null) send(context, pi) else sbn?.let { launchApp(context, it.packageName) } ?: false
+        // After sending: the running service is what lets Glass open an app from the panel.
+        if (ok && sbn != null) com.shivam.glasslauncher.gestures.GlassGestureService.pauseIfPaymentApp(context, sbn.packageName)
         if (ok && sbn != null && sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) dismiss(key)
         return ok
     }

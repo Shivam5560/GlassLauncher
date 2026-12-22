@@ -1,0 +1,3 @@
+# Compile all of Glass's own code at install, so animations don't start out interpreted. Libraries ship their own.
+HSPLcom/shivam/glasslauncher/**->**(**)**
+Lcom/shivam/glasslauncher/**;
