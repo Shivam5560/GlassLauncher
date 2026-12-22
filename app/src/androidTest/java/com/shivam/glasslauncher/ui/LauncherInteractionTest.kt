@@ -42,7 +42,12 @@ class LauncherInteractionTest {
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Close search").fetchSemanticsNodes().isNotEmpty() }
                 app.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Close search").fetchSemanticsNodes().isEmpty() }
+                // The Home intent pauses the activity for a moment, and a paused activity has no Compose roots:
+                // keep waiting instead of throwing, until Home is back and Spotlight is gone.
+                compose.waitUntil(10000) {
+                    compose.onAllNodesWithTag("launcher-home").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() &&
+                        compose.onAllNodesWithContentDescription("Close search").fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
+                }
                 compose.onAllNodesWithContentDescription("Search apps").assertCountEquals(0)
             }
         }

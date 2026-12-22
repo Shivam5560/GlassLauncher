@@ -551,7 +551,7 @@ fun LauncherScreen(
                         sideBlurImg,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = sideFraction() },
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = sideFraction(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha },
                     )
                 }
 
@@ -576,8 +576,8 @@ fun LauncherScreen(
 
                 // On screen the dim covers the system wallpaper and our blurred copies; with parallax the recorded
                 // copy is drawn on screen already (dimmed), so no second layer.
-                if (!parallaxOn) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction() }.premiumDim(pageDimAlpha))
-                else if (showBlurFallback) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction() * overlayAnimState.value.coerceIn(0f, 1f) }.premiumDim(pageDimAlpha))
+                if (!parallaxOn) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.premiumDim(pageDimAlpha))
+                else if (showBlurFallback) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction() * overlayAnimState.value.coerceIn(0f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.premiumDim(pageDimAlpha))
 
                 Box(
                     Modifier
@@ -718,7 +718,7 @@ fun LauncherScreen(
                     frozenBlurred,
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = overlayAnimState.value.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = overlayAnimState.value.coerceIn(0f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha },
                 )
 
                 // Edit-mode toolbar ("jiggle mode"); the Today view has its own buttons.
@@ -777,12 +777,11 @@ fun LauncherScreen(
                         vm = vm,
                         label = { ctx.label(it) },
                         onLaunch = { e, b -> callbacks.launch(e, b) },
-                        onOpenSettings = { openSettings(null) },
                     )
                     ContextMenuOverlay(ui, vm, layout, ctx, callbacks)
                     RenameOverlay(ui, vm)
                     LockPromptOverlay(ui, vm, ctx)
-                    WidgetOverlays(widgetUi, ui, layout)
+                    WidgetOverlays(widgetUi, ui, layout, homeLayer)
                     GlassToastHost(ui.toast)
                 }
             }

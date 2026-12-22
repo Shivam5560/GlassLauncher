@@ -71,15 +71,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val visibleApps: StateFlow<List<AppEntry>> = combine(apps, hidden) { list, h -> list.filter { it.key !in h } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** "Siri Suggestions": the 4 most recently/frequently launched apps. */
+    /** "Siri Suggestions": the 8 most recently/frequently launched apps; Spotlight shows 4 until "Show More". */
     val suggestions: StateFlow<List<AppEntry>> = combine(visibleApps, g.usage.changes) { list, _ ->
         val byKey = list.associateBy { it.key }
-        g.usage.ranked().mapNotNull { byKey[it] }.take(4)
+        g.usage.ranked().mapNotNull { byKey[it] }.take(8)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val libraryGroups: StateFlow<List<LibraryGroup>> = combine(visibleApps, suggestions) { list, sugg ->
         val groups = ArrayList<LibraryGroup>()
-        if (sugg.isNotEmpty()) groups += LibraryGroup("suggestions", "Suggestions", sugg)
+        if (sugg.isNotEmpty()) groups += LibraryGroup("suggestions", "Suggestions", sugg.take(4))
         val recent = list.sortedByDescending { it.info.firstInstallTime }.take(8)
         if (recent.isNotEmpty()) groups += LibraryGroup("recent", "Recently Added", recent)
         AppCategory.entries.forEach { cat ->
@@ -147,6 +147,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         .onEach { lastResults = it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, SpotlightResults())
+
+    /** Who the "Ask" row in Spotlight asks; looked up off the main thread. */
+    val assistant: StateFlow<com.shivam.glasslauncher.search.SearchEngine.Assistant?> =
+        kotlinx.coroutines.flow.flow { emit(kotlinx.coroutines.withContext(Dispatchers.IO) { g.search.assistant }) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val recentSearches: StateFlow<List<String>> = g.searchHistory.recent
 

@@ -136,7 +136,9 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         val key = cacheKey(entry, sizePx)
         cache.get(key)?.let { return it }
         return withContext(Dispatchers.Default) {
-            val bmp = render(entry, sizePx).asImageBitmap()
+            // Kept on the GPU only: a software bitmap stays in RAM and is uploaded as a second copy to be drawn.
+            val soft = render(entry, sizePx)
+            val bmp = (soft.copy(Bitmap.Config.HARDWARE, false)?.also { soft.recycle() } ?: soft).asImageBitmap()
             cache.put(key, bmp)
             bmp
         }
@@ -161,6 +163,7 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
             // drawn above
         } else if (mapped != null) {
             drawPack(canvas, mapped, size)
+            drawPackRim(canvas, out, size)
         } else {
             val raw = try { entry.info.getIcon(density) } catch (e: Exception) { null }
                 ?: context.packageManager.defaultActivityIcon
@@ -299,8 +302,9 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
                 val over = size * 0.04f
                 canvas.drawBitmap(art, tile, android.graphics.RectF(-over, -over, size + over, size + over), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
             } else {
-                // Odd-shaped artwork on a white tile, like iOS does.
-                canvas.drawColor(Color.WHITE)
+                // Odd-shaped artwork on a white tile, like iOS does; white artwork needs a dark one to be seen.
+                val stats = ColourStats.of(art)
+                canvas.drawColor(if (stats.coverage > 0f && stats.luminance > 0.85f && stats.saturation < 0.12f) 0xFF2B2C31.toInt() else Color.WHITE)
                 val pad = (size * 0.14f).toInt()
                 drawDrawable(canvas, icon, pad, pad, size - pad, size - pad)
             }
@@ -439,6 +443,28 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
             shader = android.graphics.LinearGradient(s * 0.14f, s * 0.06f, s * 0.86f, s * 0.94f,
                 intArrayOf(0xCCFFFFFF.toInt(), 0x33FFFFFF, 0x10FFFFFF, 0x10FFFFFF, 0x66FFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
         })
+    }
+
+    /**
+     * The same specular rim for icon-pack tiles, which come in the pack's own shape: the outline is the
+     * artwork minus a slightly smaller copy of itself. Free-form logos without a tile are left alone.
+     */
+    private fun drawPackRim(canvas: Canvas, art: Bitmap, size: Int) {
+        val tile = solidTileBounds(art) ?: return
+        val s = size.toFloat()
+        val w = (s * 0.013f).coerceAtLeast(1f)
+        val rim = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(rim)
+        c.drawBitmap(art, 0f, 0f, null)
+        val inner = android.graphics.RectF(tile).apply { inset(w, w) }
+        c.drawBitmap(art, tile, inner, Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) })
+        c.drawPaint(Paint().apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            shader = android.graphics.LinearGradient(s * 0.14f, s * 0.06f, s * 0.86f, s * 0.94f,
+                intArrayOf(0x99FFFFFF.toInt(), 0x2EFFFFFF, 0x14FFFFFF, 0x14FFFFFF, 0x59FFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
+        })
+        canvas.drawBitmap(rim, 0f, 0f, null)
+        rim.recycle()
     }
 
     private fun maskToSquircle(bmp: Bitmap) {

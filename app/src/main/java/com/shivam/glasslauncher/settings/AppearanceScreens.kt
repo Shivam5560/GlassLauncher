@@ -132,6 +132,12 @@ private fun GlobalAppearanceScreen(nav: SettingsNav, settings: LauncherSettings)
                             GlassText("Custom", style = GlassType.Footnote, secondary = true)
                         }
                     }
+                    // iOS 27's Liquid Glass slider: one control for all the glass, from see-through to tinted.
+                    if (draft.liquidEffects && draft.preset != ThemePreset.Amoled) {
+                        GlassSliderRow("Clear to Tinted", draft.tintOpacity.coerceIn(0f, 0.6f), 0f..0.6f, {
+                            when { it < 0.04f -> "More clear"; it <= 0.12f -> "Default"; else -> "More tinted" }
+                        }) { draft = draft.copy(tintOpacity = it) }
+                    }
                 }
             }
             item("icons") {
@@ -336,7 +342,9 @@ private fun AppearancePreview(look: Appearance, homeLabels: Boolean) {
                     GlassSurface(shape = GlassShape.Capsule, variant = GlassVariant.Clear, role = null) {
                         GlassText("Glass", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = GlassType.Subhead)
                     }
-                    GlassText("Accent", style = GlassType.Subhead, color = currentAccent())
+                    GlassSurface(shape = GlassShape.Capsule, variant = GlassVariant.Clear, tintOverride = currentAccent(), role = null) {
+                        GlassText("Accent", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = GlassType.Subhead, color = Color.White)
+                    }
                 }
             }
         }

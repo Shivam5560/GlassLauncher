@@ -28,4 +28,9 @@ class SpotlightSearchTest {
         assertEquals(SearchHistory.MAX, SearchHistory.add("new", full).size)
         assertEquals("new", SearchHistory.add("new", full).first())
     }
+
+    @Test fun questionsGoToTheAssistantFirst() {
+        listOf("how far is the moon", "what is AQI", "best pizza near the train station", "is it raining?").forEach { assertEquals(it, true, SearchEngine.isQuestion(it)) }
+        listOf("whatsapp", "wifi", "how", "google maps", "tax 2024.pdf", "whatsapp new chat").forEach { assertEquals(it, false, SearchEngine.isQuestion(it)) }
+    }
 }

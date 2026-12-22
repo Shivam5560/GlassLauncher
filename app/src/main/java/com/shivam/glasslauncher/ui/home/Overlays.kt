@@ -2,7 +2,9 @@
 
 package com.shivam.glasslauncher.ui.home
 
+import com.shivam.glasslauncher.ui.glass.GlassMenuTile
 import com.shivam.glasslauncher.ui.glass.glassMenuPosition
+import com.shivam.glasslauncher.ui.glass.menuLift
 
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
@@ -217,17 +219,19 @@ fun ContextMenuOverlay(
     }
     val close = { ui.menu = null }
     val placed = entry != null && entry.key in layout.placedKeys()
+    val lift = remember(target) { com.shivam.glasslauncher.ui.glass.MenuLift() }
 
     Box(Modifier.fillMaxSize()) {
         GlassScrim(progress) { close() }
         // The pressed icon, lifted above the blur.
         val d = LocalDensity.current
-        if (current != null) {
+        // Stays until it has settled back, except when it is being dragged away: then the finger carries it.
+        if (ui.drag.info == null && (current != null || progress > 0.01f)) {
             Box(
                 Modifier
                     .offset { IntOffset(target.anchor.left.roundToInt(), target.anchor.top.roundToInt()) }
                     .size(with(d) { target.anchor.width.toDp() }, with(d) { target.anchor.height.toDp() })
-                    .graphicsLayer { val s = 1f + 0.06f * progress; scaleX = s; scaleY = s },
+                    .menuLift(lift, grow = 0.08f) { progress },
             ) {
                 when {
                     entry != null -> AppIconImage(entry, with(d) { target.anchor.width.toDp() })
@@ -236,10 +240,27 @@ fun ContextMenuOverlay(
             }
         }
         Box(
-            Modifier.glassMenuPosition(target.anchor, alignEnd = false),
+            Modifier.glassMenuPosition(target.anchor, lift = lift),
         ) {
             GlassMorph(visible = current != null, origin = target.anchor, onProgress = { progress = it }) {
                 com.shivam.glasslauncher.ui.glass.GlassMenuPanel {
+                    if (entry != null) {
+                        // The quick edits share one row, as in iOS menus, so the menu fits beside the icon it came from.
+                        Row(Modifier.fillMaxWidth()) {
+                            GlassMenuTile("Rename", GlassIcons.Pencil) { close(); ui.rename = RenameTarget(entry.key, null, ctx.label(entry), target.anchor) }
+                            GlassMenuTile("Icon", GlassIcons.Palette) {
+                                close(); activity.startActivity(com.shivam.glasslauncher.settings.SettingsActivity.intent(activity, "editicon:${entry.key}"))
+                            }
+                            GlassMenuTile("Hide", GlassIcons.EyeOff) { close(); vm.hide(entry.key); ui.toast.show("Hidden from Home, Library and Search. Still listed in system Settings.") }
+                            val locked = vm.isLocked(entry)
+                            GlassMenuTile(if (locked) "Unlock" else "Lock", GlassIcons.Lock) {
+                                close(); vm.setLocked(entry.key, !locked)
+                                ui.toast.show(if (locked) "Unlocked" else "Locked when opened from Glass. Notifications and Recents can still open it.")
+                            }
+                            GlassMenuTile("Info", GlassIcons.Info) { close(); vm.actions.appInfo(entry) }
+                        }
+                        com.shivam.glasslauncher.ui.glass.GlassMenuDivider()
+                    }
                     shortcuts.forEach { (info, icon) ->
                         MenuRow(info.shortLabel?.toString() ?: "", null, bitmap = icon) {
                             close()
@@ -268,24 +289,11 @@ fun ContextMenuOverlay(
                         if (target.fromDrawer) {
                             MenuRow("Move to category", GlassIcons.Grid) { close(); ui.drawer.moveApp = entry }
                         }
-                        MenuRow("Rename", GlassIcons.Pencil) {
-                            close(); ui.rename = RenameTarget(entry.key, null, ctx.label(entry), target.anchor)
-                        }
-                        MenuRow("Edit Icon", GlassIcons.Palette) {
-                            close(); activity.startActivity(com.shivam.glasslauncher.settings.SettingsActivity.intent(activity, "editicon:${entry.key}"))
-                        }
                         when {
                             slot is Slot.InFolder -> MenuRow("Remove from Folder", GlassIcons.Minus) { close(); vm.removeFromFolder(slot, entry.key) }
                             slot != null -> MenuRow("Remove from Home", GlassIcons.Minus) { close(); callbacks.remove(slot) }
                             !placed -> MenuRow("Add to Home Screen", GlassIcons.Plus) { close(); vm.addToHome(entry.key); ui.toast.show("Added to Home Screen") }
                         }
-                        MenuRow("Hide App", GlassIcons.EyeOff) { close(); vm.hide(entry.key); ui.toast.show("Hidden from Home, Library and Search. Still listed in system Settings.") }
-                        val locked = vm.isLocked(entry)
-                        MenuRow(if (locked) "Unlock App" else "Lock App", GlassIcons.Lock) {
-                            close(); vm.setLocked(entry.key, !locked)
-                            ui.toast.show(if (locked) "Unlocked" else "Locked when opened from Glass. Notifications and Recents can still open it.")
-                        }
-                        MenuRow("App Info", GlassIcons.Info) { close(); vm.actions.appInfo(entry) }
                         com.shivam.glasslauncher.ui.glass.GlassMenuDivider()
                         MenuRow("Uninstall", GlassIcons.Trash, destructive = true) { close(); vm.actions.uninstall(activity, entry) }
                     }

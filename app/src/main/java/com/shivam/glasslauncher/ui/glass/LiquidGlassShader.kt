@@ -95,8 +95,13 @@ half4 main(float2 p) {
     // lighting
     float2 L = normalize(light);
     float facing = dot(n, L);
+    // iOS 27: the rim darkens just inside the edge, so panels separate from what is behind them,
+    // and the glints on it are brighter but tighter around the light.
+    rgb *= 1.0 - 0.30 * exp(-inside / max(rim * 0.14, 1.0)) * (1.0 - 0.5 * brighten);
+    float lit = max(facing, 0.0);
+    float away = max(-facing, 0.0);
     float rimLine = exp(-inside / 1.2);
-    float spec = rimLine * (0.12 + 0.55 * max(facing, 0.0) + 0.20 * max(-facing, 0.0));
+    float spec = rimLine * (0.13 + 0.80 * lit * lit + 0.34 * away * away);
     float glow = x * x * (0.025 + 0.10 * max(facing, 0.0));
     float2 uv = p / size - 0.5;
     float s = clamp(dot(uv, L) + 0.5, 0.0, 1.0);

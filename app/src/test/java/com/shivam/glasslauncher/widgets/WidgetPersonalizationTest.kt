@@ -31,4 +31,19 @@ class WidgetPersonalizationTest {
         assertEquals(0f, ProviderGlass.backgroundOpacity(widget.copy(config = mapOf(WidgetKeys.PROVIDER_BACKGROUND to "-2"))), 0.001f)
         assertEquals(1f, ProviderGlass.backgroundOpacity(widget.copy(config = mapOf(WidgetKeys.PROVIDER_BACKGROUND to "2"))), 0.001f)
     }
+
+    @Test fun onlyTextThatClashesWithTheGlassIsRecoloured() {
+        val white = 0xFFFFFFFF.toInt(); val black = 0xFF000000.toInt()
+        assertTrue(ProviderGlass.clashes(0xE6000000.toInt(), white)) // LinkedIn's dark text on dark glass
+        assertFalse(ProviderGlass.clashes(0xFFEEEEEE.toInt(), white))
+        assertTrue(ProviderGlass.clashes(white, black))
+        assertFalse(ProviderGlass.clashes(0xFF222222.toInt(), black))
+    }
+
+    @Test fun photoIsGoneByTheCaptionButIgnoresTheHeader() {
+        val (solid, gone) = ProviderGlass.photoFade(listOf(0.08f, 0.6f, 0.7f)) // LinkedIn: header, name, post
+        assertEquals(0.34f, solid, 0.001f)
+        assertEquals(0.68f, gone, 0.001f)
+        assertEquals(1f, ProviderGlass.photoFade(listOf(0.1f)).second, 0.001f) // header only: photo runs to the bottom
+    }
 }

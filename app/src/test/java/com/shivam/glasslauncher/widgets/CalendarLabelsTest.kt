@@ -25,4 +25,11 @@ class CalendarLabelsTest {
         assertNull(s[0])
         assertEquals(LabelSlot(0, 120f), s[1])
     }
+
+    @Test fun titlesFadeBeforeTheyAreCutToASliver() {
+        assertEquals(1f, labelAlpha(0f, 100f), 0f)
+        assertEquals(1f, labelAlpha(-20f, 100f), 0f)
+        assertEquals(0f, labelAlpha(-70f, 100f), 0f)
+        assertEquals(0f, labelAlpha(-500f, 100f), 0f)
+    }
 }

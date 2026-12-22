@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.shivam.glasslauncher.ui.glass.GlassIconButton
@@ -55,6 +58,8 @@ fun GlassSheet(
     title: String,
     onDismiss: () -> Unit,
     heightFraction: Float = 0.9f,
+    /** Only as tall as its content, up to [heightFraction], floating off the bottom edge like a small iOS sheet. */
+    wrap: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val progress = remember { Animatable(0f) }
@@ -81,8 +86,13 @@ fun GlassSheet(
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                 .fillMaxWidth()
-                .fillMaxHeight(heightFraction)
-                .padding(horizontal = 6.dp)
+                .then(
+                    if (!wrap) Modifier.fillMaxHeight(heightFraction).padding(horizontal = 6.dp)
+                    else Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp).layout { measurable, c ->
+                        val p = measurable.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight * heightFraction).toInt()))
+                        layout(p.width, p.height) { p.place(0, 0) }
+                    },
+                )
                 .graphicsLayer {
                     translationY = (1f - progress.value) * size.height + drag
                 },
@@ -90,7 +100,7 @@ fun GlassSheet(
             variant = GlassVariant.Regular,
             role = null,
         ) {
-            Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+            Column((if (wrap) Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f)) else Modifier.fillMaxSize()).navigationBarsPadding().imePadding()) {
                 // Grabber + title row; dragging it down dismisses.
                 Column(
                     Modifier

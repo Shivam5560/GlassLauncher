@@ -345,10 +345,13 @@ fun GlassTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     variant: GlassVariant = GlassVariant.Regular,
     shape: GlassShape = GlassShape.Capsule,
+    height: Dp = 48.dp,
+    /** Shown at the end while the field is empty, where the clear button goes once it isn't. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
-    GlassSurface(modifier = modifier.height(48.dp), shape = shape, variant = variant, role = null, contentAlignment = Alignment.CenterStart) {
+    GlassSurface(modifier = modifier.height(height), shape = shape, variant = variant, role = null, contentAlignment = Alignment.CenterStart) {
         val color = LocalGlassContentColor.current
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = if (trailing != null) 5.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (leadingIcon != null) {
                 GlassIcon(leadingIcon, size = 20.dp, tint = color.copy(alpha = 0.7f))
                 Spacer(Modifier.width(8.dp))
@@ -369,10 +372,20 @@ fun GlassTextField(
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },
                 )
             }
-            if (value.isNotEmpty()) {
+            if (value.isNotEmpty() && trailing != null) {
+                // iOS's clear button: a small filled dot, so it doesn't read as a second close button.
+                Box(
+                    Modifier.size(40.dp).glassPressable({ onValueChange("") }, shape = GlassShape.Circle).semantics { contentDescription = "Clear search" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(20.dp).background(color.copy(alpha = 0.55f), GlassShape.Circle), contentAlignment = Alignment.Center) {
+                        GlassIcon(GlassIcons.Close, size = 12.dp, tint = if (color.luminance() > 0.5f) Color.Black else Color.White)
+                    }
+                }
+            } else if (value.isNotEmpty()) {
                 Spacer(Modifier.width(6.dp))
                 GlassIconButton(GlassIcons.Close, onClick = { onValueChange("") }, size = 40.dp, contentDescription = "Clear search")
-            }
+            } else trailing?.invoke()
         }
     }
 }
@@ -651,6 +664,20 @@ fun GlassMenuPanel(content: @Composable ColumnScope.() -> Unit) {
                 Column(Modifier.verticalScroll(scroll).padding(6.dp), content = content)
             }
         }
+    }
+}
+
+/** The row of small icon actions at the top of an iOS menu; share the width with [Modifier.weight]. */
+@Composable
+fun RowScope.GlassMenuTile(text: String, icon: ImageVector, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).glassPressable(onClick, shape = GlassShape.rounded(14.dp)).heightIn(min = 56.dp).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        GlassIcon(icon, size = 20.dp, tint = LocalGlassContentColor.current)
+        Spacer(Modifier.height(5.dp))
+        GlassText(text, style = GlassType.Caption, maxLines = 1)
     }
 }
 

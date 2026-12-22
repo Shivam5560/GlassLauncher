@@ -12,26 +12,41 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * A rectangle whose corners are quarter superellipses `|x|^n + |y|^n = r^n`.
  * The lens shader uses the same signed-distance function, so the refracting rim follows the
  * outline exactly. [cornerRadius] null means "half the short side" (capsule or squircle).
+ *
+ * [exponent] null gives iOS continuous corners: as round as a circular arc of [cornerRadius], but
+ * easing into the edges from 1.53 radii away. (A plain superellipse of that radius looks ~40% tighter.)
+ * When the short side leaves no room to ease, the corner turns circular, ending in a capsule.
  */
 @Immutable
-class GlassShape(val cornerRadius: Dp?, val exponent: Float) : Shape {
+class GlassShape(val cornerRadius: Dp?, val exponent: Float?) : Shape {
 
-    fun radiusPx(size: Size, density: Density): Float {
+    private fun nominalPx(size: Size, density: Density): Float {
         val max = min(size.width, size.height) / 2f
         return cornerRadius?.let { with(density) { it.toPx() }.coerceAtMost(max) } ?: max
     }
 
+    /** How far from the corner the curve starts. */
+    fun radiusPx(size: Size, density: Density): Float {
+        val r = nominalPx(size, density)
+        return if (exponent != null) r else (r * CONTINUOUS_REACH).coerceAtMost(min(size.width, size.height) / 2f)
+    }
+
+    fun exponentFor(size: Size, density: Density): Float =
+        exponent ?: continuousExponent(nominalPx(size, density), radiusPx(size, density))
+
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val path = Path()
-        addSuperellipseRect(path, size.width, size.height, radiusPx(size, density), exponent)
+        addSuperellipseRect(path, size.width, size.height, radiusPx(size, density), exponentFor(size, density))
         return Outline.Generic(path)
     }
 
@@ -40,7 +55,7 @@ class GlassShape(val cornerRadius: Dp?, val exponent: Float) : Shape {
 
     companion object {
         /** Continuous-corner panel radius used for dock, folders and cards. */
-        fun rounded(radius: Dp) = GlassShape(radius, 3.6f)
+        fun rounded(radius: Dp) = GlassShape(radius, null)
         val Panel = rounded(28.dp)
         val Card = rounded(22.dp)
         val Row = rounded(16.dp)
@@ -51,6 +66,13 @@ class GlassShape(val cornerRadius: Dp?, val exponent: Float) : Shape {
         val Circle = GlassShape(null, 2f)
     }
 }
+
+/** Reach of an iOS continuous corner along each edge, in radii. */
+private const val CONTINUOUS_REACH = 1.528665f
+
+/** Exponent whose curve, starting [reach] from the corner, cuts it exactly as deep as a circle of [radius]. */
+internal fun continuousExponent(radius: Float, reach: Float): Float =
+    if (radius <= 0f || reach <= radius) 2f else (-ln(2f) / ln(1f - (1f - sqrt(0.5f)) * radius / reach))
 
 /** Appends a superellipse-cornered rectangle to [path]. */
 fun addSuperellipseRect(path: Path, w: Float, h: Float, radius: Float, n: Float, left: Float = 0f, top: Float = 0f) {
