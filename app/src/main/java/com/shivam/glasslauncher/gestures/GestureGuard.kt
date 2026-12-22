@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Process
 import android.provider.Settings
 import com.shivam.glasslauncher.GlassApp
+import com.shivam.glasslauncher.badges.BadgeStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -41,13 +42,13 @@ object GestureGuard {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
                     Intent.ACTION_SCREEN_OFF -> if (!canSeeForeground(context)) GlassGestureService.resumeAfterPaymentApp(context)
-                    Intent.ACTION_USER_PRESENT -> ensureRunning(context)
+                    Intent.ACTION_USER_PRESENT -> { ensureRunning(context); BadgeStore.reconnect(context) }
                 }
             }
         }, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         if (isPaused(app)) watchPaymentExit(app)
         // Killed behind another app, Glass comes back without Home resuming. A normal start binds within this time.
-        app.scope.launch { delay(3_000); ensureRunning(app) }
+        app.scope.launch { delay(3_000); ensureRunning(app); BadgeStore.reconnect(app) }
     }
 
     /** Whether the user wants the service on. A force-stop removes it from Android's list without telling us. */
