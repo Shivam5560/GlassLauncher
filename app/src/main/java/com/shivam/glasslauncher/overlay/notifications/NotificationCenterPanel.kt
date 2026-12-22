@@ -48,7 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.composed
@@ -152,7 +154,7 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
             // cards the list can't scroll that far, and the clock fills the space instead.
             val stretchPx = with(androidx.compose.ui.platform.LocalDensity.current) { ClockStretch.roundToPx() }
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(0, stretchPx)
-            val springs = rememberCardSprings(!reducedMotion)
+            val springs = rememberCardSprings(!reducedMotion, listState)
 
             fun androidx.compose.foundation.lazy.LazyListScope.cards(prefix: String, stacks: List<NotifStack>) =
                 stackCards(prefix, stacks, entries, listState, springs, host, onExpand = { id, open -> expanded = if (open) expanded + id else expanded - id }) { index ->
@@ -194,7 +196,7 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
                 }
                 tripCards(trips, listState, springs, host)
                 val m = media
-                if (m != null) item("media") { Box(Modifier.scrollStack(listState, "media", springs)) { MediaCard(m, host, SurfaceKind.Panel) } }
+                if (m != null) item("media") { PileItem(listState, "media", springs) { MediaCard(m, host, SurfaceKind.Panel) } }
                 if (older.isNotEmpty()) cards("new", fresh)
                 item("title") { CentreHeading(entries, Modifier.headingStack(listState, "title", springs)) }
                 // Everything is new: the heading (and its clear button) goes first instead of trailing after the list.
@@ -389,7 +391,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.stackCards(
             }
         }
         items(stack.items, key = { "$prefix:" + it.key }) { e ->
-            Box(Modifier.animateItem().scrollStack(state, "$prefix:" + e.key, springs)) {
+            PileItem(state, "$prefix:" + e.key, springs, Modifier.animateItem()) {
                 SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(listOf(e.key)) }, enabled = e.canDismiss) {
                     NotificationCard(e, host, showActions = !locked, onClick = { openCard(host, e.key, locked) }, kind = SurfaceKind.Panel)
                 }
@@ -398,7 +400,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.stackCards(
     } else {
         val key = "$prefix:s:" + stack.id
         item(key) {
-            Box(Modifier.animateItem().scrollStack(state, key, springs).then(entrance(index))) {
+            PileItem(state, key, springs, Modifier.animateItem(), entrance(index), edges = stack.visibleLayers - 1) {
                 SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(NotificationGrouping.dismissKeys(stack, entries)) }, enabled = stack.clearableKeys.isNotEmpty()) {
                     CollapsedStack(stack, host, onExpand = { onExpand(stack.id, true) }, kind = SurfaceKind.Panel, locked = locked)
                 }
@@ -421,7 +423,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tripCards(
     locked: Boolean = false,
     entrance: () -> Modifier = { Modifier },
 ) = items(trips, key = { "trip:" + it.key }) { e ->
-    Box(Modifier.animateItem().scrollStack(state, "trip:" + e.key, springs).then(entrance())) {
+    PileItem(state, "trip:" + e.key, springs, Modifier.animateItem(), entrance()) {
         SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(listOf(e.key)) }, enabled = true) {
             NotificationCard(e, host, showActions = !locked, onClick = { openCard(host, e.key, locked) }, kind = SurfaceKind.Panel, trip = liveTrip(e))
         }
@@ -532,7 +534,7 @@ fun LockScreenNotifications(
     val rise = remember(awake) { Animatable(0f) }
     LaunchedEffect(rise) { if (awake) rise.animateTo(1f, androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.LinearEasing)) }
     val reducedMotion = remember { com.shivam.glasslauncher.widgets.reducedMotion(host.context) }
-    val springs = rememberCardSprings(!reducedMotion)
+    val springs = rememberCardSprings(!reducedMotion, listState)
     fun rising(index: Int) = if (reducedMotion) Modifier else Modifier.cascade(index, from = 130.dp) { rise.value }
     val unlock = remember { UnlockSwipe { UnlockAndOpenActivity.start(host.context, null) } }
     fun androidx.compose.foundation.lazy.LazyListScope.cards(prefix: String, stacks: List<NotifStack>) =
@@ -559,7 +561,7 @@ fun LockScreenNotifications(
         if (clock) item("clock") { Spacer(Modifier.height(ClockStretch + ClockBottomGap)) }
         tripCards(trips, listState, springs, host, locked = true) { rising(0) }
         if (song != null) item("media") {
-            Box(Modifier.scrollStack(listState, "media", springs).then(rising(0))) {
+            PileItem(listState, "media", springs, then = rising(0)) {
                 MediaCard(song, host, SurfaceKind.Panel, onOpen = { all.firstOrNull { it.isMedia && it.packageName == song.packageName }?.let { openCard(host, it.key, locked = true) } })
             }
         }
@@ -680,13 +682,32 @@ private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolea
     val canAct = showActions && e.actions.isNotEmpty()
     val artwork = rememberArtwork(e)
     val line = GlassType.Callout.copy(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.022.em, lineHeightStyle = EvenLines)
-    NotifSurface(Modifier.fillMaxWidth(), onClick = onClick, onLongClick = if (canAct) ({ actionsOpen = !actionsOpen }) else null, kind = kind) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(start = 16.dp, end = 20.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+    val pile = LocalPile.current
+    val picture: @Composable () -> Unit = {
+        if (e.artwork == NotifArtwork.Avatar && artwork != null) {
+            Image(artwork, null, Modifier.size(IconSize).clip(GlassShape.Circle))
+            OverlayAppIcon(e.packageName, 21.dp, Modifier.offset(x = IconSize - 17.dp, y = IconSize - 18.dp))
+        } else OverlayAppIcon(e.packageName, IconSize)
+    }
+    NotifSurface(Modifier.fillMaxWidth(), onClick = onClick, onLongClick = if (canAct) ({ actionsOpen = !actionsOpen }) else null, kind = kind) { Box {
+        val tucked by remember(pile) { androidx.compose.runtime.derivedStateOf { pile != null && pile().let { it.full < 1f } } }
+        if (tucked) Row(
+            Modifier.matchParentSize().graphicsLayer { alpha = pile!!().line; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+                .padding(start = 16.dp, end = 20.dp).clearAndSetSemantics {},
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Box(Modifier.padding(bottom = 16.dp)) { picture() }
+            Spacer(Modifier.width(15.dp))
+            androidx.compose.material3.Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)) { append(e.title.ifBlank { e.appLabel }) }
+                    append("  " + e.text.replace('\n', ' '))
+                }, Modifier.padding(bottom = 11.dp), style = line, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        Row(Modifier.graphicsLayer { alpha = pile?.invoke()?.full ?: 1f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.fillMaxWidth().heightIn(min = 92.dp).padding(start = 16.dp, end = 20.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                if (e.artwork == NotifArtwork.Avatar && artwork != null) {
-                    Image(artwork, null, Modifier.size(IconSize).clip(GlassShape.Circle))
-                    OverlayAppIcon(e.packageName, 21.dp, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 3.dp))
-                } else OverlayAppIcon(e.packageName, IconSize)
+                picture()
                 if (badge != null) {
                     // iOS: black count badge on the icon's top-right corner.
                     Box(
@@ -771,7 +792,7 @@ private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolea
                 }
             }
         }
-    }
+    } }
 }
 
 private val IconSize = 48.dp
@@ -864,18 +885,64 @@ private fun NotifSurface(modifier: Modifier, onClick: (() -> Unit)?, kind: Surfa
  * Draws only what a card in front, ending at [bottom] and [frontWidth] wide, leaves uncovered. iOS's glass is
  * so clear that a card tucked behind another would otherwise show its text through it.
  */
-private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.drawBelowCard(bottom: Float, frontWidth: Float) {
+private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.drawBelowCard(bottom: Float, frontWidth: Float, edges: Int = 0, edge: Float = 0f) {
     if (bottom <= 0f) { drawContent(); return }
     val corner = androidx.compose.ui.geometry.CornerRadius(CardRadius.toPx())
-    val left = (size.width - frontWidth) / 2f
     val card = androidx.compose.ui.graphics.Path().apply {
-        addRoundRect(androidx.compose.ui.geometry.RoundRect(left, minOf(-2f * size.height, bottom - 3f * size.height), left + frontWidth, bottom, corner))
+        // The [edges] of a stack in front are narrower than its card: what is behind shows beside them.
+        for (i in 0..edges) {
+            val w = frontWidth * (1f - 0.065f * i)
+            val y = bottom - (edges - i) * edge
+            addRoundRect(androidx.compose.ui.geometry.RoundRect((size.width - w) / 2f, minOf(-2f * size.height, y - 3f * size.height), (size.width + w) / 2f, y, corner))
+        }
     }
     clipPath(card, androidx.compose.ui.graphics.ClipOp.Difference) { this@drawBelowCard.drawContent() }
 }
 
-/** Where a list item is drawn instead of where it is laid out: its bottom edge, size and opacity. */
-internal class Tucked(val bottom: Float, val scale: Float, val alpha: Float, val moved: Boolean)
+/**
+ * Where a list item is drawn instead of where it is laid out: its bottom edge, size and opacity; and how opaque its
+ * [full] content and the single [line] standing in for it are.
+ */
+internal class Tucked(val bottom: Float, val scale: Float, val alpha: Float, val moved: Boolean, val full: Float = 1f, val line: Float = 0f)
+
+/** How the card around this is tucked right now; null outside a pile. Read it while drawing only. */
+private val LocalPile = androidx.compose.runtime.staticCompositionLocalOf<(() -> Tucked)?> { null }
+
+/** What shows of a card that rests behind another: one line of text with room around it (dp, as on an iPhone). */
+private const val Strip = 39f
+private const val EdgeHeight = 10f
+
+/**
+ * The pile at rest under the clock, as on iOS: a card partly covered by the one in front becomes one line, the
+ * strips are equally high, and there are two of them at most. [cards] are the tucked cards from top to bottom (null
+ * for what isn't a card), [sizes] their heights and [edges] the thin edges of a stack below each.
+ */
+internal fun settle(cards: List<Tucked?>, sizes: List<Int>, edges: List<Int>, end: Int, density: Float): List<Tucked?> {
+    var front: Tucked? = null
+    var behind = 0
+    return cards.mapIndexed { i, card ->
+        val f = front
+        val placed = when {
+            card == null -> return@mapIndexed null
+            f == null || behind == 0 && card.bottom - f.bottom >= sizes[i] * card.scale - 10f * density -> card
+            else -> {
+                behind++
+                val scale = if (behind == 1) 0.944f else 0.878f
+                val own = edges[i] * EdgeHeight * scale * density
+                val room = end - f.bottom
+                // No room for the text: an empty edge, so that nothing is ever cut in half.
+                val line = room - own >= (Strip - 5f) * density
+                when {
+                    behind > 2 || room < 8f * density -> Tucked(f.bottom, scale, 0f, true, 0f)
+                    line -> Tucked(f.bottom + minOf(room, Strip * density + own), scale, 1f, true, 0f, 1f)
+                    else -> Tucked(f.bottom + minOf(room, EdgeHeight * density + own), scale, 1f, true, 0f)
+                }
+            }
+        }
+        front = placed
+        placed
+    }
+}
 
 /**
  * iOS's pile, measured on an iPhone (dp here): a card whose bottom edge is this far past the pile's → where that
@@ -908,6 +975,37 @@ internal fun tucked(offset: Int, size: Int, end: Int, density: Float, last: Bool
 
 /** Headings lie between cards and are not part of the pile. */
 private fun isHeading(key: Any) = key == "title" || (key as? String)?.drop(3)?.startsWith(":h:") == true
+private fun isCard(key: Any) = !isHeading(key) && key != "clock"
+
+/** [tucked], and at rest under the clock [settle]d. */
+private fun androidx.compose.foundation.lazy.LazyListLayoutInfo.placed(at: Int, density: Float, springs: CardSprings): Tucked {
+    val now = tucked(at, density, springs)
+    val t = springs.rest
+    if (t <= 0f) return now
+    val rest = settle(
+        visibleItemsInfo.mapIndexed { i, item -> if (isCard(item.key)) tucked(i, density, springs) else null },
+        visibleItemsInfo.map { it.size }, visibleItemsInfo.map { springs.edges[it.key] ?: 0 }, viewportEndOffset - afterContentPadding, density,
+    )[at] ?: return now
+    fun mix(a: Float, b: Float) = a + (b - a) * t
+    return Tucked(mix(now.bottom, rest.bottom), mix(now.scale, rest.scale), mix(now.alpha, rest.alpha), now.moved || rest.moved, mix(now.full, rest.full), mix(now.line, rest.line))
+}
+
+/** A card in the list, tucked into the pile at the bottom; [edges] are the thin edges its own stack shows below it. */
+@Composable
+private fun PileItem(
+    state: androidx.compose.foundation.lazy.LazyListState, key: Any, springs: CardSprings,
+    modifier: Modifier = Modifier, then: Modifier = Modifier, edges: Int = 0, content: @Composable () -> Unit,
+) {
+    androidx.compose.runtime.SideEffect { springs.edges[key] = edges }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val pile = remember(state, key, springs, density) {
+        val alone = Tucked(0f, 1f, 1f, false);
+        { state.layoutInfo.let { info -> info.visibleItemsInfo.indexOfFirst { it.key == key }.let { if (it < 0) alone else info.placed(it, density, springs) } } }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalPile provides pile) {
+        Box(modifier.scrollStack(state, key, springs).then(then)) { content() }
+    }
+}
 
 private fun androidx.compose.foundation.lazy.LazyListLayoutInfo.tucked(at: Int, density: Float, springs: CardSprings): Tucked {
     val item = visibleItemsInfo[at]
@@ -926,7 +1024,7 @@ private fun Modifier.scrollStack(state: androidx.compose.foundation.lazy.LazyLis
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     fun androidx.compose.foundation.lazy.LazyListLayoutInfo.me() = visibleItemsInfo.indexOfFirst { it.key == key }
     val inPile by remember(state, key) {
-        androidx.compose.runtime.derivedStateOf { state.layoutInfo.let { i -> i.me().let { it >= 0 && i.tucked(it, density, springs).moved } } }
+        androidx.compose.runtime.derivedStateOf { state.layoutInfo.let { i -> i.me().let { it >= 0 && i.placed(it, density, springs).moved } } }
     }
     zIndex(if (inPile) -1f else 0f).graphicsLayer {
         val info = state.layoutInfo
@@ -941,7 +1039,7 @@ private fun Modifier.scrollStack(state: androidx.compose.foundation.lazy.LazyLis
             alpha = 1f - p
             transformOrigin = TransformOrigin(0.5f, 0f)
         } else {
-            val t = info.tucked(at, density, springs)
+            val t = info.placed(at, density, springs)
             translationY = t.bottom - (item.offset + item.size)
             scaleX = t.scale; scaleY = t.scale
             alpha = t.alpha
@@ -950,12 +1048,13 @@ private fun Modifier.scrollStack(state: androidx.compose.foundation.lazy.LazyLis
     }.drawWithContent {
         val info = state.layoutInfo
         val at = info.me()
-        val me = if (at < 0) null else info.tucked(at, density, springs)
-        val front = (at - 1 downTo 0).firstOrNull { !isHeading(info.visibleItemsInfo[it].key) && info.visibleItemsInfo[it].key != "clock" }
+        val me = if (at < 0) null else info.placed(at, density, springs)
+        val front = (at - 1 downTo 0).firstOrNull { isCard(info.visibleItemsInfo[it].key) }
         if (me == null || !me.moved || front == null) drawContent()
         else {
-            val f = info.tucked(front, density, springs)
-            drawBelowCard(size.height - (me.bottom - f.bottom) / me.scale, size.width * f.scale / me.scale)
+            val f = info.placed(front, density, springs)
+            val s = f.scale / me.scale
+            drawBelowCard(size.height - (me.bottom - f.bottom) / me.scale, size.width * s, springs.edges[info.visibleItemsInfo[front].key] ?: 0, EdgeHeight * density * s)
         }
     }
 }
@@ -969,7 +1068,7 @@ private fun Modifier.headingStack(state: androidx.compose.foundation.lazy.LazyLi
         if (at < 0) return 0f
         val by = if (at + 1 < info.visibleItemsInfo.size) at + 1 else at
         val item = info.visibleItemsInfo[by]
-        val t = info.tucked(by, density, springs)
+        val t = info.placed(by, density, springs)
         return if (t.moved) (item.offset - (t.bottom - item.size * t.scale)).coerceAtLeast(0f) else 0f
     }
     val behind by remember(state, key) { androidx.compose.runtime.derivedStateOf { lifted() > 0f } }

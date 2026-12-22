@@ -1,5 +1,7 @@
 package com.shivam.glasslauncher.overlay
 
+import com.shivam.glasslauncher.overlay.notifications.Tucked
+import com.shivam.glasslauncher.overlay.notifications.settle
 import com.shivam.glasslauncher.overlay.notifications.tucked
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,5 +33,35 @@ class CardPileTest {
                 before = now
             }
         }
+    }
+
+    /** From a screenshot of the lock screen: a stack of two in front, a long message half covered behind it. */
+    @Test fun aCoveredCardRestsAsOneLine() {
+        val end = 2158
+        val front = Tucked(1980f, 1f, 1f, false)
+        val message = tucked(offset = 1990, size = 340, end = end, density = 2.6f, last = true)
+        assertTrue(message.bottom - front.bottom < message.scale * 340 - 26)
+        val rest = settle(listOf(null, front, message), listOf(100, 266, 340), listOf(0, 1, 0), end, 2.6f)
+        assertEquals(front, rest[1])
+        rest[2]!!.let { assertEquals(1980f + 39 * 2.6f, it.bottom, 0.5f); assertEquals(1f, it.line, 0f); assertEquals(0f, it.full, 0f) }
+    }
+
+    @Test fun theStripsAreEvenAndTwoAtMost() {
+        val end = 2158
+        val cards = (0..4).map { if (it == 0) Tucked(1900f, 1f, 1f, false) else tucked(1920 + 260 * (it - 1), 250, end, 2.6f, last = false) }
+        val rest = settle(cards, List(5) { 250 }, List(5) { 0 }, end, 2.6f).filterNotNull()
+        assertEquals(rest[1].bottom - rest[0].bottom, rest[2].bottom - rest[1].bottom, 0.5f)
+        assertEquals(listOf(1f, 1f, 1f, 0f, 0f), rest.map { it.alpha })
+        assertTrue(rest.all { it.bottom <= end })
+    }
+
+    @Test fun cardsThatFitStayAsTheyAre() {
+        val cards = listOf(Tucked(1700f, 1f, 1f, false), Tucked(1980f, 1f, 1f, false))
+        assertEquals(cards, settle(cards, listOf(250, 250), listOf(0, 0), 2158, 2.6f))
+    }
+
+    @Test fun withoutRoomForTextOnlyAnEmptyEdgeShows() {
+        val rest = settle(listOf(Tucked(2100f, 1f, 1f, false), tucked(2120, 250, 2158, 2.6f, false)), listOf(250, 250), listOf(0, 0), 2158, 2.6f)
+        rest[1]!!.let { assertEquals(2126f, it.bottom, 0.5f); assertEquals(0f, it.line, 0f); assertEquals(0f, it.full, 0f) }
     }
 }

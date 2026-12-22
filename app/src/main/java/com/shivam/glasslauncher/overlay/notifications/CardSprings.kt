@@ -1,7 +1,11 @@
 package com.shivam.glasslauncher.overlay.notifications
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /**
@@ -24,6 +29,11 @@ class CardSprings(private val density: Float, private val enabled: Boolean) : Ne
         private set
     var moving by mutableStateOf(false)
         private set
+    /** 0..1: the pile has settled under the clock (see [settle]). */
+    var rest by mutableFloatStateOf(0f)
+        internal set
+    /** How many thin edges each stack of the list shows below its card, by the item's key. */
+    internal val edges = HashMap<Any, Int>()
     private var speed = 0f
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -57,7 +67,7 @@ class CardSprings(private val density: Float, private val enabled: Boolean) : Ne
 }
 
 @Composable
-internal fun rememberCardSprings(enabled: Boolean): CardSprings {
+internal fun rememberCardSprings(enabled: Boolean, state: LazyListState): CardSprings {
     val density = LocalDensity.current.density
     val springs = remember(density, enabled) { CardSprings(density, enabled) }
     LaunchedEffect(springs) {
@@ -70,6 +80,18 @@ internal fun rememberCardSprings(enabled: Boolean): CardSprings {
                 last = now
             }
         }
+    }
+    // While a finger scrolls, covered cards keep their text, as on iOS; once the list rests at its top (the clock
+    // short, as on every wake, or taller) they tidy up. Further down iOS leaves them as they are.
+    val stretch = with(LocalDensity.current) { LockClockStretch.toPx() }
+    val resting by remember(state, stretch) {
+        derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset <= stretch + 2f && !state.isScrollInProgress }
+    }
+    LaunchedEffect(springs, resting) {
+        val to = if (resting) 1f else 0f
+        if (resting) delay(180)
+        if (enabled) animate(springs.rest, to, animationSpec = spring(dampingRatio = 0.9f, stiffness = 320f)) { v, _ -> springs.rest = v.coerceIn(0f, 1f) }
+        else springs.rest = to
     }
     return springs
 }
