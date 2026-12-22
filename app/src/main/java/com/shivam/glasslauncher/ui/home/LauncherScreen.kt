@@ -183,7 +183,9 @@ fun LauncherScreen(
     val glass = settings.glass
     val light = rememberGlassLight(glass.tiltLighting)
     val overlayOpen = ui.overlayOpen || widgetUi.open
-    val crossWindowBlur = rememberCrossWindowBlur(if (overlayOpen) glass.blurRadius else 0f)
+    // The compositor's blur re-blurs the whole screen on every frame while an overlay is up (13-25 ms of GPU
+    // on a Redmi Turbo 5). It is only for when the wallpaper can't be read; else our blurred copy fades in.
+    val crossWindowBlur = rememberCrossWindowBlur(if (overlayOpen && snapshot.image == null) glass.blurRadius else 0f)
     val overlayAnimState = animateFloatAsState(if (overlayOpen) 1f else 0f, spring(dampingRatio = 1f, stiffness = 300f), label = "overlay")
     val editShift = animateFloatAsState(if (ui.editMode) with(LocalDensity.current) { 36.dp.toPx() } else 0f, spring(dampingRatio = 1f, stiffness = 400f), label = "editShift")
     val lightWallpaper = snapshot.globalLuminance > 0.7f
@@ -511,10 +513,15 @@ fun LauncherScreen(
                 val pageDimAlpha = remember(snapshot) {
                     PremiumDim.alphaFor(snapshot.luminance(0f, 0f, snapshot.screenWidth.toFloat(), snapshot.screenHeight.toFloat()))
                 }
-                val dimFraction = {
-                    val pos = ringState.value.of(pagerState.currentPage) + pagerState.currentPageOffsetFraction
-                    if (settings.darkerPages) 1f else (TODAY_PAGES - pos).coerceIn(0f, 1f)
+                // Derived: swiping between home pages leaves it unchanged, so the wallpaper copies (and every
+                // panel refracting them) aren't redrawn on each frame of the swipe.
+                val dimState = remember(settings.darkerPages) {
+                    androidx.compose.runtime.derivedStateOf {
+                        if (settings.darkerPages) 1f
+                        else (TODAY_PAGES - (ringState.value.of(pagerState.currentPage) + pagerState.currentPageOffsetFraction)).coerceIn(0f, 1f)
+                    }
                 }
+                val dimFraction = { dimState.value }
                 val parallaxOn = settings.wallpaperParallax && hasWallpaper && !reduced
                 WallpaperBackdropLayer(snapshot, wallpaperLayer, hasWallpaper, parallax = if (parallaxOn) ({ tilt.value }) else null, dim = { dimFraction() * pageDimAlpha })
                 if (pagesWall != null) WallpaperBackdropLayer(snapshot, pagesWallLayer, hasWallpaper, parallax = if (parallaxOn) ({ tilt.value }) else null, dim = { dimFraction() * pageDimAlpha }, still = pagesWall)
@@ -548,12 +555,7 @@ fun LauncherScreen(
                     )
                 }
 
-                // On screen the dim covers the system wallpaper and our blurred copies; with parallax the recorded
-                // copy is drawn on screen already (dimmed), so no second layer.
-                if (!parallaxOn) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction() }.premiumDim(pageDimAlpha))
-
-                // Fallback base layer when the compositor cannot blur behind the window
-                // (battery saver, some HyperOS builds): pre-blurred wallpaper, else solid tinted glass.
+                // Base layer under an overlay: the pre-blurred wallpaper, else solid tinted glass.
                 if (showBlurFallback) {
                     if (sideBlurImg != null) {
                         Image(
@@ -572,12 +574,11 @@ fun LauncherScreen(
                     }
                 }
 
-                if (showFrozenBlur) Image(
-                    frozenBlurred!!,
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // On screen the dim covers the system wallpaper and our blurred copies; with parallax the recorded
+                // copy is drawn on screen already (dimmed), so no second layer.
+                if (!parallaxOn) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction() }.premiumDim(pageDimAlpha))
+                else if (showBlurFallback) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction() * overlayAnimState.value.coerceIn(0f, 1f) }.premiumDim(pageDimAlpha))
+
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -585,7 +586,7 @@ fun LauncherScreen(
                         .graphicsLayer {
                             alpha = if (showFrozenBlur) 0f else 1f
                             val depth = appDepth.value
-                            val r = (overlayAnimState.value * 16f + depth * 14f).dp.toPx()
+                            val r = (depth * 14f).dp.toPx()
                             renderEffect = if (r >= 0.5f) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Clamp) else null
                             clip = r >= 0.5f
                             val sc = 1f - 0.1f * depth
@@ -617,6 +618,7 @@ fun LauncherScreen(
                                 userScrollEnabled = !dragging,
                                 key = { it },
                             ) { pagerPage ->
+                                if (!rememberPageReady(pagerState, pagerPage)) return@HorizontalPager
                                 val page = ring.of(pagerPage) - TODAY_PAGES
                                 val homeAnim = settings.appearance.homeAnimation
                                 val isHome = page in 0 until homePageCount
@@ -664,12 +666,14 @@ fun LauncherScreen(
                             }
                         }
                         // 0 on home pages, 1 on the App Library or the Today view: the dock and dots fade out.
-                        val libraryFraction = {
-                            val pos = ringState.value.of(pagerState.currentPage) + pagerState.currentPageOffsetFraction
-                            // Live page count: these lambdas sit in remembered derivedStateOf, which kept the count from
-                        // when Home was first drawn, so a newly added page read as the App Library (no dock).
-                        maxOf((pos - (homeCountState.value - 1 + TODAY_PAGES)).coerceIn(0f, 1f), (TODAY_PAGES - pos).coerceIn(0f, 1f))
+                        val libraryState = remember {
+                            androidx.compose.runtime.derivedStateOf {
+                                val pos = ringState.value.of(pagerState.currentPage) + pagerState.currentPageOffsetFraction
+                                // Live page count: a remembered count made a newly added page read as the App Library (no dock).
+                                maxOf((pos - (homeCountState.value - 1 + TODAY_PAGES)).coerceIn(0f, 1f), (TODAY_PAGES - pos).coerceIn(0f, 1f))
+                            }
                         }
+                        val libraryFraction = { libraryState.value }
                         // Fully on the Library/Today: drop the chrome so it can't catch their touches (its height is kept).
                         val chromeGone by remember { androidx.compose.runtime.derivedStateOf { libraryFraction() > 0.99f } }
                         if (!chromeGone) Column(
@@ -680,14 +684,18 @@ fun LauncherScreen(
                             Modifier.fillMaxWidth().padding(vertical = 8.dp).graphicsLayer { alpha = 1f - libraryFraction() },
                             contentAlignment = Alignment.Center,
                         ) {
-                            PageDots(
-                                homePages = homePageCount,
-                                current = ringPage - TODAY_PAGES,
-                                showDots = pillDots,
-                                onClick = { origin -> ui.openSpotlight(origin) },
-                            )
+                            // Home pages end above the pill and dock, so both refract the wallpaper alone:
+                            // refracting the live pages re-blurred the whole page on every frame of a swipe.
+                            CompositionLocalProvider(LocalBackdrop provides wallpaperOnly) {
+                                PageDots(
+                                    homePages = homePageCount,
+                                    current = ringPage - TODAY_PAGES,
+                                    showDots = pillDots,
+                                    onClick = { origin -> ui.openSpotlight(origin) },
+                                )
+                            }
                         }
-                        Dock(
+                        CompositionLocalProvider(LocalBackdrop provides pagesBackdrop) { Dock(
                             items = layout.dock,
                             ctx = ctx,
                             drag = ui.drag,
@@ -699,10 +707,19 @@ fun LauncherScreen(
                                     alpha = 1f - f
                                     translationY = f * 140.dp.toPx()
                                 },
-                        )
+                        ) }
                         }
                     }
                 }
+
+                // The home blurs under an overlay by fading in one still, blurred copy of it: blurring the live
+                // full-screen home on every frame made opening Spotlight and folders miss frames.
+                if (frozenBlurred != null) Image(
+                    frozenBlurred,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = overlayAnimState.value.coerceIn(0f, 1f) },
+                )
 
                 // Edit-mode toolbar ("jiggle mode"); the Today view has its own buttons.
                 if (ui.editMode && ringPage >= TODAY_PAGES) {
@@ -778,6 +795,27 @@ private val HomeReturn = androidx.compose.animation.core.tween<Float>(320, easin
 
 /** Pages before the first home page in the pager (the Today view). */
 private const val TODAY_PAGES = 1
+
+/**
+ * False while [pagerPage] is still off screen during a swipe. In a loop each swipe brings in a new
+ * neighbour, and building all its widgets halfway through cost one ~34 ms frame per page turn
+ * (Redmi Turbo 5). It is built once the pages rest, or as soon as its edge comes into view.
+ */
+@Composable
+private fun rememberPageReady(pager: androidx.compose.foundation.pager.PagerState, pagerPage: Int): Boolean {
+    fun near() = abs(pager.currentPage + pager.currentPageOffsetFraction - pagerPage) < 1f
+    var ready by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { near() }) }
+    if (!ready) LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { near() to pager.isScrollInProgress }.collectLatest { (near, moving) ->
+            if (!near) {
+                if (moving) return@collectLatest
+                delay(150) // The pager also reads as stopped between the finger lifting and the glide.
+            }
+            ready = true
+        }
+    }
+    return ready
+}
 
 /**
  * Maps pager pages to ring pages (0 = Today, then home pages, last = App Library). Without

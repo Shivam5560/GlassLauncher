@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -185,7 +186,10 @@ fun GlassSurface(
             }
             .then(if (roleStyle.shadow > 0f) Modifier.shadow(roleStyle.shadow.dp, shape, clip = false) else Modifier)
             .onGloballyPositioned {
-                windowPos.value = it.positionInWindow()
+                val p = it.positionInWindow()
+                // Panels on pages beside the visible one move with every swipe frame; redraw them only once on screen.
+                val offScreen = p.x + it.size.width < 0f || p.x > it.findRootCoordinates().size.width
+                if (!offScreen || sizePx.value == IntSize.Zero) windowPos.value = p
                 sizePx.value = it.size
             }
             .then(clickModifier),
