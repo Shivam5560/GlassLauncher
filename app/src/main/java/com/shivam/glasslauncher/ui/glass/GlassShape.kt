@@ -21,18 +21,18 @@ import kotlin.math.sqrt
 /**
  * A rectangle whose corners are quarter superellipses `|x|^n + |y|^n = r^n`.
  * The lens shader uses the same signed-distance function, so the refracting rim follows the
- * outline exactly. [cornerRadius] null means "half the short side" (capsule or squircle).
+ * outline exactly. [cornerRadius] null means [cornerFraction] of the short side: half of it, unless told otherwise.
  *
  * [exponent] null gives iOS continuous corners: as round as a circular arc of [cornerRadius], but
  * easing into the edges from 1.53 radii away. (A plain superellipse of that radius looks ~40% tighter.)
  * When the short side leaves no room to ease, the corner turns circular, ending in a capsule.
  */
 @Immutable
-class GlassShape(val cornerRadius: Dp?, val exponent: Float?) : Shape {
+class GlassShape(val cornerRadius: Dp?, val exponent: Float?, private val cornerFraction: Float = 0.5f) : Shape {
 
     private fun nominalPx(size: Size, density: Density): Float {
-        val max = min(size.width, size.height) / 2f
-        return cornerRadius?.let { with(density) { it.toPx() }.coerceAtMost(max) } ?: max
+        val side = min(size.width, size.height)
+        return cornerRadius?.let { with(density) { it.toPx() }.coerceAtMost(side / 2f) } ?: (side * cornerFraction)
     }
 
     /** How far from the corner the curve starts. */
@@ -50,8 +50,8 @@ class GlassShape(val cornerRadius: Dp?, val exponent: Float?) : Shape {
         return Outline.Generic(path)
     }
 
-    override fun equals(other: Any?) = other is GlassShape && other.cornerRadius == cornerRadius && other.exponent == exponent
-    override fun hashCode() = 31 * (cornerRadius?.hashCode() ?: 0) + exponent.hashCode()
+    override fun equals(other: Any?) = other is GlassShape && other.cornerRadius == cornerRadius && other.exponent == exponent && other.cornerFraction == cornerFraction
+    override fun hashCode() = 31 * (31 * (cornerRadius?.hashCode() ?: 0) + exponent.hashCode()) + cornerFraction.hashCode()
 
     companion object {
         /** Continuous-corner panel radius used for dock, folders and cards. */
@@ -61,8 +61,10 @@ class GlassShape(val cornerRadius: Dp?, val exponent: Float?) : Shape {
         val Row = rounded(16.dp)
         /** Fully rounded ends (buttons, search fields, pills). */
         val Capsule = GlassShape(null, 2f)
-        /** iOS-style app icon shape. */
-        val Squircle = GlassShape(null, 5f)
+        /** The iOS 27 app icon, measured from an iPhone recording: rounder corners and straighter sides than one superellipse. */
+        const val ICON_CORNER = 0.31f
+        const val ICON_EXPONENT = 2.6f
+        val Squircle = GlassShape(null, ICON_EXPONENT, ICON_CORNER)
         val Circle = GlassShape(null, 2f)
     }
 }

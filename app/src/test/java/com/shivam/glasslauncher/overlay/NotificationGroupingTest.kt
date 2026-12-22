@@ -107,7 +107,7 @@ class NotificationGroupingTest {
     fun clearAllSkipsOngoingAndMedia() {
         val entries = listOf(
             n("msg", "com.chat", 100),
-            n("upload", "com.drive", 200, clearable = false),
+            n("upload", "com.drive", 200, clearable = false).copy(progressMax = 100),
             n("player", "com.music", 300, media = true, clearable = true),
         )
         assertEquals(listOf("msg"), NotificationGrouping.clearAllKeys(entries))
@@ -130,10 +130,14 @@ class NotificationGroupingTest {
         assertFalse(usb.copy(isClearable = true).isSystemStatus)
         // HyperOS foreground services are NO_CLEAR without ONGOING_EVENT.
         assertTrue(usb.copy(isOngoing = false).isSystemStatus)
-        // Listed and clearable from Glass; a sticky call or app upload is not.
+        // Listed and clearable from Glass; a sticky call, an upload or a running ride is not.
         val call = usb.copy(key = "call", category = "call")
-        val upload = n("upload", "com.drive", 2, clearable = false)
-        assertEquals(listOf("usb"), NotificationGrouping.clearAllKeys(listOf(usb, call, upload)))
+        val upload = n("upload", "com.drive", 2, clearable = false).copy(progressMax = 100)
+        val ride = n("ride", "com.rapido.passenger", 3, clearable = false).copy(isOngoing = true, isService = true)
+        assertEquals(listOf("usb"), NotificationGrouping.clearAllKeys(listOf(usb, call, upload, ride)))
+        // An offer that an app marks "ongoing" only to stay on screen (Rapido, Swiggy) can go.
+        val offer = n("offer", "com.rapido.passenger", 4, clearable = false).copy(isOngoing = true)
+        assertEquals(listOf("offer"), NotificationGrouping.clearAllKeys(listOf(offer, ride)))
     }
 
     @Test

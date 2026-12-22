@@ -16,7 +16,7 @@ class UnlockAndOpenActivity : Activity() {
         super.onCreate(savedInstanceState)
         // Not setShowWhenLocked: on HyperOS an activity over the keyguard occludes it, which cancels the
         // bouncer ~0.4 s after it appears. Staying behind the keyguard keeps PIN/fingerprint up.
-        val key = intent.getStringExtra(EXTRA_KEY) ?: return finish()
+        val key = intent.getStringExtra(EXTRA_KEY)
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard == null || !keyguard.isKeyguardLocked) {
             open(key)
@@ -29,15 +29,16 @@ class UnlockAndOpenActivity : Activity() {
         })
     }
 
-    private fun open(key: String) {
-        NotificationHub.open(this, key)
+    private fun open(key: String?) {
+        if (key != null) NotificationHub.open(this, key)
         finish()
     }
 
     companion object {
         private const val EXTRA_KEY = "key"
 
-        fun start(context: Context, key: String) {
+        /** Asks for the unlock, then opens the notification [key]; null only unlocks. */
+        fun start(context: Context, key: String?) {
             context.startActivity(
                 Intent(context, UnlockAndOpenActivity::class.java)
                     .putExtra(EXTRA_KEY, key)

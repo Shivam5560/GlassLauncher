@@ -455,7 +455,10 @@ class GlassGestureService : AccessibilityService() {
                 }
                 MotionEvent.ACTION_UP -> {
                     val horizontal = abs(dx) > abs(e.rawY - downY) * 0.8f
-                    if (dx >= threshold(70f) && horizontal) performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (dx >= threshold(70f) && horizontal) {
+                        performGlobalAction(GLOBAL_ACTION_BACK)
+                        main.post { overlays?.onBack() } // the gesture windows have their own thread
+                    }
                     bubble.progress = 0f
                 }
                 MotionEvent.ACTION_CANCEL -> bubble.progress = 0f
@@ -474,8 +477,10 @@ class GlassGestureService : AccessibilityService() {
 
         /**
          * UPI and bank apps refuse to open while a screen-reading accessibility service is on, so the
-         * service switches itself off for them and HyperOS's own buttons come back meanwhile. (Its own
-         * gestures stay dead while a third-party home is default, so the buttons are the only way out.)
+         * service switches itself off for them and HyperOS's floating ball gives Back and Home meanwhile.
+         * (Its own gestures stay dead while a third-party home is default.) Not its button bar: each time that
+         * comes or goes, HyperOS changes its theme and rebuilds every open activity, so the shop that was
+         * waiting for the payment lost its page (measured 2026-12-22, twice per payment).
          * [resumeAfterPaymentApp] (Glass home resuming) switches it on again. Needs WRITE_SECURE_SETTINGS.
          */
         fun pauseForPaymentApp(context: Context): Boolean {
@@ -485,15 +490,34 @@ class GlassGestureService : AccessibilityService() {
                 pausedAt = SystemClock.uptimeMillis()
                 // apply, not commit: no disk write may come before disableSelf, the app is already starting.
                 context.getSharedPreferences(PAUSE_PREFS, Context.MODE_PRIVATE).edit().putBoolean("paused", true).apply()
-                // Else navObserver sees the 0 and hides the buttons again: no navigation at all.
+                // Else navObserver sees the 0 below and hides the buttons again: no navigation at all.
                 service.contentResolver.unregisterContentObserver(service.navObserver)
                 service.disableSelf()
-                try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
+                if (!floatingBall(context, show = true)) {
+                    try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
+                }
             }
             pauseAdBlocking(context)
             if (service == null) return false
             GestureGuard.watchPaymentExit(context)
             return true
+        }
+
+        /**
+         * HyperOS's floating ball, shown without its setting changing. False if this phone has none.
+         * A ball the user keeps on is left alone.
+         */
+        private fun floatingBall(context: Context, show: Boolean): Boolean = try {
+            if (Settings.System.getInt(context.contentResolver, "touch_assistant_enabled", 0) == 1) true
+            else {
+                val ball = android.content.Intent("com.miui.touchassistant.SHOW_FLOATING_WINDOW")
+                    .setClassName("com.miui.touchassistant", "com.miui.touchassistant.CoreService")
+                // Its HIDE action leaves the ball on screen; stopping the service takes it away.
+                if (show) context.startService(ball) != null else context.stopService(ball)
+            }
+        } catch (e: RuntimeException) {
+            android.util.Log.w("GlassGestures", "floating ball", e)
+            false
         }
 
         /** Call when Glass itself is about to open [packageName] (icon, shortcut, notification). */
@@ -549,6 +573,7 @@ class GlassGestureService : AccessibilityService() {
                     Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
                 }
                 prefs.edit().putBoolean("paused", false).apply()
+                floatingBall(context, show = false)
             } catch (_: RuntimeException) { }
         }
 

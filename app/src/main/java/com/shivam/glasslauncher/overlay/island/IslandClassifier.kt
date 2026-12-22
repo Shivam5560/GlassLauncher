@@ -75,6 +75,17 @@ object IslandClassifier {
                 )
             }
         }
+        val trip = if (e.isClearable && e.progressMax <= 0) null else com.shivam.glasslauncher.overlay.notifications.liveTrip(e)
+        if (trip != null) {
+            return IslandActivity(
+                id = "trip:${e.key}",
+                kind = IslandKind.Trip,
+                since = e.postTime,
+                content = IslandContent.Trip(e.title.ifBlank { e.appLabel }, e.text, trip.minutes, com.shivam.glasslauncher.overlay.notifications.TripTrack.fraction(e, trip)),
+                sourcePackage = e.packageName,
+                notificationKey = e.key,
+            )
+        }
         if (e.progressMax > 0 || e.progressIndeterminate) {
             val haystack = (e.title + " " + e.text + " " + (e.channelId ?: "")).lowercase()
             return IslandActivity(

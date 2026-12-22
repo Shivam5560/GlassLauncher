@@ -155,9 +155,9 @@ private fun LibraryTile(
             variant = GlassVariant.Regular,
             role = null,
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize().padding(TilePad)) {
-                // Capped near Home's icon size on wide screens (tiles still fill the width); spare room spreads evenly.
-                val icon = minOf((maxWidth - TileGap) / 2, TileIconMax)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // Home's icon size, with the same space around and between the icons, as on iOS.
+                val icon = minOf((maxWidth - TileGap * 3) / 2, TileIconMax)
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                     for (r in 0 until 2) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         for (c in 0 until 2) {
@@ -184,10 +184,11 @@ private fun LibraryTile(
 /** Four small icons in one quarter of a tile; tapping anywhere on it opens the group. */
 @Composable
 private fun MiniGrid(apps: List<AppEntry>, size: Dp, onClick: () -> Unit) {
-    val gap = size * 0.12f
-    val small = (size - gap) / 2
+    // Four small icons sit a little inside the space of a large one.
+    val gap = size * 0.1f
+    val small = size * 0.41f
     Column(
-        Modifier.size(size).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        Modifier.size(size).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(size * 0.04f),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         for (r in 0 until 2) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -198,10 +199,9 @@ private fun MiniGrid(apps: List<AppEntry>, size: Dp, onClick: () -> Unit) {
     }
 }
 
-private val TilePad = 15.dp
 private val TileGap = 13.dp
 private val TileSpacing = 24.dp
-private val TileIconMax = 80.dp
+private val TileIconMax = 79.dp
 
 @Composable
 private fun LibraryIcon(entry: AppEntry, size: Dp, onLaunch: (AppEntry, android.graphics.Rect?) -> Unit, onMenu: (MenuTarget) -> Unit, callbacks: HomeCallbacks) {

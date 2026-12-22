@@ -42,12 +42,11 @@ object Contrast {
 
     /**
      * Linear luminance of glass: [tintArgb] at [tintAmount] over a backdrop of linear luminance
-     * [backdropLinear] (the blur keeps the average, so mixing luminances is a fair estimate).
+     * [backdropLinear]. Mixed the way the screen does ([glassGamma]); mixing the linear values made a dimmed
+     * wallpaper look brighter than it is and put black titles on grey.
      */
-    fun glassLuminance(backdropLinear: Float, tintArgb: Int, tintAmount: Float): Float {
-        val a = tintAmount.coerceIn(0f, 1f)
-        return backdropLinear.coerceIn(0f, 1f) * (1f - a) + relativeLuminance(tintArgb) * a
-    }
+    fun glassLuminance(backdropLinear: Float, tintArgb: Int, tintAmount: Float): Float =
+        gammaToLinear(glassGamma(linearToGamma(backdropLinear), tintArgb, tintAmount))
 
     /** Gamma-encoded brightness of that glass: how the screen really mixes it, which matters for a white tint. */
     fun glassGamma(backdropGamma: Float, tintArgb: Int, tintAmount: Float): Float {

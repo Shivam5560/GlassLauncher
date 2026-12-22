@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.util.Log
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
+import java.time.LocalDate
 
 data class IconPackInfo(val packageName: String, val label: String)
 
@@ -37,6 +38,7 @@ class IconPack(
     private val mask: String?,
     private val upon: String?,
     val scale: Float,
+    private val calendars: Map<String, String> = emptyMap(),
 ) {
     val hasBack: Boolean get() = backs.isNotEmpty()
 
@@ -57,7 +59,8 @@ class IconPack(
 
     /** The mapped icon in [variant] if the pack has it, else its base drawable. */
     fun iconFor(component: ComponentName, density: Int, variant: IconVariant): PackDrawable? =
-        drawableNameFor(component)?.let { named(it, density, variant) }
+        calendars[component.packageName]?.let { prefix -> dayNames(prefix, LocalDate.now()).firstNotNullOfOrNull { named(it, density, variant) } }
+            ?: drawableNameFor(component)?.let { named(it, density, variant) }
 
     fun named(name: String, density: Int, variant: IconVariant): PackDrawable? {
         if (variant != IconVariant.Light) drawable(name + variant.suffix, density)?.let { return PackDrawable(it, variant) }
@@ -153,6 +156,7 @@ class IconPack(
             val components = HashMap<String, String>()
             val packages = HashMap<String, String>()
             val backs = ArrayList<String>()
+            val calendars = HashMap<String, String>()
             var mask: String? = null
             var upon: String? = null
             var scale = 1f
@@ -171,6 +175,10 @@ class IconPack(
                                     }
                                 }
                             }
+                            "calendar" -> {
+                                val prefix = parser.getAttributeValue(null, "prefix")
+                                if (!prefix.isNullOrEmpty()) parser.getAttributeValue(null, "component")?.let(::parseComponent)?.let { (pkg, _) -> calendars[pkg] = prefix }
+                            }
                             "iconback" -> for (i in 0 until parser.attributeCount) {
                                 if (parser.getAttributeName(i).startsWith("img")) backs += parser.getAttributeValue(i)
                             }
@@ -184,8 +192,12 @@ class IconPack(
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to parse appfilter of $packageName", e)
             }
-            return IconPack(packageName, res, components, packages, backs, mask, upon, scale)
+            return IconPack(packageName, res, components, packages, backs, mask, upon, scale, calendars)
         }
+
+        /** Today's drawables for a `<calendar prefix>` entry: with the weekday (`cal_tue_22`), else the usual `cal_22`. */
+        fun dayNames(prefix: String, day: LocalDate): List<String> =
+            listOf("$prefix${day.dayOfWeek.name.take(3).lowercase()}_${day.dayOfMonth}", "$prefix${day.dayOfMonth}")
 
         /** "ComponentInfo{com.app/com.app.Main}" -> (com.app, com.app.Main); expands ".Main". */
         fun parseComponent(text: String): Pair<String, String>? {

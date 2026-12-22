@@ -108,7 +108,7 @@ fun SettingsScreen(
             val set = settings.gestures.excludedApps.let { if (on) it + e.packageName else it - e.packageName }
             app.settings.setGestures(settings.gestures.copy(excludedApps = set))
         }
-        "payment" -> AppToggleScreen(nav, "Payment & sensitive apps", "UPI, bank and other apps that refuse to open with an accessibility service or ad blocking. While one is open Glass Gestures switches off (system buttons show) and Private DNS ad blocking pauses; both come back when you leave the app.", byPackage = true, isOn = { it.packageName in settings.gestures.pauseForApps }) { e, on ->
+        "payment" -> AppToggleScreen(nav, "Payment & sensitive apps", "UPI, bank and other apps that refuse to open with an accessibility service or ad blocking. While one is open Glass Gestures switches off (HyperOS's floating button gives Back and Home) and Private DNS ad blocking pauses; both come back when you leave the app.", byPackage = true, isOn = { it.packageName in settings.gestures.pauseForApps }) { e, on ->
             val set = settings.gestures.pauseForApps.let { if (on) it + e.packageName else it - e.packageName }
             app.settings.setGestures(settings.gestures.copy(pauseForApps = set))
         }

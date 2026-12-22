@@ -4,6 +4,9 @@ import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -278,9 +281,39 @@ private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, 
             }
         }
         item {
-            GlassListGroup(title = "Lock screen", footer = "Off by default. Previews follow Android: with no screen lock everything shows; with a lock, \"Show sensitive content\" in system settings decides, and apps can still hide or shorten theirs. Replies and buttons always wait for unlock.") {
-                GlassSwitchRow("Private glass cards", s.lockScreenCards, { OverlayPrefs.setLockScreenCards(context, it) }, subtitle = "Glass notification cards on the lock screen")
+            GlassListGroup(title = "Lock screen", footer = "Off by default. Glass's clock takes the place of HyperOS's and gets shorter as cards need room, while both screens share one wallpaper. Previews follow Android: with no screen lock everything shows; with a lock, \"Show sensitive content\" in system settings decides, and apps can still hide or shorten theirs. Replies and buttons always wait for unlock.") {
+                GlassSwitchRow("Private glass cards", s.lockScreenCards, { OverlayPrefs.setLockScreenCards(context, it) }, subtitle = "Glass clock and notification cards on the lock screen")
+                GlassSwitchRow("Lock screen widgets", s.lockWidgets, { OverlayPrefs.setLockWidgets(context, it) }, subtitle = "Battery, weather and your next event above the fingerprint sensor")
+                GlassRow("Preview a live ride", subtitle = "Rides and orders on their way sit above everything else", icon = OverlayIcons.Navigate, onClick = {
+                    com.shivam.glasslauncher.overlay.notifications.NotificationHub.previewTrip(context)
+                    if (!OverlayRuntime.openPanel(PanelKind.NotificationCenter)) toast.show("Turn on Glass Gestures first")
+                })
                 GlassRow("System notification settings", icon = GlassIcons.Bell, onClick = opener(activity, listOf(android.content.Intent(Settings.ACTION_SETTINGS))))
+            }
+        }
+        item {
+            GlassListGroup(title = "Clock", footer = "For Glass's lock screen and Notification Center.") {
+                var look by remember(s.clock) { mutableStateOf(s.clock) }
+                fun set(next: ClockLook) { look = next; OverlayPrefs.setClock(context, next) }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+                    val height = with(androidx.compose.ui.platform.LocalDensity.current) { 116.dp.toPx() }
+                    com.shivam.glasslauncher.overlay.notifications.StretchClock("9:41", height, look, { height }, Modifier.fillMaxWidth().height(116.dp))
+                }
+                androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 12.dp)) {
+                    com.shivam.glasslauncher.ui.glass.GlassSegmented(ClockShape.entries.map { it.title }, look.shape.ordinal, { set(look.copy(shape = ClockShape.entries[it])) })
+                }
+                GlassSliderRow("Thickness", look.weight, 6f..30f, { "${it.toInt()}" }) { set(look.copy(weight = it)) }
+                androidx.compose.foundation.layout.Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    com.shivam.glasslauncher.ui.glass.GlassSegmented(ClockColor.entries.map { it.title }, look.color.ordinal, { set(look.copy(color = ClockColor.entries[it])) })
+                }
+            }
+        }
+        item {
+            GlassListGroup(title = "StandBy", footer = "Lock the phone and lay it on its side while it charges: a bedside clock, your day or your photos. Swipe to change it, tap to leave. In the dark it turns red.") {
+                GlassSwitchRow("StandBy", s.standBy, { OverlayPrefs.setStandBy(context, it) })
+                GlassRow("Preview StandBy", icon = OverlayIcons.Moon, onClick = {
+                    if (!OverlayRuntime.previewStandBy()) toast.show("Switch Glass Gestures on first")
+                })
             }
         }
         item {

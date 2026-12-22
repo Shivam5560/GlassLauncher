@@ -17,6 +17,7 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.shivam.glasslauncher.data.AppEntry
+import com.shivam.glasslauncher.ui.glass.GlassShape
 import com.shivam.glasslauncher.ui.glass.superellipseRectPath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,9 +109,14 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         _generation.value++
     }
 
+    /** The Clock app's icon tells the time, unless another picture was picked for it or the icons are one-coloured. */
+    fun isLiveClock(entry: AppEntry): Boolean =
+        entry.component.packageName in com.shivam.glasslauncher.overlay.island.IslandClassifier.CLOCK_PACKAGES &&
+            overrides[entry.key] == null && !greyscale && shape == IconShape.Squircle && (variant == IconVariant.Light || variant == IconVariant.Dark)
+
     /** Outline of the current [IconShape] for a [size]-px icon. */
     private fun shapePath(size: Float): android.graphics.Path = when (shape) {
-        IconShape.Squircle -> superellipseRectPath(size, size, size / 2f, 5f)
+        IconShape.Squircle -> superellipseRectPath(size, size, size * GlassShape.ICON_CORNER, GlassShape.ICON_EXPONENT)
         IconShape.Circle -> android.graphics.Path().apply { addCircle(size / 2f, size / 2f, size / 2f, android.graphics.Path.Direction.CW) }
         IconShape.RoundedSquare -> superellipseRectPath(size, size, size * 0.22f, 2f)
         IconShape.Teardrop -> android.graphics.Path().apply {
@@ -141,6 +147,16 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         drawPack(Canvas(out), pd, size)
         return out.asImageBitmap()
+    }
+
+    @Volatile private var today = java.time.LocalDate.now()
+
+    /** Calendar icons show the date, so they are drawn again when it changes. */
+    fun checkDay() {
+        val now = java.time.LocalDate.now()
+        if (now == today) return
+        today = now
+        _generation.value++
     }
 
     fun invalidatePackage(pkg: String?) {
@@ -205,6 +221,8 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         val look = listOf(
             entry.key, entry.info.applicationInfo.sourceDir, size, context.resources.displayMetrics.densityDpi, currentPackName, install(currentPackName),
             variant, tintColor, greyscale, shape, o, install((o as? IconOverride.Pack)?.packageName.orEmpty()), install(context.packageName),
+            // ponytail: by name, so a restart needn't parse the pack; a dated icon for an app not called "calendar" would go stale
+            if (entry.key.contains("calendar", ignoreCase = true)) today else null,
         ).joinToString("|")
         return java.io.File(diskDir, java.security.MessageDigest.getInstance("SHA-1").digest(look.toByteArray()).joinToString("") { "%02x".format(it) })
     }
@@ -523,30 +541,23 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
      * a faint shade at the bottom for depth, and a specular rim lit from the top-left that runs
      * faint along the sides and glints again at the bottom-right.
      */
+    /** iOS lights only the top and bottom edges of an icon, with a hairline; its face stays flat. */
     private fun drawGlassFinish(canvas: Canvas, size: Int) {
         val s = size.toFloat()
-        val clip = shapePath(s)
-        canvas.save()
-        canvas.clipPath(clip)
-        canvas.drawPaint(Paint().apply {
-            shader = android.graphics.LinearGradient(0f, 0f, 0f, s, intArrayOf(0x38FFFFFF, 0x00FFFFFF, 0x00000000, 0x1F000000), floatArrayOf(0f, 0.42f, 0.7f, 1f), android.graphics.Shader.TileMode.CLAMP)
-        })
-        canvas.restore()
-        val w = (s * 0.016f).coerceAtLeast(1f)
-        val inset = w / 2f
-        val rim = Path(clip).apply {
-            val m = android.graphics.Matrix()
-            m.setScale((s - 2 * inset) / s, (s - 2 * inset) / s)
-            m.postTranslate(inset, inset)
-            transform(m)
-        }
+        val w = rimWidth(s)
+        val rim = shapePath(s - w).apply { offset(w / 2f, w / 2f) }
         canvas.drawPath(rim, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = w
-            shader = android.graphics.LinearGradient(s * 0.14f, s * 0.06f, s * 0.86f, s * 0.94f,
-                intArrayOf(0xCCFFFFFF.toInt(), 0x33FFFFFF, 0x10FFFFFF, 0x10FFFFFF, 0x66FFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
+            shader = rimLight(s)
         })
     }
+
+    private fun rimWidth(s: Float) = (s * 0.0085f).coerceAtLeast(1f)
+
+    private fun rimLight(s: Float) = android.graphics.LinearGradient(0f, 0f, 0f, s,
+        intArrayOf(0x80FFFFFF.toInt(), 0x1FFFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x14FFFFFF, 0x5CFFFFFF),
+        floatArrayOf(0f, 0.1f, 0.28f, 0.75f, 0.92f, 1f), android.graphics.Shader.TileMode.CLAMP)
 
     /**
      * The same specular rim for icon-pack tiles, which come in the pack's own shape: the outline is the
@@ -555,7 +566,7 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
     private fun drawPackRim(canvas: Canvas, art: Bitmap, size: Int) {
         val tile = solidTileBounds(art) ?: return
         val s = size.toFloat()
-        val w = (s * 0.013f).coerceAtLeast(1f)
+        val w = rimWidth(s)
         val rim = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(rim)
         c.drawBitmap(art, 0f, 0f, null)
@@ -563,8 +574,7 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         c.drawBitmap(art, tile, inner, Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) })
         c.drawPaint(Paint().apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            shader = android.graphics.LinearGradient(s * 0.14f, s * 0.06f, s * 0.86f, s * 0.94f,
-                intArrayOf(0x99FFFFFF.toInt(), 0x2EFFFFFF, 0x14FFFFFF, 0x14FFFFFF, 0x59FFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
+            shader = rimLight(s)
         })
         canvas.drawBitmap(rim, 0f, 0f, null)
         rim.recycle()
@@ -649,8 +659,8 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
 
     private companion object {
         const val TILE_GROW = 0.1f
-        /** Where the outline's corner (6.5% in, on the diagonal) falls on the tile before it is grown. */
-        const val TILE_CORNER = 0.5f - (0.5f - 0.065f) / (1f + 2 * TILE_GROW)
+        /** Where the outline's corner (7.3% in, on the diagonal) falls on the tile before it is grown. */
+        const val TILE_CORNER = 0.5f - (0.5f - 0.073f) / (1f + 2 * TILE_GROW)
 
         /** Apps the selected pack doesn't map, matched by hand to the closest drawable in OnePro Dark. */
         const val ONEPRO = "com.eatos.onedarkpro"

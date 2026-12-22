@@ -28,6 +28,11 @@ import com.shivam.glasslauncher.overlay.island.CutoutInfo
 import com.shivam.glasslauncher.overlay.island.IslandEngine
 import com.shivam.glasslauncher.overlay.island.IslandKind
 import com.shivam.glasslauncher.overlay.island.IslandWindow
+import com.shivam.glasslauncher.overlay.notifications.CentreDim
+import com.shivam.glasslauncher.overlay.notifications.LockClockStretch
+import com.shivam.glasslauncher.overlay.notifications.LockListBottom
+import com.shivam.glasslauncher.overlay.notifications.LockListTop
+import com.shivam.glasslauncher.overlay.notifications.LockScreenClock
 import com.shivam.glasslauncher.overlay.notifications.LockScreenNotifications
 import com.shivam.glasslauncher.ui.glass.OverlayWallpaperBackdrop
 import com.shivam.glasslauncher.overlay.notifications.NotificationCenterPanel
@@ -37,6 +42,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -95,8 +101,18 @@ class OverlayController(
         service.registerComponentCallbacks(configCallbacks)
         scope.launch { engine.ui.collect { island?.update(it) } }
         scope.launch { settingsFlow.map { it.island }.distinctUntilChanged().collect { island?.setSettings(it); updateHidden() } }
-        scope.launch { engine.signals.locked.collect { locked = it; updateHidden(); updateLockScreen(); rebuildCorners() } }
-        scope.launch { engine.signals.interactive.collect { screenInteractive = it; updateHidden(); updateLockScreen(); rebuildCorners() } }
+        scope.launch { engine.signals.locked.collect { locked = it; updateHidden(); updateLockScreen(); rebuildCorners(); armStandBy() } }
+        scope.launch { engine.signals.interactive.collect { screenInteractive = it; updateHidden(); updateLockScreen(); rebuildCorners(); armStandBy() } }
+        if (accessibility != null) {
+            standBy = StandByWindow(service, windowType)
+            scope.launch { StandByWindow.showing.collect { updateHidden(); showLock() } }
+            scope.launch {
+                kotlinx.coroutines.flow.combine(
+                    com.shivam.glasslauncher.widgets.BatteryRepository.phone(service).map { it.plugged }.distinctUntilChanged(),
+                    settingsFlow.map { it.loaded && it.standBy }.distinctUntilChanged(),
+                ) { plugged, on -> plugged && on }.collect { standByReady = it; armStandBy() }
+            }
+        }
         if (accessibility != null) {
             scope.launch {
                 com.shivam.glasslauncher.overlay.notifications.NotificationHub.entries
@@ -111,6 +127,7 @@ class OverlayController(
                         if (ringing) closePanel(immediate = true)
                         callActive = active
                         updateLockScreen()
+                        armStandBy()
                     }
             }
             scope.launch {
@@ -144,6 +161,17 @@ class OverlayController(
         }
     }
 
+    private var standBy: StandByWindow? = null
+    private var standByReady = false
+
+    private fun armStandBy() {
+        standBy?.arm(standByReady && locked && screenInteractive && !callActive)
+        if (!screenInteractive || callActive) standBy?.close()
+    }
+
+    /** From Settings: shown at once, until it is tapped. */
+    fun previewStandBy(): Boolean = standBy?.preview() != null
+
     private var suppressNative = false
 
     /** HyperOS switches its island back on at boot: switch it off again while GLASS mode wants one island. */
@@ -153,8 +181,9 @@ class OverlayController(
 
     fun detach() {
         try { service.contentResolver.unregisterContentObserver(nativeIslandObserver) } catch (_: Exception) { }
-        lockWindow?.destroy()
-        lockWindow = null
+        closeLock()
+        standBy?.arm(false)
+        standBy?.close()
         closePanel(immediate = true)
         panelWindow?.destroy()
         panelWindow = null
@@ -248,6 +277,7 @@ class OverlayController(
         val reason = when {
             !settingsFlow.value.loaded -> "loading"
             !screenInteractive -> "screen-off"
+            StandByWindow.showing.value -> "standby"
             // The app behind the keyguard doesn't count, and HyperOS reports no status bar window while locked.
             excludedInFront && !locked -> "excluded"
             landscape -> "landscape"
@@ -262,6 +292,15 @@ class OverlayController(
     // --- lock screen notifications (accessibility host only) ---
 
     private var lockWindow: ComposeOverlayWindow? = null
+    /** Glass's clock over HyperOS's (see LockScreenClock); null while the lock screen has another wallpaper. */
+    private var lockClock: ComposeOverlayWindow? = null
+    /** Scrolls the cards and, with them, shortens the clock in the other window. */
+    private var lockList = androidx.compose.foundation.lazy.LazyListState()
+    private var lockStretch = 0
+    private var lockFace = true
+    private var lockTouchedUntil = 0L
+    private var lockFront = LockFront()
+    private val lockTouch = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     private val lockHost = object : PanelHost {
         override val context: Context get() = service
@@ -292,61 +331,130 @@ class OverlayController(
         } catch (_: Exception) { true }
         val show = com.shivam.glasslauncher.overlay.notifications.shouldShowLockCards(
             optedIn = prefs.lockScreenCards, nativeNotificationsShown = nativeList, locked = locked,
-            ready = prefs.loaded && prefs.notificationCenter && accessibility != null && screenInteractive,
+            ready = prefs.loaded && prefs.notificationCenter && accessibility != null,
             callActive = callActive,
         )
-        if (show == (lockWindow != null)) return
+        if (show == (lockWindow != null)) {
+            // Every wake starts like Notification Centre: the clock as short as the cards need it.
+            if (show && !screenInteractive) lockList.requestScrollToItem(0, if (lockEmpty) 0 else lockStretch)
+            // The screen itself takes this long to light up.
+            showLock(ms = 160, clockNow = true)
+            return
+        }
         if (!show) {
-            lockJob?.cancel()
-            lockWindow?.destroy()
-            lockWindow = null
+            closeLock()
             return
         }
         val bounds = wm.currentWindowMetrics.bounds
+        val wallpaper = com.shivam.glasslauncher.GlassApp.from(service).wallpaper.snapshot
+        // HyperOS's clock can only be covered with the picture that is really behind it.
+        val sameWallpaper = try {
+            android.app.WallpaperManager.getInstance(service).getWallpaperId(android.app.WallpaperManager.FLAG_LOCK) < 0
+        } catch (_: Exception) { false }
+        val clock = sameWallpaper && wallpaper.value.image != null && bounds.height() > bounds.width()
+        lockStretch = if (clock) dp(LockClockStretch.value) else 0
+        lockList = androidx.compose.foundation.lazy.LazyListState(0, lockStretch)
+        lockEmpty = false
+        lockFace = true
+        lockFront = LockFront()
+        val base = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        val touched = {
+            lockTouchedUntil = android.os.SystemClock.uptimeMillis() + 1_500
+            lockTouch.trySend(Unit)
+            Unit
+        }
+        if (clock) lockClock = ComposeOverlayWindow(
+            service,
+            ComposeOverlayWindow.params(
+                windowType, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                base or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, "GlassLockClock",
+            ),
+        ) {
+            OverlayTheme {
+                val snap by wallpaper.collectAsState()
+                val awake by engine.signals.interactive.collectAsState()
+                snap.image?.let { LockScreenClock(lockList, it, awake) }
+            }
+        }.also { it.root.onOutsideTouch = touched; it.fade(false, now = true); it.show() }
+        // Without Glass's clock the cards go below HyperOS's, which grows to ~45% of the screen once its own list is off.
+        val top = if (clock) dp(LockListTop.value) else (bounds.height() * 0.495f).toInt()
         val params = ComposeOverlayWindow.params(
-            windowType,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            "GlassLockNotifications",
+            windowType, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT, base, "GlassLockNotifications",
         ).apply {
             gravity = Gravity.TOP
-            // Below HyperOS's lock clock, which grows to ~45% of the screen once its own list is off.
-            y = (bounds.height() * 0.495f).toInt()
+            y = top
         }
-        lockEmpty = false
-        val maxHeight = with(androidx.compose.ui.unit.Density(density)) { (bounds.height() * 0.355f).toDp() }
+        val maxHeight = with(androidx.compose.ui.unit.Density(density)) { (bounds.height() * (if (clock && prefs.lockWidgets) LockListBottom else 0.825f) - top).toDp() }
         val w = ComposeOverlayWindow(service, params) {
             OverlayTheme {
-                val snap by com.shivam.glasslauncher.GlassApp.from(service).wallpaper.snapshot.collectAsState()
-                OverlayWallpaperBackdrop(snap) {
-                    LockScreenNotifications(lockHost, maxHeight) { empty -> lockEmpty = empty; lockWindow?.setVisible(!empty && !isBouncerUp()) }
+                val snap by wallpaper.collectAsState()
+                val awake by engine.signals.interactive.collectAsState()
+                OverlayWallpaperBackdrop(snap, dimAlpha = if (clock) CentreDim else 0f) {
+                    LockScreenNotifications(lockHost, maxHeight, lockList, clock, awake) { empty ->
+                        lockEmpty = empty
+                        // No cards: the clock has all the room.
+                        if (empty) lockList.requestScrollToItem(0, 0)
+                        showLock()
+                    }
                 }
             }
         }
-        if (!w.show()) return
+        w.root.onOutsideTouch = touched
+        w.fade(false, now = true)
+        if (!w.show()) { closeLock(); return }
         lockWindow = w
-        // Unlock events are unreliable on HyperOS and a leftover window would eat home swipes:
-        // poll the keyguard while the cards are up.
+        showLock()
+        // Unlock events are unreliable on HyperOS and a leftover window would eat home swipes: poll the keyguard
+        // while the cards are up, closely after a touch beside them (it may be pulling down the control centre).
         lockJob = scope.launch {
             while (true) {
-                kotlinx.coroutines.delay(300)
+                engine.signals.interactive.first { it }
+                if (!lockFace || android.os.SystemClock.uptimeMillis() < lockTouchedUntil) kotlinx.coroutines.delay(40)
+                else kotlinx.coroutines.withTimeoutOrNull(150) { lockTouch.receive() }
                 engine.signals.updateLocked()
-                // The pattern/PIN pad needs the whole lock screen: hide the cards while it is up.
-                lockWindow?.setVisible(!lockEmpty && !isBouncerUp())
+                val seen = kotlinx.coroutines.withContext(Dispatchers.Default) { lockScreenSeen() }
+                val now = android.os.SystemClock.uptimeMillis()
+                val face = lockFront.next(seen.first, seen.second, now)
+                if (face != lockFace) { lockFace = face; showLock(clockNow = face) }
             }
         }
     }
 
-    /** Whether SystemUI's pattern/PIN/password pad is on screen (only a view-id lookup; no text is read). */
-    private fun isBouncerUp(): Boolean {
-        val service = accessibility ?: return false
+    private fun showLock(ms: Long = 60, clockNow: Boolean = false) {
+        val on = screenInteractive && lockFace && !StandByWindow.showing.value
+        // HyperOS fades its own clock out under an opening panel: Glass keeps covering it for as long.
+        lockClock?.fade(on, now = !screenInteractive || clockNow, if (on) ms else 220)
+        lockWindow?.fade(on && !lockEmpty, now = !screenInteractive, ms)
+    }
+
+    /** Back was swiped: what covers the lock screen is closing. Glass's clock returns with it, before HyperOS's shows. */
+    fun onBack() {
+        if (lockWindow == null || lockFace) return
+        lockFront.returning(android.os.SystemClock.uptimeMillis())
+        lockFace = true
+        showLock()
+    }
+
+    private fun closeLock() {
+        lockJob?.cancel()
+        lockWindow?.destroy()
+        lockWindow = null
+        lockClock?.destroy()
+        lockClock = null
+    }
+
+    /**
+     * What SystemUI shows of its lock screen: its status bar and the row of buttons at the bottom (see [LockFront]).
+     * They need no text, only view ids. Both are gone behind the PIN pad, the control centre and the shade.
+     */
+    private fun lockScreenSeen(): Pair<Boolean, Boolean> {
+        val service = accessibility ?: return true to true
         return try {
-            service.windows.any { w ->
-                w.root?.findAccessibilityNodeInfosByViewId("com.android.systemui:id/keyguard_bouncer_container")
-                    ?.any { it.isVisibleToUser } == true
-            }
-        } catch (_: Exception) { false }
+            val roots = service.windows.filter { it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.mapNotNull { it.root }
+            fun shown(id: String) = roots.any { r -> r.findAccessibilityNodeInfosByViewId("com.android.systemui:id/$id")?.any { it.isVisibleToUser } == true }
+            (shown("keyguard_header") && !shown("keyguard_bouncer_container")) to shown("keyguard_bottom_area")
+        } catch (_: Exception) { true to true }
     }
 
     private var lockJob: Job? = null

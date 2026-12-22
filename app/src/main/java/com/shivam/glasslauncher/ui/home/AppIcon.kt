@@ -60,6 +60,10 @@ import kotlin.random.Random
 fun AppIconImage(entry: AppEntry, size: Dp, modifier: Modifier = Modifier) {
     val renderer = LocalIconRenderer.current
     val generation = LocalIconGeneration.current
+    if (remember(entry.key, generation) { renderer.isLiveClock(entry) }) {
+        LiveClockIcon(entry.label, size, modifier)
+        return
+    }
     val px = with(LocalDensity.current) { size.roundToPx() }
     val bitmap by produceState(renderer.cached(entry, px), entry.key, px, generation) {
         value = renderer.icon(entry, px)

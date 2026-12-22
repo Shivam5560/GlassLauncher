@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.shivam.glasslauncher.ui.glass.LiquidGlassShader.setGlassUniforms
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -108,6 +110,8 @@ fun GlassSurface(
 
     val windowPos = remember { mutableStateOf(Offset.Zero) }
     val sizePx = remember { mutableStateOf(IntSize.Zero) }
+    /** Size on screen over laid-out size: cards shrink in the notification pile. */
+    val windowScale = remember { mutableStateOf(1f) }
 
     // Adaptive tone follows where the panel settles, not every frame of a swipe: measuring while
     // moving recomposed each panel (and its content) almost every frame of paging (Turbo 5 trace).
@@ -188,7 +192,10 @@ fun GlassSurface(
                 val p = it.positionInWindow()
                 // Panels on pages beside the visible one move with every swipe frame; redraw them only once on screen.
                 val offScreen = p.x + it.size.width < 0f || p.x > it.findRootCoordinates().size.width
-                if (!offScreen || sizePx.value == IntSize.Zero) windowPos.value = p
+                if (!offScreen || sizePx.value == IntSize.Zero) {
+                    windowPos.value = p
+                    windowScale.value = if (it.size.width == 0) 1f else (it.localToWindow(Offset(it.size.width.toFloat(), 0f)).x - p.x) / it.size.width
+                }
                 sizePx.value = it.size
             }
             .then(clickModifier),
@@ -241,7 +248,12 @@ fun GlassSurface(
                 .drawBehind {
                     // Guarantees the effect has pixels to work on even without a backdrop.
                     drawRect(Color(0x03000000))
-                    if (backdrop != null) with(backdrop) { drawBackdrop(windowPos.value) }
+                    val s = windowScale.value
+                    if (backdrop != null) with(backdrop) {
+                        // Unscaled, the picture behind a smaller card ended before the card's right and bottom edges did.
+                        if (s < 0.05f || abs(s - 1f) < 0.02f) drawBackdrop(windowPos.value)
+                        else scale(1f / s, 1f / s, Offset.Zero) { drawBackdrop(windowPos.value) }
+                    }
                 },
         )
         if (shader == null) {

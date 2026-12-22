@@ -21,7 +21,7 @@ class PauseService : Service() {
         startForeground(
             1,
             Notification.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Glass Gestures is paused").setContentText("Back on when you leave the payment app").build(),
+                .setContentTitle("Glass Gestures is paused").setContentText("Use the floating button for Back and Home. Swipes return when you leave the payment app.").build(),
         )
         // A resume may have beaten this start; stopping only after startForeground is what Android requires.
         if (!GestureGuard.isPaused(this)) stopSelf()

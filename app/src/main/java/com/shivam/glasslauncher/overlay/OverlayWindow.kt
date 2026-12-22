@@ -127,6 +127,20 @@ class ComposeOverlayWindow(
         root.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
+    private var fadedIn = true
+
+    /** [setVisible] with a fade of [ms]; [now] skips it (nothing is drawn while the screen is off). */
+    fun fade(visible: Boolean, now: Boolean = false, ms: Long = 90) {
+        if (visible == fadedIn && !now) return
+        fadedIn = visible
+        root.animate().cancel()
+        if (visible) root.visibility = View.VISIBLE
+        if (now) {
+            root.alpha = if (visible) 1f else 0f
+            setVisible(visible)
+        } else root.animate().alpha(if (visible) 1f else 0f).setDuration(ms).withEndAction { if (!visible) setVisible(false) }
+    }
+
     fun destroy() {
         if (attached) {
             try { wm.removeViewImmediate(root) } catch (_: Exception) { }

@@ -51,10 +51,16 @@ class ContrastTest {
     }
 
     @Test
-    fun glassLuminanceMixesLinearly() {
+    fun glassLuminanceMixesAsTheScreenDoes() {
         assertEquals(1f, Contrast.glassLuminance(1f, 0xFF000000.toInt(), 0f), 1e-5f)
-        assertEquals(0.5f, Contrast.glassLuminance(1f, 0xFF000000.toInt(), 0.5f), 1e-5f)
+        assertEquals(Contrast.gammaToLinear(0.5f), Contrast.glassLuminance(1f, 0xFF000000.toInt(), 0.5f), 1e-5f)
         assertEquals(0f, Contrast.glassLuminance(1f, 0xFF000000.toInt(), 1f), 1e-5f)
+    }
+
+    @Test
+    fun titlesOnADimmedGreyWallpaperAreWhite() {
+        val bg = Contrast.glassLuminance(Contrast.gammaToLinear(0.62f), 0xFF000000.toInt(), 0.38f)
+        assertEquals(Contrast.LIGHT_TEXT, Contrast.pickText(bg))
     }
 
     @Test

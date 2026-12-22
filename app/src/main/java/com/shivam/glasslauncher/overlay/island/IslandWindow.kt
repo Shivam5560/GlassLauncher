@@ -311,6 +311,7 @@ class IslandWindow(
         IslandKind.Peek -> 96f
         IslandKind.Charging -> 104f
         IslandKind.Navigation -> 108f
+        IslandKind.Trip -> 124f
         IslandKind.Progress -> 96f
         IslandKind.Timer, IslandKind.Stopwatch -> 96f
         IslandKind.Ringer -> 64f

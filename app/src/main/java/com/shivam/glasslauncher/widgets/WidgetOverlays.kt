@@ -335,7 +335,7 @@ private fun StackSettings(widgets: WidgetUiState, inst: WidgetInstance) {
     val children = inst.list(WidgetKeys.STACK_CHILDREN).mapNotNull { state?.instances?.get(it) }
     val kinds = children.map { it.kind }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GlassListGroup(footer = "Turns to the calendar in the morning, weather during the day, music in the evening and batteries at night. A swipe stays until the next part of the day.") {
+        GlassListGroup(footer = "Turns to the calendar half an hour before an event, to music when something plays or headphones connect, and to batteries below 20%. Otherwise the calendar in the morning, weather during the day, music in the evening and batteries at night. A swipe stays until the next part of the day.") {
             GlassSwitchRow("Smart Rotate", inst[WidgetKeys.STACK_ROTATE] != "0", { on -> widgets.repo.setConfig(inst.id, WidgetKeys.STACK_ROTATE, if (on) "1" else "0") })
         }
         GlassListGroup(title = "Flip widgets from", footer = "Swipe up or down on this side to change widget; swipes on the other side scroll inside the widget (like the calendar's events).") {

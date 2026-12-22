@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Window content access is only used to see whether the keyboard window is showing (to pause
-     the edge zones) and whether the lock screen's pattern/PIN pad is up (a view-id lookup, so the
-     lock-screen cards never cover it); the service never reads any text. -->
+     the edge zones) and whether the lock screen itself is in front, not its PIN pad or the control
+     centre (a view-id lookup, so Glass's lock-screen clock and cards never cover them); the service never reads any text. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"

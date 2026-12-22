@@ -89,6 +89,9 @@ object OverlayRuntime {
     /** Shows a sample activity for a few seconds (Settings → Dynamic Island → Preview). */
     fun preview(context: Context) = IslandEngine.get(context).showDemo()
 
+    /** Shows StandBy until it is tapped; false when Glass Gestures isn't running. */
+    fun previewStandBy(): Boolean = accessibilityHost?.previewStandBy() == true
+
     /** Opens a panel from settings; false when Glass Gestures isn't running. */
     fun openPanel(kind: PanelKind): Boolean {
         val c = accessibilityHost ?: return false
