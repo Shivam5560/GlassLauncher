@@ -2,6 +2,9 @@ package com.shivam.glasslauncher.overlay.notifications
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -11,12 +14,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.shivam.glasslauncher.GlassApp
+import com.shivam.glasslauncher.overlay.ClockColor
+import com.shivam.glasslauncher.overlay.ClockLook
+import com.shivam.glasslauncher.overlay.ClockShape
+import com.shivam.glasslauncher.polish.PaletteExtractor
 
 /**
  * iOS's lock-screen numerals: glass strokes that keep their thickness while the digits stretch. Fonts
@@ -24,49 +35,93 @@ import androidx.compose.ui.unit.dp
  * [height] is read while drawing only, so stretching never recomposes.
  */
 @Composable
-internal fun StretchClock(time: String, compact: Float, height: () -> Float, modifier: Modifier = Modifier) {
+internal fun StretchClock(time: String, compact: Float, look: ClockLook, height: () -> Float, modifier: Modifier = Modifier) {
+    val palette by GlassApp.from(LocalContext.current).polish.wallpaperPalette.collectAsState()
+    val tint = remember(look.color, palette) {
+        when (look.color) {
+            ClockColor.Glass -> null
+            ClockColor.White -> Color.White
+            ClockColor.Sand -> Color(0xFFFFD9BF)
+            // The wallpaper's own colour, light enough to read on it.
+            ClockColor.Wallpaper -> PaletteExtractor.toHsl(palette.accent).let { Color(PaletteExtractor.fromHsl(it[0], it[1].coerceIn(0.45f, 0.8f), 0.8f)) }
+        }
+    }
     Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val h = height()
-        val stroke = 20.dp.toPx()
+        val stroke = look.weight.dp.toPx()
         val gap = 11.dp.toPx()
         // Taller digits are a little wider, as on iOS; four of them still have to fit.
         val stretch = ((h - compact) / (compact * 2.8f)).coerceIn(0f, 1f)
         val full = 78.dp.toPx() + 14.dp.toPx() * stretch
         fun width(scale: Float) = time.sumOf { (digitWidth(it) * full * scale).toDouble() }.toFloat() + gap * (time.length - 1)
         val fit = ((size.width * 0.92f - gap * (time.length - 1)) / (width(1f) - gap * (time.length - 1))).coerceAtMost(1f)
+        val pen = Pen(stroke, look.shape, fill(h, tint), rim(h, tint))
         var x = (size.width - width(fit)) / 2f
         for (c in time) {
             val w = digitWidth(c) * full * fit
             translate(x, 0f) {
-                if (c == ':') colon(w, h, stroke) else digit(c, w - stroke, h - stroke, stroke)
+                if (c == ':') colon(w, h, pen) else digit(c, w - stroke, h - stroke, pen)
             }
             x += w + gap
         }
     }
 }
 
+private class Pen(val width: Float, val shape: ClockShape, val fill: Brush, val rim: Brush)
+
 private fun digitWidth(c: Char) = when (c) { ':' -> 0.26f; '1' -> 0.64f; else -> 1f }
 
-private fun fill(h: Float) = Brush.verticalGradient(listOf(Color(0xA6DCE4F6), Color(0x85BCC8E4), Color(0x96CED2E0)), 0f, h)
-private fun rim(h: Float) = Brush.verticalGradient(listOf(Color(0xE0FFFFFF), Color(0x9EE4EAFA), Color(0xCCFFFFFF)), 0f, h)
+private fun fill(h: Float, tint: Color?) = Brush.verticalGradient(
+    if (tint == null) listOf(Color(0xA6DCE4F6), Color(0x85BCC8E4), Color(0x96CED2E0)) else listOf(tint.copy(alpha = 0.9f), tint.copy(alpha = 0.78f), tint.copy(alpha = 0.86f)), 0f, h,
+)
+private fun rim(h: Float, tint: Color?) = Brush.verticalGradient(
+    if (tint == null) listOf(Color(0xE0FFFFFF), Color(0x9EE4EAFA), Color(0xCCFFFFFF)) else listOf(Color(0xF0FFFFFF), tint, Color(0xE0FFFFFF)), 0f, h,
+)
 
-private fun DrawScope.colon(w: Float, h: Float, stroke: Float) {
-    val r = stroke * 0.56f
+private fun DrawScope.colon(w: Float, h: Float, pen: Pen) {
+    // Thin numerals keep dots that can still be seen.
+    val r = maxOf(pen.width * 0.56f, 6.dp.toPx())
     for (y in listOf(h * 0.29f, h * 0.71f)) {
-        drawCircle(rim(h), r, Offset(w / 2, y), blendMode = BlendMode.Src)
-        drawCircle(fill(h), r - 1.dp.toPx(), Offset(w / 2, y), blendMode = BlendMode.Src)
+        drawCircle(pen.rim, r, Offset(w / 2, y), blendMode = BlendMode.Src)
+        if (pen.shape == ClockShape.Outline) drawCircle(Color.Black, r - 2.5.dp.toPx(), Offset(w / 2, y), blendMode = BlendMode.Clear)
+        else drawCircle(pen.fill, r - 1.dp.toPx(), Offset(w / 2, y), blendMode = BlendMode.Src)
     }
 }
 
 /** The rim is the same stroke a little wider underneath. Src replaces instead of adding up where strokes cross. */
-private fun DrawScope.digit(c: Char, w: Float, h: Float, stroke: Float) = translate(stroke / 2, stroke / 2) {
-    val p = digitPath(c, w, h)
-    drawPath(p, rim(h), style = Stroke(stroke, join = StrokeJoin.Round), blendMode = BlendMode.Src)
-    drawPath(p, fill(h), style = Stroke(stroke - 2.dp.toPx(), join = StrokeJoin.Round), blendMode = BlendMode.Src)
+private fun DrawScope.digit(c: Char, w: Float, h: Float, pen: Pen) = translate(pen.width / 2, pen.width / 2) {
+    val square = pen.shape == ClockShape.Square
+    val p = if (square) squarePath(c, w, h) else digitPath(c, w, h, if (pen.shape == ClockShape.Rounded) 0f else pen.width / 2)
+    val cap = when (pen.shape) { ClockShape.Rounded -> StrokeCap.Round; ClockShape.Square -> StrokeCap.Square; else -> StrokeCap.Butt }
+    fun line(width: Float) = Stroke(width, cap = cap, join = StrokeJoin.Round, pathEffect = if (square) PathEffect.cornerPathEffect(pen.width * 0.7f) else null)
+    drawPath(p, pen.rim, style = line(pen.width), blendMode = BlendMode.Src)
+    if (pen.shape == ClockShape.Outline) drawPath(p, Color.Black, style = line(pen.width - 5.dp.toPx().coerceAtMost(pen.width * 0.6f)), blendMode = BlendMode.Clear)
+    else drawPath(p, pen.fill, style = line(pen.width - 2.dp.toPx()), blendMode = BlendMode.Src)
 }
 
-/** Centre line of [c] in a [w] x [h] box. Curves keep their radius; only the straight parts grow with [h]. */
-internal fun digitPath(c: Char, w: Float, h: Float): Path = Path().apply {
+/** The numerals as straight lines; the pen rounds their corners. */
+private fun squarePath(c: Char, w: Float, h: Float) = Path().apply {
+    val m = h * 0.47f
+    fun line(vararg p: Float) { moveTo(p[0], p[1]); for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1]) }
+    when (c) {
+        '0' -> { line(0f, 0f, w, 0f, w, h, 0f, h); close() }
+        '1' -> line(0f, 0f, w, 0f, w, h)
+        '2' -> line(0f, 0f, w, 0f, w, m, 0f, m, 0f, h, w, h)
+        '3' -> { line(0f, 0f, w, 0f, w, h, 0f, h); line(w * 0.3f, m, w, m) }
+        '4' -> { line(0f, 0f, 0f, m, w, m); line(w, 0f, w, h) }
+        '5' -> line(w, 0f, 0f, 0f, 0f, m, w, m, w, h, 0f, h)
+        '6' -> line(w, 0f, 0f, 0f, 0f, h, w, h, w, m, 0f, m)
+        '7' -> line(0f, 0f, w, 0f, w, h)
+        '8' -> { line(0f, 0f, w, 0f, w, h, 0f, h); close(); line(0f, m, w, m) }
+        '9' -> line(w, m, 0f, m, 0f, 0f, w, 0f, w, h, 0f, h)
+    }
+}
+
+/**
+ * Centre line of [c] in a [w] x [h] box. Curves keep their radius; only the straight parts grow with [h]. Lines that
+ * end at the box go on for [end], half a stroke, so a cut-off 1 stands on the same line as a 2 or a 0.
+ */
+internal fun digitPath(c: Char, w: Float, h: Float, end: Float): Path = Path().apply {
     val r = minOf(w / 2, h / 4)
     fun box(l: Float, t: Float, right: Float, b: Float) = Rect(Offset(l, t), Size(right - l, b - t))
     fun loop(l: Float, t: Float, right: Float, b: Float) {
@@ -75,10 +130,10 @@ internal fun digitPath(c: Char, w: Float, h: Float): Path = Path().apply {
     }
     when (c) {
         '0' -> loop(0f, 0f, w, h)
-        '1' -> { moveTo(0f, w * 0.72f); lineTo(w, 0f); lineTo(w, h) }
+        '1' -> { moveTo(0f, w * 0.72f); lineTo(w, 0f); lineTo(w, h + end) }
         '2' -> {
             moveTo(0f, r * 1.1f); arcTo(box(0f, 0f, w, 2 * r), 180f, 180f, false)
-            cubicTo(w, r + h * 0.24f, w * 0.72f, h * 0.55f, 0f, h); lineTo(w, h)
+            cubicTo(w, r + h * 0.24f, w * 0.72f, h * 0.55f, 0f, h); lineTo(w + end, h)
         }
         '3' -> {
             val m = h * 0.47f
@@ -88,7 +143,7 @@ internal fun digitPath(c: Char, w: Float, h: Float): Path = Path().apply {
             lineTo(w - q, m); arcTo(box(w - 2 * q, m, w, m + 2 * q), 270f, 90f, false)
             lineTo(w, h - r); arcTo(box(0f, h - 2 * r, w, h), 0f, 170f, false)
         }
-        '4' -> { moveTo(w * 0.78f, h); lineTo(w * 0.78f, 0f); lineTo(0f, h * 0.7f); lineTo(w * 1.06f, h * 0.7f) }
+        '4' -> { moveTo(w * 0.78f, h + end); lineTo(w * 0.78f, 0f); lineTo(0f, h * 0.7f); lineTo(w * 1.06f, h * 0.7f) }
         '5' -> {
             val b = h * 0.42f
             moveTo(w * 0.94f, 0f); lineTo(w * 0.1f, 0f); lineTo(w * 0.04f, b + r * 0.35f)
@@ -102,7 +157,7 @@ internal fun digitPath(c: Char, w: Float, h: Float): Path = Path().apply {
             // A nine is a six turned upside down.
             if (c == '9') transform(androidx.compose.ui.graphics.Matrix().apply { translate(w, h); rotateZ(180f) })
         }
-        '7' -> { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.3f, h) }
+        '7' -> { moveTo(-end, 0f); lineTo(w, 0f); lineTo(w * 0.3f, h) }
         '8' -> { val m = h * 0.47f; loop(w * 0.05f, 0f, w * 0.95f, m); loop(0f, m, w, h) }
     }
 }

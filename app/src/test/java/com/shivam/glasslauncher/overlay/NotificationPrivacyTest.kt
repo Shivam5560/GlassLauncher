@@ -74,4 +74,11 @@ class NotificationPrivacyTest {
         val secretChannel = entry("secret-channel", effectiveLockScreenVisibility(1, null, -1))
         assertTrue(lockScreenEntries(listOf(secretChannel)).isEmpty())
     }
+
+    @Test fun `a locked phone names the song only when private content may show`() {
+        assertEquals(true, showsMedia("music", LockPrivacy(deviceSecure = false, allowPrivate = false)))
+        assertEquals(true, showsMedia("music", LockPrivacy(deviceSecure = true, allowPrivate = true)))
+        assertEquals(false, showsMedia("music", LockPrivacy(deviceSecure = true, allowPrivate = false)))
+        assertEquals(false, showsMedia("music", LockPrivacy(deviceSecure = true, allowPrivate = true, lockedPackages = setOf("music"))))
+    }
 }

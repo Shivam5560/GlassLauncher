@@ -99,9 +99,22 @@ class IslandSignals(context: Context) {
         }
     }
 
+    private val displays = ctx.getSystemService(android.hardware.display.DisplayManager::class.java)
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        private var on = false
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        /** The screen lights up a quarter of a second before ACTION_SCREEN_ON arrives (Turbo 5). */
+        override fun onDisplayChanged(id: Int) {
+            val now = displays?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.state == android.view.Display.STATE_ON && power?.isInteractive == true
+            if (now != on) { on = now; updateLocked() }
+        }
+    }
+
     fun start() {
         if (started) return
         started = true
+        displays?.registerDisplayListener(displayListener, main)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED)
@@ -123,6 +136,7 @@ class IslandSignals(context: Context) {
     fun stop() {
         if (!started) return
         started = false
+        displays?.unregisterDisplayListener(displayListener)
         try { ctx.unregisterReceiver(receiver) } catch (_: Exception) { }
         try { cameras?.unregisterAvailabilityCallback(cameraCallback) } catch (_: Exception) { }
         try { audio?.unregisterAudioRecordingCallback(recordingCallback) } catch (_: Exception) { }

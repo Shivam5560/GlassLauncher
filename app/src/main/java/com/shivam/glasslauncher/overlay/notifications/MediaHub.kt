@@ -113,6 +113,11 @@ object MediaHub {
         val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE).orEmpty()
+        // A player that is only open, with nothing loaded, isn't playing anything to show.
+        if (title.isBlank() && !isPlaying(pick)) {
+            _state.value = null
+            return
+        }
         val artKey = pick.packageName + "|" + title + "|" + artist
         val art = artCache?.takeIf { it.first == artKey }?.second ?: run {
             val bmp = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)

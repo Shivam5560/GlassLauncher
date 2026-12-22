@@ -46,9 +46,20 @@ data class IslandSettings(
     fun isOn(kind: IslandKind) = kind !in disabledKinds
 }
 
+enum class ClockShape(val title: String) { Classic("Classic"), Rounded("Round"), Square("Square"), Outline("Outline") }
+enum class ClockColor(val title: String) { Glass("Glass"), White("White"), Wallpaper("Wallpaper"), Sand("Sand") }
+
+/** How the lock screen's numerals are drawn; [weight] is the thickness of their strokes in dp. */
+data class ClockLook(val shape: ClockShape = ClockShape.Classic, val weight: Float = 20f, val color: ClockColor = ClockColor.Glass)
+
 data class OverlaySettings(
     val loaded: Boolean = true,
     val lockScreenCards: Boolean = false,
+    val clock: ClockLook = ClockLook(),
+    /** Battery, weather and the next event above the fingerprint sensor. */
+    val lockWidgets: Boolean = true,
+    /** The bedside clock over a locked phone that charges on its side. */
+    val standBy: Boolean = true,
     val island: IslandSettings = IslandSettings(),
     val controlCenter: Boolean = true,
     val notificationCenter: Boolean = true,
@@ -67,6 +78,11 @@ object OverlayPrefs {
         val peekSeconds = intPreferencesKey("island_peek_seconds")
         val compatibility = stringPreferencesKey("island_compatibility")
         val lockCards = booleanPreferencesKey("lock_cards")
+        val lockWidgets = booleanPreferencesKey("lock_widgets")
+        val standBy = booleanPreferencesKey("stand_by")
+        val clockShape = stringPreferencesKey("clock_shape")
+        val clockWeight = floatPreferencesKey("clock_weight")
+        val clockColor = stringPreferencesKey("clock_color")
         val islandOn = booleanPreferencesKey("island_on")
         val islandOff = stringSetPreferencesKey("island_disabled_kinds")
         val dots = booleanPreferencesKey("island_dots")
@@ -97,6 +113,13 @@ object OverlayPrefs {
             val f = appContext.overlayStore.data.map { p ->
                 OverlaySettings(
                     lockScreenCards = p[K.lockCards] ?: d.lockScreenCards,
+                    lockWidgets = p[K.lockWidgets] ?: d.lockWidgets,
+                    standBy = p[K.standBy] ?: d.standBy,
+                    clock = ClockLook(
+                        ClockShape.entries.firstOrNull { it.name == p[K.clockShape] } ?: d.clock.shape,
+                        (p[K.clockWeight] ?: d.clock.weight).coerceIn(6f, 30f),
+                        ClockColor.entries.firstOrNull { it.name == p[K.clockColor] } ?: d.clock.color,
+                    ),
                     island = IslandSettings(
                         enabled = p[K.islandOn] ?: d.island.enabled,
                         compatibility = IslandCompatibility.entries.firstOrNull { it.name == p[K.compatibility] } ?: IslandCompatibility.AUTO,
@@ -139,6 +162,13 @@ object OverlayPrefs {
         it[K.scale] = s.scale
     }
 
+    fun setLockWidgets(context: Context, on: Boolean) = edit(context) { it[K.lockWidgets] = on }
+    fun setStandBy(context: Context, on: Boolean) = edit(context) { it[K.standBy] = on }
+    fun setClock(context: Context, look: ClockLook) = edit(context) {
+        it[K.clockShape] = look.shape.name
+        it[K.clockWeight] = look.weight
+        it[K.clockColor] = look.color.name
+    }
     fun setLockScreenCards(context: Context, on: Boolean) = edit(context) { it[K.lockCards] = on }
 
     fun setControlCenter(context: Context, on: Boolean) = edit(context) { it[K.cc] = on }

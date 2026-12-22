@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -84,6 +85,26 @@ object NotificationHub {
         _entries.value = raw.values.toList().map { parse(service, it, ranking) }.filterNot(::isHidden)
     }
 
+    /** Settings → Preview: a made-up ride that arrives within half a minute. */
+    fun previewTrip(context: Context) {
+        val key = "glass-trip-preview"
+        val rides = listOf("com.rapido.passenger", "com.ubercab", "in.swiggy.android", "com.application.zomato")
+        val pkg = rides.firstOrNull { label(context, it) != it } ?: context.packageName
+        _entries.value = _entries.value.filterNot { it.key == key }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
+            for (left in 4 downTo 0) {
+                val e = NotifEntry(
+                    key, pkg, label(context, pkg), if (left > 0) "Captain is on the way" else "Captain has arrived",
+                    if (left > 0) "$left min away · White hatchback" else "Meet at your pickup point", System.currentTimeMillis(), isOngoing = true, isClearable = false,
+                )
+                if (left < 4 && _entries.value.none { it.key == key }) return@launch
+                _entries.value = _entries.value.filterNot { it.key == key } + e
+                kotlinx.coroutines.delay(7_000)
+            }
+            _entries.value = _entries.value.filterNot { it.key == key }
+        }
+    }
+
     fun onInterruptionFilterChanged(filter: Int) { _interruptionFilter.value = filter }
 
     private fun refreshAll(service: NotificationListenerService) {
@@ -150,10 +171,12 @@ object NotificationHub {
             text = text,
             postTime = sbn.postTime,
             subText = x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
+            critical = x.getCharSequence("android.shortCriticalText")?.toString().orEmpty(),
             groupKey = sbn.groupKey,
             isGroupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             isOngoing = sbn.isOngoing,
             isClearable = sbn.isClearable,
+            isService = n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
             category = n.category,
             progress = x.getInt(Notification.EXTRA_PROGRESS, 0),
             progressMax = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0),
@@ -278,6 +301,8 @@ object NotificationHub {
             } catch (e: Exception) { Log.w(TAG, "clear failed", e) }
         }
         if (sticky.isNotEmpty()) {
+            // Android cancels some of these for a listener ("no clear") and ignores the rest ("ongoing"): those are hidden.
+            try { listener?.cancelNotifications(sticky.toTypedArray()) } catch (e: Exception) { Log.w(TAG, "clear failed", e) }
             setHidden(_hidden.value + sticky.associateWith { raw[it]?.postTime ?: Long.MAX_VALUE })
             _entries.value = _entries.value.filterNot { it.key in sticky }
         }

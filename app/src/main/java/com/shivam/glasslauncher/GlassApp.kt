@@ -42,6 +42,13 @@ class GlassApp : Application() {
         wallpaper.start()
         polish.start()
         com.shivam.glasslauncher.gestures.GestureGuard.register(this)
+        androidx.core.content.ContextCompat.registerReceiver(this, object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: android.content.Intent) = icons.checkDay()
+        }, android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_DATE_CHANGED)
+            addAction(android.content.Intent.ACTION_TIME_CHANGED)
+            addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED)
+        }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch {
             settings.state.filterNotNull().map { it.trueTone to it.trueToneStrength }.distinctUntilChanged()
                 .collect { (on, strength) -> com.shivam.glasslauncher.ui.glass.TrueTone.configure(this@GlassApp, on, strength) }

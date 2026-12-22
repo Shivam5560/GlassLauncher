@@ -35,14 +35,42 @@ import com.shivam.glasslauncher.ui.glass.GlassVariant
 import com.shivam.glasslauncher.ui.glass.LocalGlassContentColor
 import com.shivam.glasslauncher.ui.glass.ResumedLoop
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
+/** True for ten minutes after headphones or a car were connected. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private fun headphonesConnected(context: android.content.Context) = callbackFlow {
+    val audio = context.getSystemService(android.media.AudioManager::class.java)
+    val kinds = setOf(
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+    )
+    val callback = object : android.media.AudioDeviceCallback() {
+        // Called once at the start with everything that is connected already: that is no news.
+        private var first = true
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) {
+            if (!first && added.any { it.isSink && it.type in kinds }) trySend(true)
+            first = false
+        }
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) {
+            if (removed.any { it.isSink && it.type in kinds }) trySend(false)
+        }
+    }
+    audio?.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+    awaitClose { audio?.unregisterAudioDeviceCallback(callback) }
+}.transformLatest { on -> emit(on); if (on) { delay(10 * 60_000L); emit(false) } }
+
 /**
- * A swipeable vertical stack of widgets with page dots on the side. With rotation on, it turns to
- * the widget that suits the time of day (calendar in the morning, music in the evening) whenever
- * the period changes; a manual swipe is kept until the next period.
+ * A swipeable vertical stack of widgets with page dots on the side. With rotation on, it turns to the widget that
+ * matters now (see [StackRotation]) whenever that changes; a manual swipe is kept until then.
  */
 /** True for widgets drawn inside a Smart Stack. */
 val LocalInStack = androidx.compose.runtime.staticCompositionLocalOf { false }
@@ -66,23 +94,31 @@ fun SmartStackWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier 
     }
     val rotate = inst[WidgetKeys.STACK_ROTATE] != "0"
     val pager = rememberPagerState { children.size }
-    var appliedPeriod by remember(inst.id) { mutableStateOf<StackRotation.Period?>(null) }
-    ResumedLoop(rotate, children.map { it.kind }) {
+    var reason by remember(inst.id) { mutableStateOf<String?>(null) }
+    val kinds = children.map { it.kind }
+    val playing by remember { com.shivam.glasslauncher.overlay.notifications.MediaHub.state.map { it?.playing == true }.distinctUntilChanged() }.collectAsState(false)
+    val headphones by remember { headphonesConnected(context) }.collectAsState(false)
+    ResumedLoop(rotate, kinds, playing, headphones) {
         if (!rotate) return@ResumedLoop
         while (true) {
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val period = StackRotation.period(hour)
-            if (period != appliedPeriod) {
-                appliedPeriod = period
-                StackRotation.pick(children.map { it.kind }, hour)?.let { target ->
-                    if (target != pager.currentPage && !pager.isScrollInProgress) {
-                        try {
-                            pager.animateScrollToPage(target)
-                        } finally {
-                            // A cancelled animation (recomposed loop, new touch) must not leave two cards half-visible.
-                            if (pager.currentPageOffsetFraction != 0f && !pager.isScrollInProgress) {
-                                withContext(NonCancellable) { pager.scrollToPage(pager.currentPage) }
-                            }
+            val time = System.currentTimeMillis()
+            val soon = if (WidgetKind.CALENDAR !in kinds) null
+            else CalendarRepository.upcoming(context, days = 1).firstOrNull { !it.allDay && it.begin - time in -5 * 60_000L..30 * 60_000L }
+            val battery = if (WidgetKind.BATTERY !in kinds) null else BatteryRepository.phone(context).first()
+            val now = StackRotation.Now(
+                Calendar.getInstance().get(Calendar.HOUR_OF_DAY), soon?.eventId, playing || headphones, battery?.let { it.percent <= 20 && !it.plugged } == true,
+            )
+            val choice = StackRotation.choose(kinds, now)
+            if (choice != null && choice.first != reason) {
+                reason = choice.first
+                val target = choice.second
+                if (target != pager.currentPage && !pager.isScrollInProgress) {
+                    try {
+                        pager.animateScrollToPage(target)
+                    } finally {
+                        // A cancelled animation (recomposed loop, new touch) must not leave two cards half-visible.
+                        if (pager.currentPageOffsetFraction != 0f && !pager.isScrollInProgress) {
+                            withContext(NonCancellable) { pager.scrollToPage(pager.currentPage) }
                         }
                     }
                 }

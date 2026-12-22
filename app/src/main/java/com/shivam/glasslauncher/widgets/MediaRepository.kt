@@ -142,6 +142,12 @@ class MediaRepository private constructor(private val context: Context) {
         val ps = c.playbackState
         val actions = ps?.actions ?: 0L
         val title = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: ""
+        val playing = ps?.state == PlaybackState.STATE_PLAYING || ps?.state == PlaybackState.STATE_BUFFERING
+        // A player that is only open, with nothing loaded, showed as a play button without a name.
+        if (title.isBlank() && !playing) {
+            _state.value = MusicState.Idle
+            return
+        }
         val artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
         val art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
@@ -154,7 +160,7 @@ class MediaRepository private constructor(private val context: Context) {
                 artist = artist,
                 art = art,
                 durationMs = md.getLong(MediaMetadata.METADATA_KEY_DURATION),
-                playing = ps?.state == PlaybackState.STATE_PLAYING || ps?.state == PlaybackState.STATE_BUFFERING,
+                playing = playing,
                 positionMs = ps?.position ?: 0L,
                 positionUpdatedAt = ps?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
                 speed = ps?.playbackSpeed?.takeIf { it > 0f } ?: 1f,

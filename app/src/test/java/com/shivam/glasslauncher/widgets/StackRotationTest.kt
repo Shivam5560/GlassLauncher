@@ -25,6 +25,17 @@ class StackRotationTest {
         assertEquals(3, StackRotation.pick(stack, 2))
     }
 
+    @Test fun whatIsAboutToHappenBeatsTheTimeOfDay() {
+        fun at(now: StackRotation.Now) = StackRotation.choose(stack, now)?.second
+        assertEquals(1, at(StackRotation.Now(13)))
+        assertEquals(2, at(StackRotation.Now(13, music = true)))
+        assertEquals(3, at(StackRotation.Now(13, music = true, batteryLow = true)))
+        assertEquals(0, at(StackRotation.Now(13, eventId = 7, music = true, batteryLow = true)))
+        // The next meeting is a new reason to turn, the same one isn't.
+        assertEquals("event 7", StackRotation.choose(stack, StackRotation.Now(9, eventId = 7))?.first)
+        assertEquals(1, StackRotation.choose(listOf(WidgetKind.MUSIC, WidgetKind.WEATHER), StackRotation.Now(13, eventId = 7))?.second)
+    }
+
     @Test fun fallsBackToNextFavourite() {
         val noCalendar = listOf(WidgetKind.MUSIC, WidgetKind.WEATHER)
         assertEquals(1, StackRotation.pick(noCalendar, 8))

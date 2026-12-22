@@ -11,6 +11,7 @@ enum class IslandKind(val priority: Int, val transient: Boolean, val title: Stri
     OngoingCall(80, false, "Ongoing calls"),
     Charging(75, true, "Charging"),
     Navigation(70, false, "Navigation (Google Maps)"),
+    Trip(65, false, "Rides & deliveries"),
     Timer(60, false, "Timer"),
     Stopwatch(55, false, "Stopwatch"),
     Progress(50, false, "Downloads & uploads"),
@@ -32,6 +33,7 @@ sealed interface IslandContent {
     data class Progress(val title: String, val progress: Int, val max: Int, val indeterminate: Boolean, val upload: Boolean) : IslandContent {
         val fraction: Float get() = if (indeterminate || max <= 0) 0f else (progress.toFloat() / max).coerceIn(0f, 1f)
     }
+    data class Trip(val title: String, val text: String, val minutes: Int?, val fraction: Float) : IslandContent
     data class Peek(val appLabel: String, val title: String, val text: String) : IslandContent
     data class Ringer(val mode: RingerMode) : IslandContent
 }

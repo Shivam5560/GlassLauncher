@@ -12,11 +12,15 @@ data class NotifEntry(
     val text: String,
     val postTime: Long,
     val subText: String = "",
+    /** Android 16: the few characters an app wants on a live chip ("5 min"). */
+    val critical: String = "",
     /** StatusBarNotification.groupKey; entries sharing it belong to one app-defined group. */
     val groupKey: String? = null,
     val isGroupSummary: Boolean = false,
     val isOngoing: Boolean = false,
     val isClearable: Boolean = true,
+    /** Belongs to a running foreground service: a ride, a timer, a download in progress. */
+    val isService: Boolean = false,
     val category: String? = null,
     val progress: Int = 0,
     val progressMax: Int = 0,
@@ -59,8 +63,15 @@ data class NotifEntry(
     val isSystemStatus: Boolean get() = isSystem && !isClearable && !usesChronometer &&
         progressMax == 0 && !progressIndeterminate && category != "call" && category != "navigation" && template != "CallStyle"
 
+    /**
+     * An app's offer or reminder marked "ongoing" so it can't be cleared (Rapido, Swiggy). Android's own shade
+     * lets go of these since version 14, so Glass does too; anything really running stays.
+     */
+    val isStickyNote: Boolean get() = !isSystem && !isClearable && !isService && !isMedia && progressMax == 0 && !progressIndeterminate &&
+        category != "call" && category != "navigation" && template != "CallStyle" && liveTrip(this) == null
+
     /** Swipe and Clear All remove it: cancelled if Android allows, else hidden until reposted. */
-    val canDismiss: Boolean get() = isClearable || isSystemStatus
+    val canDismiss: Boolean get() = isClearable || isSystemStatus || isStickyNote
 }
 
 /** The notification's own picture: a sender's photo in place of the app icon, or a thumbnail on the right. */
@@ -148,10 +159,14 @@ fun lockScreenEntries(entries: List<NotifEntry>, privacy: LockPrivacy = LockPriv
             // Apps locked in Glass keep their text behind the unlock, like a hidden-content app.
             !privacy.deviceSecure || (e.packageName !in privacy.lockedPackages && (e.visibility == 1 || privacy.allowPrivate)) -> base
             e.publicTitle.isNotBlank() || e.publicText.isNotBlank() ->
-                base.copy(title = e.publicTitle.ifBlank { e.appLabel }, text = e.publicText, subText = "", subtitle = "", artwork = NotifArtwork.None, progress = 0, progressMax = 0, progressIndeterminate = false)
-            else -> base.copy(title = e.appLabel, text = LOCK_REDACTED_TEXT, subText = "", subtitle = "", artwork = NotifArtwork.None, progress = 0, progressMax = 0, progressIndeterminate = false)
+                base.copy(title = e.publicTitle.ifBlank { e.appLabel }, text = e.publicText, subText = "", critical = "", subtitle = "", artwork = NotifArtwork.None, progress = 0, progressMax = 0, progressIndeterminate = false)
+            else -> base.copy(title = e.appLabel, text = LOCK_REDACTED_TEXT, subText = "", critical = "", subtitle = "", artwork = NotifArtwork.None, progress = 0, progressMax = 0, progressIndeterminate = false)
         }
     }
+
+/** The player names what is playing, so it follows the same rule as a private notification. */
+fun showsMedia(packageName: String, privacy: LockPrivacy): Boolean =
+    !privacy.deviceSecure || (privacy.allowPrivate && packageName !in privacy.lockedPackages)
 
 /** These are Android channel importance buckets, never an inferred AI priority. */
 enum class NotificationFilter(val title: String) {

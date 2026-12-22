@@ -237,6 +237,7 @@ private fun Leading(a: IslandActivity, ui: IslandUi, size: Dp) {
         is IslandContent.Clock -> GlassIcon(OverlayIcons.Timer, size = size * 0.9f, tint = Orange)
         is IslandContent.Navigation -> GlassIcon(OverlayIcons.Navigate, size = size * 0.8f, tint = Blue)
         is IslandContent.Progress -> GlassIcon(if (c.upload) OverlayIcons.ArrowUp else OverlayIcons.ArrowDown, size = size * 0.85f, tint = Blue)
+        is IslandContent.Trip -> a.sourcePackage?.let { OverlayAppIcon(it, size) }
         is IslandContent.Peek -> a.sourcePackage?.let { OverlayAppIcon(it, size) } ?: GlassIcon(GlassIcons.Bell, size = size)
         is IslandContent.Ringer -> GlassIcon(ringerIcon(c.mode), size = size * 0.85f, tint = if (c.mode == RingerMode.Normal) Color.White else GlassColors.Red)
     }
@@ -252,6 +253,7 @@ private fun Trailing(a: IslandActivity, ui: IslandUi, h: Dp) {
         is IslandContent.Clock -> if (c.hasChronometer) LiveClock(c.base, c.countDown, small, Orange) else IslandLabel(IslandText.clean(c.stoppedLabel), style = small, color = Orange, maxLines = 1)
         is IslandContent.Navigation -> IslandLabel(IslandText.clean(c.primary), Modifier.padding(start = 8.dp), style = small, color = Color.White, maxLines = 1)
         is IslandContent.Progress -> ProgressRing(if (c.indeterminate) 0.25f else c.fraction, Blue, h * 0.5f, stroke = 2.5.dp)
+        is IslandContent.Trip -> if (c.minutes != null) IslandLabel("${c.minutes} min", style = small, color = Orange, maxLines = 1) else ProgressRing(c.fraction, Orange, h * 0.5f, stroke = 2.5.dp)
         is IslandContent.Peek -> IslandLabel(IslandText.orFallback(c.title, c.appLabel), Modifier.padding(start = 4.dp), style = small, color = Color.White, maxLines = 1)
         is IslandContent.Ringer -> IslandLabel(ringerLabel(c.mode), style = small, color = if (c.mode == RingerMode.Normal) Color.White else GlassColors.Red, maxLines = 1)
     }
@@ -325,6 +327,19 @@ private fun ExpandedContent(a: IslandActivity, ui: IslandUi) {
                 IslandLabel(IslandText.clean(c.primary), style = GlassType.Title, color = white, maxLines = 2)
                 if (IslandText.clean(c.secondary).isNotEmpty()) IslandLabel(IslandText.clean(c.secondary), style = GlassType.Callout, color = white.copy(alpha = 0.65f), maxLines = 2)
             }
+        }
+        is IslandContent.Trip -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                a.sourcePackage?.let { OverlayAppIcon(it, 38.dp) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    IslandLabel(IslandText.clean(c.title), style = GlassType.Headline, color = white, maxLines = 1)
+                    if (c.text.isNotBlank()) IslandLabel(IslandText.clean(c.text), style = GlassType.Callout, color = white.copy(alpha = 0.65f), maxLines = 1)
+                }
+                if (c.minutes != null) IslandLabel("${c.minutes} min", Modifier.padding(start = 10.dp), style = GlassType.Title, color = Orange, maxLines = 1)
+            }
+            Spacer(Modifier.height(10.dp))
+            com.shivam.glasslauncher.overlay.notifications.TripBar(c.fraction)
         }
         is IslandContent.Progress -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
