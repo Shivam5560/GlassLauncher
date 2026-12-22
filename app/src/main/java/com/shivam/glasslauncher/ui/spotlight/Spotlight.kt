@@ -2,6 +2,9 @@
 
 package com.shivam.glasslauncher.ui.spotlight
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -26,7 +29,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -103,7 +105,9 @@ fun SpotlightOverlay(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val activity = androidx.activity.compose.LocalActivity.current ?: return
-    var progress by remember { mutableFloatStateOf(0f) }
+    val progress = remember { mutableFloatStateOf(0f) }
+    // Only the crossing recomposes; reading the progress here rebuilt all of Spotlight on every frame.
+    val shown by remember { androidx.compose.runtime.derivedStateOf { progress.floatValue > 0.01f } }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         vm.onContactsPermissionChanged()
@@ -147,14 +151,11 @@ fun SpotlightOverlay(
         }
     }
     if (visible) BackHandler { close() }
-    if (!visible && progress <= 0.01f) {
-        // keep composition cheap when closed
-    }
 
     Box(Modifier.fillMaxSize()) {
         // Balanced dim (PremiumDim) so the results read over the blurred home and the wallpaper stays visible.
-        if (visible || progress > 0.01f) Box(
-            Modifier.fillMaxSize().premiumDim(spotlightDim * progress.coerceIn(0f, 1f))
+        if (visible || shown) Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = progress.floatValue.coerceIn(0f, 1f) }.premiumDim(spotlightDim)
                 .pointerInput(Unit) { detectTapGestures { close() } },
         )
         GlassMorph(
@@ -162,33 +163,14 @@ fun SpotlightOverlay(
             origin = origin,
             // The keyboard's final height, applied once: following it frame by frame re-measured the
             // whole sheet (~20 ms) and resized its glass layers on every frame of the slide-in.
-            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(WindowInsets.imeAnimationTarget),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(WindowInsets.imeAnimationTarget).windowInsetsPadding(WindowInsets.navigationBars),
             contentAlignment = Alignment.TopCenter,
-            onProgress = { progress = it },
+            onProgress = { progress.floatValue = it },
         ) {
             // A tap on empty space (not on a result, field or button) goes back to Home.
             Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } }.padding(horizontal = 14.dp)) {
-                Spacer(Modifier.height(10.dp))
-                // Search stays within thumb reach and exposes an explicit way back home.
-                SpotlightSearchField(
-                    query = query,
-                    onQuery = { vm.query.value = it },
-                    focus = focus,
-                    onGo = {
-                        val top = results.apps.firstOrNull()
-                        if (top != null) pick { onLaunch(top, null) }
-                        else if (query.isNotBlank()) webSearch()
-                    },
-                    onClose = { close() },
-                    onVoice = {
-                        close()
-                        try {
-                            activity.startActivity(android.content.Intent(android.speech.RecognizerIntent.ACTION_WEB_SEARCH).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                        } catch (_: Exception) { ui.toast.show("Voice search isn't available") }
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
                 SpotlightResultsList(
+                    modifier = Modifier.weight(1f),
                     query = query,
                     results = results,
                     suggestions = suggestions,
@@ -221,6 +203,28 @@ fun SpotlightOverlay(
                     onAllowFiles = { close(); vm.actions.startIntent(activity, FileSearch.accessIntent(activity)) },
                     onOpenSettings = { close(); onOpenSettings() },
                 )
+                // Right above the keyboard, or at the bottom of the screen without it: within thumb reach.
+                Spacer(Modifier.height(10.dp))
+                SpotlightSearchField(
+                    query = query,
+                    onQuery = { vm.query.value = it },
+                    focus = focus,
+                    onGo = {
+                        val top = results.apps.firstOrNull()
+                        if (top != null) pick { onLaunch(top, null) }
+                        else if (query.isNotBlank()) webSearch()
+                    },
+                    onClose = { close() },
+                    onVoice = {
+                        close()
+                        try {
+                            activity.startActivity(android.content.Intent(android.speech.RecognizerIntent.ACTION_WEB_SEARCH).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) { ui.toast.show("Voice search isn't available") }
+                    },
+                )
+                // Without the keyboard, sit clear of the gesture pill like the dock does.
+                val typing = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current) > 0
+                Spacer(Modifier.height(if (typing) 10.dp else 24.dp))
             }
         }
     }
@@ -236,6 +240,7 @@ private fun Section(title: String? = null, footer: String? = null, content: @Com
 
 @Composable
 private fun SpotlightResultsList(
+    modifier: Modifier,
     query: String,
     results: SpotlightResults,
     suggestions: List<AppEntry>,
@@ -262,13 +267,17 @@ private fun SpotlightResultsList(
     // Dragging the list puts the keyboard away so every recent search is reachable, as on iOS.
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
+    // New results start at the best match, not wherever the previous ones were scrolled to.
+    // requestScrollToItem, not scrollToItem: that counts as scrolling and would put the keyboard away.
+    LaunchedEffect(shown) { listState.requestScrollToItem(0) }
     LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) keyboard?.hide() }
     LazyColumn(
-        // Ends at the keyboard's top edge, so the rows it would cover can be scrolled into view.
-        Modifier.fillMaxSize().imePadding(),
+        modifier.fillMaxWidth(),
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        // Best match first, counted up from the search field, so it is the closest to the thumb.
+        reverseLayout = true,
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
+        contentPadding = PaddingValues(top = 24.dp),
     ) {
         if (suggestions.isNotEmpty() && query.isBlank()) {
             item("suggestions") {
@@ -290,7 +299,7 @@ private fun SpotlightResultsList(
         }
         if (query.isBlank()) {
             item("hint") {
-                Section(footer = "Find apps, shortcuts, contacts, events, files and settings. You can also try 12 × 7 or 5 km to mi.") {
+                Section {
                     GlassRow("Glass Settings", icon = GlassIcons.Gear, iconTint = Color(0xFF8E8E93), onClick = onOpenSettings)
                 }
             }
@@ -538,7 +547,7 @@ private fun SpotlightSearchField(
         GlassTextField(query, onQuery, Modifier.weight(1f), placeholder = "Apps, files, contacts & more", focusRequester = focus,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { onGo() }))
         if (query.isBlank()) GlassIconButton(com.shivam.glasslauncher.overlay.OverlayIcons.Mic,
-            onClick = onVoice, size = 44.dp, contentDescription = "Voice search")
-        GlassIconButton(GlassIcons.Close, onClick = onClose, size = 44.dp, contentDescription = "Close search")
+            onClick = onVoice, size = 48.dp, contentDescription = "Voice search")
+        GlassIconButton(GlassIcons.Close, onClick = onClose, size = 48.dp, contentDescription = "Close search")
     }
 }

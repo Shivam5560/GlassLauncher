@@ -32,9 +32,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -166,7 +164,7 @@ fun ClaudeLiquidTank(
             // The liquid is a triangle strip, not a filled Path: Skia rasterised each frame's new wave
             // path into a cached software mask (661 masks, 209 MB of GPU memory, measured 2026-11-01).
             val steps = 32
-            val top = Path()
+            val top = ArrayList<Offset>(steps + 1)
             val n2 = (steps + 1) * 2
             val fill = FloatArray(n2 * 2); val gloss = FloatArray(n2 * 2)
             val fillC = IntArray(n2); val glossC = IntArray(n2)
@@ -180,7 +178,7 @@ fun ClaudeLiquidTank(
                     sin(t * 2.4f * PI.toFloat() + phase * 2f * PI.toFloat()) * 5.dp.toPx() +
                     sin(t * 5.1f * PI.toFloat() - phase * 4f * PI.toFloat()) * 2.dp.toPx() +
                     (t - 0.5f) * slope
-                if (i == 0) top.moveTo(x, y) else top.lineTo(x, y)
+                top.add(Offset(x, y))
                 val k = i * 4
                 fill[k] = x; fill[k + 1] = y; fill[k + 2] = x; fill[k + 3] = h
                 gloss[k] = x; gloss[k + 1] = y; gloss[k + 2] = x; gloss[k + 3] = minOf(y + band, h)
@@ -194,7 +192,8 @@ fun ClaudeLiquidTank(
                 nc.drawVertices(mode, fill.size, fill, 0, null, 0, fillC, 0, null, 0, 0, paint)
                 nc.drawVertices(mode, gloss.size, gloss, 0, null, 0, glossC, 0, null, 0, 0, paint)
             }
-            drawPath(top, Color.White.copy(alpha = 0.7f), style = Stroke(1.5.dp.toPx()))
+            // Line segments for the same reason: the stroked path was a fresh mask texture on every frame.
+            drawPoints(top, androidx.compose.ui.graphics.PointMode.Polygon, Color.White.copy(alpha = 0.7f), 1.5.dp.toPx())
             // Session bubbles: more of them the busier the session (a few always drift).
             val n = (bubbles.size * maxOf(usage.session, 8) / 100f).toInt()
             bubbles.take(n).forEach { (bx, by, r) ->
