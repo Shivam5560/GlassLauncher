@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Keeps Glass Gestures alive, since without it there is no Home or Back:
- *  - a service the user left on but that isn't bound (crashed, or dropped from Android's list by a
- *    force-stop) is re-registered on unlock and when Home resumes;
+ *  - a service the user left on but that isn't bound (crashed, killed by "clear all", or dropped from Android's
+ *    list by a force-stop) is re-registered when Glass starts, on unlock and when Home resumes;
  *  - after a payment-app pause it comes back as soon as another app is in front (usage access),
  *    or when the screen turns off if Glass can't see the foreground app.
  * Needs WRITE_SECURE_SETTINGS; a service the user switched off (a clean onDestroy) is left alone.
@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 object GestureGuard {
 
     private var watch: Job? = null
+    private var repair: Job? = null
 
     /** Registered once per process (GlassApp.onCreate). */
     fun register(app: GlassApp) {
@@ -45,9 +46,10 @@ object GestureGuard {
             }
         }, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         if (isPaused(app)) watchPaymentExit(app)
+        // Killed behind another app, Glass comes back without Home resuming. A normal start binds within this time.
+        app.scope.launch { delay(3_000); ensureRunning(app) }
     }
 
-    /** Re-registers the service when the setting says on but nothing is bound. */
     /** Whether the user wants the service on. A force-stop removes it from Android's list without telling us. */
     fun setWanted(context: Context, on: Boolean) {
         val p = prefs(context)
@@ -55,19 +57,35 @@ object GestureGuard {
         p.edit().putBoolean("wanted", on).apply()
     }
 
+    /** Re-registers the service when the setting says on but nothing is bound, until it is. */
     fun ensureRunning(context: Context) {
-        if (GlassGestureService.instance != null || isPaused(context)) return
-        if (!GlassGestureService.isEnabled(context) && !prefs(context).getBoolean("wanted", false)) return
-        if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
+        if (repair?.isActive == true || !isMissing(context)) return
+        val app = GlassApp.from(context)
+        repair = app.scope.launch {
+            repeat(5) {
+                if (!isMissing(app)) return@launch
+                // The list without and then with us makes Android drop the "crashed" mark and bind again. It reads the
+                // list only after a write, in its own time: without a pause it finds us in it both times and does nothing.
+                list(app, on = false)
+                delay(500)
+                list(app, on = true)
+                delay(3_000)
+            }
+        }
+    }
+
+    private fun isMissing(context: Context) = GlassGestureService.instance == null && !isPaused(context) &&
+        (GlassGestureService.isEnabled(context) || prefs(context).getBoolean("wanted", false)) &&
+        context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    private fun list(context: Context, on: Boolean) {
         try {
             val cr = context.contentResolver
             val me = ComponentName(context, GlassGestureService::class.java)
-            val current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-            val others = current.split(':').filter { it.isNotBlank() && ComponentName.unflattenFromString(it) != me }
-            // Writing the list without and then with us makes Android drop the "crashed" mark and bind again.
-            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, others.joinToString(":"))
-            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (others + me.flattenToString()).joinToString(":"))
-            Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            val others = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+                .split(':').filter { it.isNotBlank() && ComponentName.unflattenFromString(it) != me }
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (if (on) others + me.flattenToString() else others).joinToString(":"))
+            if (on) Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
         } catch (_: RuntimeException) { }
     }
 
