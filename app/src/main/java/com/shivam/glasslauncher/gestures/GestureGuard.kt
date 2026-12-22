@@ -76,30 +76,43 @@ object GestureGuard {
         val app = GlassApp.from(context)
         if (!canSeeForeground(app)) return
         watch?.cancel()
+        PauseService.start(app)
         watch = app.scope.launch {
             val payment = app.settings.state.filterNotNull().first().gestures.pauseForApps
             // ponytail: 2 s poll only while paused; a usage-events callback would need a bound service.
+            var away = 0
             while (isPaused(app)) {
                 delay(2_000)
-                val front = foregroundPackage(app) ?: continue
-                if (front !in payment && front != app.packageName) GlassGestureService.resumeAfterPaymentApp(app)
+                val front = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { foregroundPackage(app) }
+                val launchable = front != null && app.packageManager.getLaunchIntentForPackage(front) != null
+                away = if (hasLeftPayment(front, launchable, payment, app.packageName)) away + 1 else 0
+                // Three looks in a row: a glance at Messages for the OTP must not switch the service on mid-payment.
+                if (away >= 3) GlassGestureService.resumeAfterPaymentApp(app)
             }
+            PauseService.stop(app)
         }
     }
 
-    private fun prefs(context: Context) = context.getSharedPreferences("gesture_pause", Context.MODE_PRIVATE)
-    private fun isPaused(context: Context) = prefs(context).getBoolean("paused", false)
+    /**
+     * Permission prompts, Play services, the UPI app chooser and the device-PIN screen come up over a
+     * payment and aren't leaving it: they have no launcher icon, except Settings, which hosts the PIN.
+     */
+    internal fun hasLeftPayment(front: String?, launchable: Boolean, payment: Set<String>, self: String): Boolean =
+        front != null && launchable && front !in payment && front != self && front != "com.android.settings"
 
-    private fun canSeeForeground(context: Context): Boolean {
+    private fun prefs(context: Context) = context.getSharedPreferences("gesture_pause", Context.MODE_PRIVATE)
+    fun isPaused(context: Context) = prefs(context).getBoolean("paused", false)
+
+    fun canSeeForeground(context: Context): Boolean {
         val ops = context.getSystemService(AppOpsManager::class.java) ?: return false
         return ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
     }
 
-    /** The app most recently brought to front in the last minute, from usage events. */
-    private fun foregroundPackage(context: Context): String? {
+    /** The app most recently brought to front in the last [windowMs], from usage events. */
+    fun foregroundPackage(context: Context, windowMs: Long = 60_000): String? {
         val usm = context.getSystemService(UsageStatsManager::class.java) ?: return null
         val now = System.currentTimeMillis()
-        val events = usm.queryEvents(now - 60_000, now)
+        val events = usm.queryEvents(now - windowMs, now)
         val e = UsageEvents.Event()
         var last: String? = null
         while (events.hasNextEvent()) {

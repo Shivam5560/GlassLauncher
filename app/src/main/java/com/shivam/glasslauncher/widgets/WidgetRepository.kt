@@ -42,6 +42,27 @@ class WidgetRepository private constructor(private val context: Context, private
         }
     }
 
+    /** Takes over a restored widgets.json (without this the running copy would overwrite it on its next save). */
+    fun restore(json: String) {
+        val restored = WidgetState.fromJson(json)
+        _state.value = restored.copy(instances = restored.instances.mapValues { rebind(it.value) })
+        save()
+    }
+
+    /**
+     * Hosted widget ids die with the install that made them, so a restored one gets a new id for the
+     * same provider. Left as it was when the provider is gone or Android won't bind without asking.
+     */
+    private fun rebind(inst: WidgetInstance): WidgetInstance {
+        val host = GlassWidgetHost.get(context)
+        if (inst.kind != WidgetKind.APP_WIDGET || host.info(inst.appWidgetId) != null) return inst
+        val key = inst.config[WidgetKeys.APP_WIDGET_PROVIDER]
+        val provider = host.providers().firstOrNull { GlassWidgetHost.providerKey(it.info.provider) == key } ?: return inst
+        val id = host.allocateId()
+        if (!host.bindIfAllowed(id, provider.info)) { host.deleteId(id); return inst }
+        return inst.copy(config = inst.config + (WidgetKeys.APP_WIDGET_ID to id.toString()))
+    }
+
     fun instance(id: String): WidgetInstance? = _state.value?.instances?.get(id)
 
     private fun mutate(transform: (WidgetState) -> WidgetState) {

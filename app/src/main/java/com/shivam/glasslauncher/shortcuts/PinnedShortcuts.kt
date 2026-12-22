@@ -64,11 +64,13 @@ class PinnedShortcutStore(private val context: Context, private val scope: Corou
     }
 
     fun start(item: PinnedShortcut, bounds: Rect?): Boolean = try {
+        com.shivam.glasslauncher.gestures.GlassGestureService.pauseIfPaymentApp(context, item.packageName)
         val user = users.getUserForSerialNumber(item.userSerial) ?: Process.myUserHandle()
         launcherApps.startShortcut(item.packageName, item.id, bounds, null, user)
         true
     } catch (e: Exception) {
         Log.w(TAG, "Could not start ${item.id}", e)
+        com.shivam.glasslauncher.gestures.GlassGestureService.resumeAfterPaymentApp(context)
         false
     }
 

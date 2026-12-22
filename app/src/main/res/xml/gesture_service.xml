@@ -8,4 +8,4 @@
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
     android:canRetrieveWindowContent="true"
     android:description="@string/gesture_service_description"
-    android:notificationTimeout="100" />
+    android:notificationTimeout="0" />

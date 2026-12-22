@@ -14,7 +14,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.shivam.glasslauncher.GlassApp
 import com.shivam.glasslauncher.icons.IconOverrideStore
+import com.shivam.glasslauncher.overlay.overlayStore
 import com.shivam.glasslauncher.polish.polishStore
+import com.shivam.glasslauncher.widgets.widgetStore
 import com.shivam.glasslauncher.data.settingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -24,11 +26,13 @@ import java.io.File
 /**
  * Backup / restore through the Storage Access Framework: one JSON file holding the home layout,
  * every setting (including the hidden and locked lists), per-app icons and pinned shortcuts.
- * The wallpaper bitmap itself is not included; the chosen Glass wallpaper id is (in "polish").
+ * Pictures under My Wallpapers are included; a wallpaper set outside Glass and Photos widget pictures are not.
  */
 class BackupManager(private val app: GlassApp) {
 
-    private val stores: Map<String, DataStore<Preferences>> get() = mapOf("settings" to app.settingsStore, "polish" to app.polishStore)
+    private val stores: Map<String, DataStore<Preferences>> get() = mapOf(
+        "settings" to app.settingsStore, "polish" to app.polishStore, "overlays" to app.overlayStore, "widget_prefs" to app.widgetStore,
+    )
 
     suspend fun create(): BackupData = withContext(Dispatchers.IO) {
         val files = app.filesDir.listFiles { f -> f.isFile && f.name.endsWith(".json") && f.length() < 4 * 1024 * 1024 }
@@ -39,7 +43,7 @@ class BackupManager(private val app: GlassApp) {
         val icons = File(app.filesDir, IconOverrideStore.CUSTOM_DIR).listFiles().orEmpty()
             .filter { it.isFile && it.name.endsWith(".png") }.associate { it.name to it.readBytes() }
         val version = try { app.packageManager.getPackageInfo(app.packageName, 0).versionName } catch (e: Exception) { null } ?: "?"
-        BackupData(System.currentTimeMillis(), version, files, prefs, icons)
+        BackupData(System.currentTimeMillis(), version, files, prefs, icons, app.polish.wallpapers.exportUser())
     }
 
     suspend fun write(uri: Uri, data: BackupData) = withContext(Dispatchers.IO) {
@@ -93,7 +97,10 @@ class BackupManager(private val app: GlassApp) {
         val dir = File(app.filesDir, IconOverrideStore.CUSTOM_DIR).apply { mkdirs() }
         data.customIcons.forEach { (name, bytes) -> if (BackupCodec.safeName(name)) File(dir, name).writeBytes(bytes) }
 
+        app.polish.wallpapers.importUser(data.wallpapers)
+
         app.layout.load()
+        data.files["widgets.json"]?.let { com.shivam.glasslauncher.widgets.WidgetRepository.get(app).restore(it) }
         app.polish.iconOverrides.load()
         app.polish.shortcuts.load()
         app.icons.invalidatePackage(null)

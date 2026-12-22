@@ -75,6 +75,8 @@ object OverlayRuntime {
     private fun startFallbackIfPossible() {
         if (accessibilityHost != null || fallbackHost != null) return
         val ctx = listenerContext ?: return
+        // Payment apps block on overlays too: no stand-in island while Glass Gestures is paused for one.
+        if (com.shivam.glasslauncher.gestures.GestureGuard.isPaused(ctx)) return
         if (!Settings.canDrawOverlays(ctx)) return
         val c = OverlayController(ctx, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
         c.attach()

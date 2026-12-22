@@ -68,9 +68,17 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Picks up newly granted wallpaper access (Path B) or a wallpaper changed elsewhere.
         vm.refreshWallpaper()
-        com.shivam.glasslauncher.gestures.GlassGestureService.resumeAfterPaymentApp(this)
+        window.decorView.removeCallbacks(resumeGestures)
+        window.decorView.postDelayed(resumeGestures, com.shivam.glasslauncher.gestures.GlassGestureService.resumeDelay())
         // Give a normal (re)bind a moment before treating the service as dead.
         window.decorView.postDelayed({ com.shivam.glasslauncher.gestures.GestureGuard.ensureRunning(this) }, 2_000)
+    }
+
+    /** Only if Home is still in front: see [com.shivam.glasslauncher.gestures.GlassGestureService.resumeDelay]. */
+    private val resumeGestures = Runnable {
+        if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) {
+            com.shivam.glasslauncher.gestures.GlassGestureService.resumeAfterPaymentApp(this)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

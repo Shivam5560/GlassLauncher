@@ -116,6 +116,15 @@ class GlassWallpapers(private val context: Context) {
         return newId
     }
 
+    /** The files behind My Wallpapers, for a backup. Blocking. */
+    fun exportUser(): Map<String, ByteArray> = userDir.listFiles().orEmpty().filter { it.isFile }.associate { it.name to it.readBytes() }
+
+    /** Adds the files of [exportUser] back, next to any already there. Blocking. */
+    fun importUser(files: Map<String, ByteArray>) {
+        files.forEach { (name, bytes) -> if (UserWallpaperNames.isUser(name) && name.endsWith(".webp") && !name.contains('/')) File(userDir, name).writeBytes(bytes) }
+        userCache = null
+    }
+
     fun remove(id: String) {
         if (!UserWallpaperNames.isUser(id)) return
         userDir.listFiles { f -> f.name.startsWith("${id}_") }?.forEach { it.delete() }

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-private val Context.widgetStore: DataStore<Preferences> by preferencesDataStore(name = "widget_prefs")
+internal val Context.widgetStore: DataStore<Preferences> by preferencesDataStore(name = "widget_prefs")
 
 /** Where the weather widget gets its location: the phone's coarse location or a picked city. */
 enum class WeatherLocationMode { DEVICE, CITY }

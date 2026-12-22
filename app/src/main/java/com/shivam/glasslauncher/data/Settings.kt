@@ -62,6 +62,7 @@ val PAYMENT_APPS = setOf(
     "com.sbi.upi", "com.snapwork.hdfc", "com.csam.icici.bank.imobile", "com.axis.mobile", "com.msf.kbank.mobile",
     "com.bankofbaroda.mconnect", "com.fss.pnbone", "com.canarabank.mobility", "com.unionbank.ebanking",
     "com.idfcfirstbank.optimus", "com.yesbank", "com.freecharge.android", "money.super.payments",
+    "in.gokiwi.kiwitpap",
 )
 
 /** Which drawer category opens first (Settings → App drawer). */

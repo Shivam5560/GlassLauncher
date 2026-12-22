@@ -26,11 +26,14 @@ import com.shivam.glasslauncher.ui.glass.GlassBubbleView
 import com.shivam.glasslauncher.ui.glass.GlassPillView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
@@ -78,9 +81,9 @@ class GlassGestureService : AccessibilityService() {
         overlays = OverlayRuntime.attachAccessibility(this)
         contentResolver.registerContentObserver(Settings.Global.getUriFor("force_fsg_nav_bar"), false, navObserver)
         // No window-state event arrives for the app already in front (e.g. Glass home after an update).
-        rootInActiveWindow?.packageName?.toString()?.let {
-            foregroundPackage = it
-            overlays?.onForegroundApp(it, false)
+        scope.launch {
+            val pkg = withContext(Dispatchers.IO) { runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() }
+            if (pkg != null && foregroundPackage == null) onForeground(pkg)
         }
         val repo = SettingsRepository(applicationContext, scope)
         scope.launch {
@@ -127,39 +130,78 @@ class GlassGestureService : AccessibilityService() {
                     packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
                     true
                 } catch (e: Exception) { false }
-                if (isActivity && pkg != foregroundPackage) {
-                    foregroundPackage = pkg
-                    if (pkg in config.pauseForApps && pauseForPaymentApp(this)) return
-                    overlays?.onForegroundApp(pkg, pkg in config.excludedApps)
-                }
+                if (isActivity) onForeground(pkg)
             }
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
-                val ws = try { windows } catch (e: Exception) { emptyList() }
-                overlays?.refreshLocked()
-                keyboardUp = ws.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-                // HyperOS skips the window-state event when Recents' "clear all" drops back to home, so the
-                // app in front is also read from the active app window (only when that window changes).
-                val app = ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }
-                if (app != null && app.id != activeAppWindow) {
-                    activeAppWindow = app.id
-                    val pkg = try { app.root?.packageName?.toString() } catch (e: Exception) { null }
-                    if (pkg != null && pkg != foregroundPackage) {
-                        foregroundPackage = pkg
-                        if (pkg in config.pauseForApps && pauseForPaymentApp(this)) return
-                        overlays?.onForegroundApp(pkg, pkg in config.excludedApps)
-                    }
-                }
-                // The status bar is a short TYPE_SYSTEM window at the top (the shade is full height).
-                val bounds = Rect()
-                overlays?.onStatusBar(ws.any {
-                    it.type == AccessibilityWindowInfo.TYPE_SYSTEM &&
-                        bounds.also(it::getBoundsInScreen).top <= 0 && bounds.height() in 1..dp(80f).toInt()
-                })
-                val screenH = resources.displayMetrics.heightPixels
-                if (ws.any { it.type == AccessibilityWindowInfo.TYPE_SYSTEM && bounds.also(it::getBoundsInScreen).top <= 0 && bounds.height() > screenH / 2 }) {
-                    overlays?.onSystemShade()
+                if (event.windowChanges and APP_SWITCH_CHANGES != 0) watchFront()
+                // The rest can wait: one pass per 100 ms however many windows move.
+                if (!windowsQueued) {
+                    windowsQueued = true
+                    main.postDelayed(windowsPass, 100)
                 }
             }
+        }
+    }
+
+    /** The app in front changed. Payment apps switch the service off at once. */
+    private fun onForeground(pkg: String) {
+        if (pkg == foregroundPackage) return
+        foregroundPackage = pkg
+        if (pkg in config.pauseForApps && pauseForPaymentApp(this)) return
+        overlays?.onForegroundApp(pkg, pkg in config.excludedApps)
+        updatePause()
+    }
+
+    private var frontJob: Job? = null
+    private var watchFrontUntil = 0L
+
+    /**
+     * A payment app opened from another app has to be seen before its own start-up code looks for
+     * accessibility services, and its window-state event only comes after that. Usage events name it
+     * as soon as Android resumes it, so they are read closely for a second after windows change.
+     */
+    private fun watchFront() {
+        watchFrontUntil = SystemClock.uptimeMillis() + 1_000
+        if (frontJob?.isActive == true || config.pauseForApps.isEmpty() || !GestureGuard.canSeeForeground(this)) return
+        frontJob = scope.launch {
+            while (SystemClock.uptimeMillis() < watchFrontUntil) {
+                withContext(Dispatchers.IO) { runCatching { GestureGuard.foregroundPackage(this@GlassGestureService, 5_000) }.getOrNull() }
+                    ?.let(::onForeground)
+                delay(40)
+            }
+        }
+    }
+
+    private var windowsQueued = false
+    private val windowsPass = Runnable {
+        windowsQueued = false
+        if (instance === this) onWindowsSettled()
+    }
+
+    private fun onWindowsSettled() {
+        val ws = try { windows } catch (e: Exception) { emptyList() }
+        overlays?.refreshLocked()
+        keyboardUp = ws.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        // HyperOS skips the window-state event when Recents' "clear all" drops back to home, so the
+        // app in front is also read from the active app window (only when that window changes).
+        val app = ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }
+        if (app != null && app.id != activeAppWindow) {
+            activeAppWindow = app.id
+            // Off the main thread: the app itself answers this call, up to 5 s late while it is starting.
+            scope.launch {
+                val pkg = withContext(Dispatchers.IO) { runCatching { app.root?.packageName?.toString() }.getOrNull() }
+                if (pkg != null && app.id == activeAppWindow) onForeground(pkg)
+            }
+        }
+        // The status bar is a short TYPE_SYSTEM window at the top (the shade is full height).
+        val bounds = Rect()
+        overlays?.onStatusBar(ws.any {
+            it.type == AccessibilityWindowInfo.TYPE_SYSTEM &&
+                bounds.also(it::getBoundsInScreen).top <= 0 && bounds.height() in 1..dp(80f).toInt()
+        })
+        val screenH = resources.displayMetrics.heightPixels
+        if (ws.any { it.type == AccessibilityWindowInfo.TYPE_SYSTEM && bounds.also(it::getBoundsInScreen).top <= 0 && bounds.height() > screenH / 2 }) {
+            overlays?.onSystemShade()
         }
         updatePause()
     }
@@ -244,7 +286,9 @@ class GlassGestureService : AccessibilityService() {
 
     private fun removeAll() {
         listOf(bottomZone, leftZone, rightZone, pill, leftBubble, rightBubble).forEach { v ->
-            if (v != null) try { wm.removeView(v) } catch (_: Exception) { }
+            // Immediate: a plain removeView finishes in a later message, which never runs once onDestroy has
+            // quit this thread. Every payment pause then leaked six windows with their GPU buffers.
+            if (v != null) try { wm.removeViewImmediate(v) } catch (_: Exception) { }
         }
         bottomZone = null; leftZone = null; rightZone = null; pill = null; leftBubble = null; rightBubble = null
     }
@@ -425,6 +469,8 @@ class GlassGestureService : AccessibilityService() {
             private set
 
         private const val PAUSE_PREFS = "gesture_pause"
+        private const val APP_SWITCH_CHANGES = AccessibilityEvent.WINDOWS_CHANGE_ADDED or AccessibilityEvent.WINDOWS_CHANGE_REMOVED or
+            AccessibilityEvent.WINDOWS_CHANGE_ACTIVE or AccessibilityEvent.WINDOWS_CHANGE_FOCUSED
 
         /**
          * UPI and bank apps refuse to open while a screen-reading accessibility service is on, so the
@@ -434,16 +480,36 @@ class GlassGestureService : AccessibilityService() {
          */
         fun pauseForPaymentApp(context: Context): Boolean {
             if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+            val service = instance
+            if (service != null) {
+                pausedAt = SystemClock.uptimeMillis()
+                // apply, not commit: no disk write may come before disableSelf, the app is already starting.
+                context.getSharedPreferences(PAUSE_PREFS, Context.MODE_PRIVATE).edit().putBoolean("paused", true).apply()
+                // Else navObserver sees the 0 and hides the buttons again: no navigation at all.
+                service.contentResolver.unregisterContentObserver(service.navObserver)
+                service.disableSelf()
+                try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
+            }
             pauseAdBlocking(context)
-            val service = instance ?: return false
-            context.getSharedPreferences(PAUSE_PREFS, Context.MODE_PRIVATE).edit().putBoolean("paused", true).commit()
-            // Else navObserver sees the 0 and hides the buttons again before disableSelf lands: no navigation at all.
-            service.contentResolver.unregisterContentObserver(service.navObserver)
-            try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
-            service.disableSelf()
+            if (service == null) return false
             GestureGuard.watchPaymentExit(context)
             return true
         }
+
+        /** Call when Glass itself is about to open [packageName] (icon, shortcut, notification). */
+        fun pauseIfPaymentApp(context: Context, packageName: String) {
+            val apps = com.shivam.glasslauncher.GlassApp.from(context).settings.state.value?.gestures?.pauseForApps ?: return
+            if (packageName in apps) pauseForPaymentApp(context)
+        }
+
+        @Volatile private var pausedAt = 0L
+
+        /**
+         * How long Home should wait before undoing a pause. The navigation change recreates Home while the
+         * payment app opens over it, and that passes through onResume: resuming there switched the service
+         * back on under the payment app.
+         */
+        fun resumeDelay(): Long = if (pausedAt == 0L) 0 else (pausedAt + 1_000 - SystemClock.uptimeMillis()).coerceAtLeast(0)
 
         /**
          * Private DNS ad blocking (e.g. AdGuard) breaks some of these apps at launch: while one is open

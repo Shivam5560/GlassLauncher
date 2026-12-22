@@ -40,6 +40,7 @@ class BackupCodecTest {
             ),
         ),
         customIcons = mapOf("abc.png" to byteArrayOf(-119, 80, 78, 71, 0, 1, 2, 3)),
+        wallpapers = mapOf("user-1-Sea_light.webp" to byteArrayOf(82, 73, 70, 70, 0, -1)),
     )
 
     @Test
@@ -50,6 +51,7 @@ class BackupCodecTest {
         assertEquals(sample.files, back.files)
         assertEquals(sample.prefs, back.prefs)
         assertArrayEquals(sample.customIcons["abc.png"], back.customIcons["abc.png"])
+        assertEquals(sample, back)
         assertEquals(sample, back)
         // Types survive (a Float must not come back as Double, an Int not as Long).
         val prefs = back.prefs.getValue("settings").associate { it.name to it.value }
