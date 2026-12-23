@@ -376,7 +376,7 @@ private fun DrawerSettingsScreen(nav: SettingsNav, settings: LauncherSettings) {
             GlassListGroup(title = "Launch view") {
                 DrawerLaunchView.entries.forEach { v ->
                     GlassRow(v.title, onClick = { app.settings.setDrawerLaunchView(v) }, showChevron = false) {
-                        if (settings.drawerLaunchView == v) GlassIcon(GlassIcons.Check, size = 18.dp, tint = currentAccent())
+                        if (settings.drawerLaunchView == v) GlassIcon(GlassIcons.Check, size = 20.dp)
                     }
                 }
             }
@@ -399,7 +399,7 @@ private fun DrawerSettingsScreen(nav: SettingsNav, settings: LauncherSettings) {
             GlassListGroup(title = "Sorting") {
                 DrawerSort.entries.forEach { s ->
                     GlassRow(s.title, onClick = { app.layout.update { it.copy(drawer = DrawerOps.setSort(it.drawer, s)) } }, showChevron = false) {
-                        if (drawer.sort == s) GlassIcon(GlassIcons.Check, size = 18.dp, tint = currentAccent())
+                        if (drawer.sort == s) GlassIcon(GlassIcons.Check, size = 20.dp)
                     }
                 }
             }

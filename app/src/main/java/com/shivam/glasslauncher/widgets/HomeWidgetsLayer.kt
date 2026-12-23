@@ -48,6 +48,8 @@ import com.shivam.glasslauncher.ui.home.IconLabel
 import com.shivam.glasslauncher.ui.home.LabelGap
 import com.shivam.glasslauncher.ui.home.RemoveBadge
 import com.shivam.glasslauncher.ui.home.WidgetInsets
+import com.shivam.glasslauncher.ui.home.LocalPieces
+import com.shivam.glasslauncher.ui.home.arrive
 import com.shivam.glasslauncher.ui.home.jiggleRotation
 
 /**
@@ -70,7 +72,7 @@ fun BoxScope.HomeWidgetsLayer(
     ui.cellWidthDp = cellW.value
     ui.cellHeightDp = cellH.value
     val state by ui.repo.state.collectAsState()
-    widgets.forEach { w ->
+    widgets.take(LocalPieces.current.intValue - 1).forEach { w ->
         key(w.id) {
             val inst = state?.instances?.get(w.id)
             HomeWidgetFrame(page, w, inst, widgets, cellW, cellH, ui, editMode, insets, labelSize)
@@ -158,6 +160,7 @@ private fun HomeWidgetFrame(
                     alpha = 0.92f
                 }
                 rotationZ = rotation * 0.5f
+                arrive((rect.col * 2f + rect.w) / GRID_COLUMNS - 1f, (rect.row * 2f + rect.h) / GRID_ROWS - 1f)
             }
             .padding(insets.side, insets.top, insets.side, bottomInset)
             .onGloballyPositioned { coords[0] = it }

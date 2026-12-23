@@ -110,9 +110,26 @@ class GlassBubbleView(context: Context, private val fromLeft: Boolean) : GlassSh
     }
     private val chevronPath = Path()
 
+    // As tall as the screen and nearly always empty: at rest it is gone, and its window holds no memory.
+    private val rest = Runnable { visibility = GONE }
+    init { visibility = GONE }
+
     /** 0..1 progress of the swipe towards the trigger threshold (can exceed 1). */
     var progress = 0f
-        set(value) { if (field != value) { field = value; invalidate() } }
+        set(value) {
+            if (field == value) return
+            field = value
+            removeCallbacks(rest)
+            if (value > 0f) visibility = VISIBLE else postDelayed(rest, 2_000)
+            invalidate()
+        }
+    /** Comes and goes unseen. */
+    fun blink() {
+        if (progress > 0f) return
+        visibility = VISIBLE
+        removeCallbacks(rest)
+        postDelayed(rest, 100)
+    }
     /** Vertical centre in this view's coordinates. */
     var centerY = 0f
         set(value) { if (field != value) { field = value; invalidate() } }

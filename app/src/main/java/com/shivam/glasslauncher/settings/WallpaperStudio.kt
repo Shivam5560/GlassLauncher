@@ -121,6 +121,8 @@ internal fun WallpaperDetailScreen(nav: SettingsNav, id: String, toast: GlassToa
     val saved = if (p.wallpaperId == id) p.wallpaperEdit else WallpaperEdit(focusX = w.focusX, focusY = w.focusY)
     var dark by rememberSaveable(id) { mutableStateOf(if (p.wallpaperId == id) p.wallpaperApplied == "dark" else night) }
     var auto by rememberSaveable(id) { mutableStateOf(p.wallpaperAutoDark) }
+    var day by rememberSaveable(id) { mutableStateOf(p.wallpaperId == id && p.wallpaperFollowDay) }
+    var part by rememberSaveable(id) { mutableStateOf(DayPart.of(p.wallpaperApplied) ?: DayPart.Day) }
     var lockToo by rememberSaveable(id) { mutableStateOf(p.wallpaperLockToo) }
     var zoom by rememberSaveable(id) { mutableFloatStateOf(saved.zoom) }
     var x by rememberSaveable(id) { mutableFloatStateOf(saved.focusX) }
@@ -131,10 +133,10 @@ internal fun WallpaperDetailScreen(nav: SettingsNav, id: String, toast: GlassToa
     var busy by remember { mutableStateOf(false) }
     val edit = WallpaperEdit(zoom, x, y, dim, warmth)
     // With Auto on, both preview and apply use the current system variant.
-    val mode = if (if (auto) night else dark) "dark" else "light"
+    val mode = if (day) part.key else if (if (auto) night else dark) "dark" else "light"
     val preview by produceState<Bitmap?>(null, id, mode) {
         value = null
-        value = withContext(Dispatchers.IO) { app.polish.wallpapers.loadPreview(id, mode) }
+        value = withContext(Dispatchers.IO) { app.polish.loadPreview(id, mode) }
     }
     ScreenScaffold(w.name, nav, w.category) {
         item { WallpaperStudioPreview(preview, edit, showHome) }
@@ -143,9 +145,11 @@ internal fun WallpaperDetailScreen(nav: SettingsNav, id: String, toast: GlassToa
                 GlassSwitchRow("Preview home layout", showHome, { showHome = it }, "Your icons and built-in widgets. Stacks and other apps’ widgets show their placement.")
                 GlassSwitchRow("Favorite", id in p.wallpaperFavorites, { app.polish.settings.toggleWallpaperFavorite(id) })
                 Column(Modifier.padding(12.dp)) {
-                    GlassSegmented(listOf("Light", "Dark"), if (mode == "dark") 1 else 0, { dark = it == 1; auto = false })
+                    if (day) GlassSegmented(DayPart.entries.map { it.title }, part.ordinal, { part = DayPart.entries[it] })
+                    else GlassSegmented(listOf("Light", "Dark"), if (mode == "dark") 1 else 0, { dark = it == 1; auto = false })
                 }
-                GlassSwitchRow("Auto light/dark", auto, { auto = it }, "Follows the system theme, including this preview")
+                GlassSwitchRow("Follow the day", day, { day = it; if (it) auto = false }, "Dawn, day, sunset and night. It changes while the screen is off")
+                GlassSwitchRow("Auto light/dark", auto, { auto = it; if (it) day = false }, "Follows the system theme, including this preview")
                 GlassSwitchRow("Also set lock screen", lockToo, { lockToo = it })
             }
         }
@@ -185,10 +189,10 @@ internal fun WallpaperDetailScreen(nav: SettingsNav, id: String, toast: GlassToa
                 prominent = true, modifier = Modifier.fillMaxWidth().testTag("apply-wallpaper"), onClick = {
                     busy = true
                     // Application scope survives navigation; all values are captured for this transaction.
-                    val selectedMode = mode; val selectedEdit = edit; val selectedAuto = auto; val selectedLock = lockToo
+                    val selectedMode = mode; val selectedEdit = edit; val selectedAuto = auto; val selectedLock = lockToo; val selectedDay = day
                     app.scope.launch {
                         try {
-                            val result = app.polish.applyWallpaper(id, selectedMode, selectedLock, selectedAuto, selectedEdit)
+                            val result = app.polish.applyWallpaper(id, app.polish.wallpaperVersion(selectedDay, false, selectedMode), selectedLock, selectedAuto, selectedEdit, selectedDay)
                             toast.show(if (result.isSuccess) "Wallpaper applied" else "Couldn't apply wallpaper. Please try again.")
                         } finally { busy = false }
                     }

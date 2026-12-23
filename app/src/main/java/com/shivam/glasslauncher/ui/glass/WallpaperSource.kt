@@ -65,6 +65,12 @@ class WallpaperSource(private val context: Context, private val scope: Coroutine
             return if (n == 0) globalLuminance else sum / n
         }
 
+        /** Luminance where the wallpaper is brightest between [top] and [bottom], as shares of the screen's height. */
+        fun brightest(top: Float, bottom: Float): Float = (0 until gridW).maxOfOrNull {
+            val x = (it + 0.5f) * screenWidth / gridW
+            luminance(x, top * screenHeight, x, bottom * screenHeight)
+        } ?: globalLuminance
+
         companion object {
             val EMPTY = Snapshot(null, 1f, 0, 0, null, 0, 0, 0.3f, WallpaperPath.None)
         }

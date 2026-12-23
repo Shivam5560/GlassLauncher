@@ -49,6 +49,9 @@ android {
             matchingFallbacks += listOf("release")
         }
     }
+    // Read straight from the APK. Compressed, every weight of a font unpacked its own copy into the Java heap: with
+    // Inter that reached 220 MB, and Android closed Home to get some of it back.
+    androidResources { noCompress += "ttf" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

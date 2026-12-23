@@ -112,16 +112,15 @@ half4 main(float2 p) {
 """
     }
 
-    @Volatile private var effectBroken = false
     @Volatile private var paintBroken = false
 
     val isSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-    /** Lens shader with a `content` input for RenderEffect use, or null if unsupported/failed. */
-    fun createEffectShader(): RuntimeShader? {
-        if (!isSupported || effectBroken) return null
-        return create(true).also { if (it == null) effectBroken = true }
-    }
+    /**
+     * Lens shader with a `content` input for RenderEffect use, or null if unsupported/failed. One for all panels:
+     * compiling it takes about a millisecond, and a RenderEffect copies the uniforms when it is made. Main thread only.
+     */
+    val effectShader: RuntimeShader? by lazy { create(true) }
 
     /** Self-contained shader for Paint use (no backdrop), or null if unsupported/failed. */
     fun createPaintShader(): RuntimeShader? {

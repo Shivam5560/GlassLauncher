@@ -89,8 +89,12 @@ private data class VariableFont(val res: Int, override val weight: FontWeight, v
     override val style get() = FontStyle.Normal
 
     private object Loader : TypefaceLoader {
+        /** Compose keeps few, and every window its own; Android's text renderer never lets go of one that was made. */
+        private val made = android.util.LruCache<VariableFont, android.graphics.Typeface>(64)
+
         override fun loadBlocking(context: Context, font: AndroidFont): android.graphics.Typeface {
             font as VariableFont
+            made.get(font)?.let { return it }
             val drawn = (font.weight.weight + font.shift).coerceIn(1, 1000)
             val source = when {
                 font.file != null -> android.graphics.fonts.Font.Builder(java.io.File(font.file))
@@ -103,7 +107,7 @@ private data class VariableFont(val res: Int, override val weight: FontWeight, v
                 return android.graphics.Typeface.SANS_SERIF // The user's file is gone or damaged.
             }
             return android.graphics.Typeface.CustomFallbackBuilder(android.graphics.fonts.FontFamily.Builder(built).build())
-                .setStyle(built.style).setSystemFallback("sans-serif").build()
+                .setStyle(built.style).setSystemFallback("sans-serif").build().also { made.put(font, it) }
         }
         override suspend fun awaitLoad(context: Context, font: AndroidFont) = loadBlocking(context, font)
     }

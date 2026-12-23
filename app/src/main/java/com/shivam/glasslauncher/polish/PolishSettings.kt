@@ -45,8 +45,10 @@ data class PolishSettings(
     /** Bundled Glass wallpaper currently set through the picker, or null. */
     val wallpaperId: String? = null,
     val wallpaperAutoDark: Boolean = true,
+    /** Dawn, day, sunset and night colours by the hour, instead of light and dark by the theme. */
+    val wallpaperFollowDay: Boolean = false,
     val wallpaperLockToo: Boolean = false,
-    /** "light" / "dark": which version of [wallpaperId] is on screen now. */
+    /** "light", "dark" or a [DayPart.key]: which version of [wallpaperId] is on screen now. */
     val wallpaperApplied: String? = null,
     /** WallpaperManager id of the wallpaper we set; auto-switching stops if the user changes it elsewhere. */
     val wallpaperSystemId: Int = 0,
@@ -74,6 +76,7 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
         val numberShift = intPreferencesKey("number_font_shift")
         val wallpaper = stringPreferencesKey("wallpaper_id")
         val wallpaperAuto = booleanPreferencesKey("wallpaper_auto_dark")
+        val wallpaperDay = booleanPreferencesKey("wallpaper_follow_day")
         val wallpaperLock = booleanPreferencesKey("wallpaper_lock_too")
         val wallpaperApplied = stringPreferencesKey("wallpaper_applied")
         val wallpaperSystemId = intPreferencesKey("wallpaper_system_id")
@@ -93,6 +96,7 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
             numberShift = p[K.numberShift] ?: 0,
             wallpaperId = p[K.wallpaper],
             wallpaperAutoDark = p[K.wallpaperAuto] ?: d.wallpaperAutoDark,
+            wallpaperFollowDay = p[K.wallpaperDay] ?: false,
             wallpaperLockToo = p[K.wallpaperLock] ?: d.wallpaperLockToo,
             wallpaperApplied = p[K.wallpaperApplied],
             wallpaperSystemId = p[K.wallpaperSystemId] ?: 0,
@@ -125,7 +129,7 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
 
     /** Await one transaction: auto switching never observes a half-applied selection. */
     suspend fun setWallpaperApplied(id: String?, mode: String?, systemId: Int, lockToo: Boolean,
-        auto: Boolean? = null, adjustment: WallpaperEdit? = null) {
+        auto: Boolean? = null, adjustment: WallpaperEdit? = null, day: Boolean? = null) {
         context.polishStore.edit {
             if (id == null) {
                 it.remove(K.wallpaper); it.remove(K.wallpaperApplied); it.remove(K.wallpaperSystemId)
@@ -136,6 +140,7 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
                 it[K.wallpaperLock] = lockToo
             }
             auto?.let { value -> it[K.wallpaperAuto] = value }
+            day?.let { value -> it[K.wallpaperDay] = value }
             adjustment?.normalized()?.let { e ->
                 it[K.zoom] = e.zoom; it[K.x] = e.focusX; it[K.y] = e.focusY
                 it[K.dim] = e.dim; it[K.warmth] = e.warmth

@@ -56,7 +56,7 @@ internal object LookKeys {
     private val floats = mapOf(
         "glass_blur" to 0f..80f, "glass_tint_opacity" to 0f..1f, "glass_edge" to 0f..2f, "glass_refraction" to 0f..2f, "glass_rim" to 0f..80f,
         "glass_chroma" to 0f..2f, "glass_widget_radius" to 0f..80f, "glass_app_widget_opacity" to 0f..1f,
-        "ap_icon_scale" to 0.5f..1.6f, "ap_dock_scale" to 0.5f..1.6f, "ap_label_size" to 6f..24f, "clock_weight" to 1f..60f,
+        "ap_icon_scale" to 0.5f..1.6f, "ap_dock_scale" to 0.5f..1.6f, "ap_label_size" to 6f..24f, "clock_weight" to 1f..60f, "home_clock_weight" to 1f..60f,
     )
     private val kinds = mapOf(
         "settings" to mapOf(
@@ -66,7 +66,7 @@ internal object LookKeys {
             "s" to "glass_variant glass_tone glass_roles glass_preset icon_pack ap_icon_shape",
         ),
         "polish" to mapOf("i" to "tinted_icon_color manual_accent manual_tint font_shift number_font_shift", "s" to "icon_style theme_source font_id number_font_id"),
-        "overlays" to mapOf("f" to "clock_weight", "s" to "clock_shape clock_color"),
+        "overlays" to mapOf("f" to "clock_weight home_clock_weight", "s" to "clock_shape clock_color home_clock_shape home_clock_color"),
     ).mapValues { (_, byType) -> byType.flatMap { (type, names) -> names.split(' ').map { it to type } }.toMap() }
 
     val stores get() = kinds.keys
@@ -102,13 +102,13 @@ class Looks(private val app: GlassApp) {
 
     fun thumbnail(look: Look): Bitmap? = android.graphics.BitmapFactory.decodeFile(picture(look).path)
 
-    /** Keeps the current look. False: without the wallpaper, which can't be read. */
-    suspend fun save(name: String): Boolean = io {
+    /** Keeps the current look with a [picture] of the Home Screen. False: without the wallpaper, which can't be read. */
+    suspend fun save(name: String, picture: Bitmap?): Boolean = io {
         val look = Look.of(name, System.currentTimeMillis())
-        val small = java.io.ByteArrayOutputStream().also { draw().compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, it) }.toByteArray()
+        val small = java.io.ByteArrayOutputStream().also { (picture ?: draw()).compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, it) }.toByteArray()
         val data = capture().let { it.copy(wallpapers = it.wallpapers + (PICTURE to small)) }
         write(file(look), data)
-        picture(look).writeBytes(small)
+        this.picture(look).writeBytes(small)
         WALLPAPER in data.files
     }
 
@@ -189,7 +189,7 @@ class Looks(private val app: GlassApp) {
             p = app.polish.settings.flow.first()
         }
         val e = p.wallpaperEdit
-        return JSONObject().put("id", p.wallpaperId).put("mode", p.wallpaperApplied ?: "light").put("lock", p.wallpaperLockToo).put("auto", p.wallpaperAutoDark)
+        return JSONObject().put("id", p.wallpaperId).put("mode", p.wallpaperApplied ?: "light").put("lock", p.wallpaperLockToo).put("auto", p.wallpaperAutoDark).put("day", p.wallpaperFollowDay)
             .put("zoom", e.zoom.toDouble()).put("x", e.focusX.toDouble()).put("y", e.focusY.toDouble()).put("dim", e.dim.toDouble()).put("warmth", e.warmth.toDouble())
     }
 
@@ -228,16 +228,17 @@ class Looks(private val app: GlassApp) {
     private suspend fun putUp(w: JSONObject): Boolean {
         val id = w.getString("id")
         val auto = w.optBoolean("auto")
-        val mode = if (auto) (if (app.polish.night.value) "dark" else "light") else w.optString("mode", "light")
+        val day = w.optBoolean("day")
+        val mode = app.polish.wallpaperVersion(day, auto, w.optString("mode", "light"))
         fun f(key: String, d: Double) = w.optDouble(key, d).toFloat()
         val edit = WallpaperEdit(f("zoom", 1.0), f("x", 0.5), f("y", 0.5), f("dim", 0.0), f("warmth", 0.0)).normalized()
         val now = app.polish.settings.flow.first()
         // Setting it again would only make the screen flash.
-        if (now.wallpaperId == id && now.wallpaperApplied == mode && now.wallpaperEdit == edit && now.wallpaperSystemId == app.wallpaper.currentWallpaperId()) return true
-        return app.polish.applyWallpaper(id, mode, w.optBoolean("lock", true), auto, edit).isSuccess
+        if (now.wallpaperId == id && now.wallpaperApplied == mode && now.wallpaperEdit == edit && now.wallpaperFollowDay == day && now.wallpaperSystemId == app.wallpaper.currentWallpaperId()) return true
+        return app.polish.applyWallpaper(id, mode, w.optBoolean("lock", true), auto, edit, day).isSuccess
     }
 
-    /** The home screen in small: the wallpaper and the first apps in their icons. */
+    /** For a look saved without a picture: the wallpaper and the first apps in their icons. */
     private suspend fun draw(): Bitmap {
         val w = 270
         val h = 585

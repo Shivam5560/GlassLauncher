@@ -481,9 +481,10 @@ private const val NightMs = 140
  * Notification Centre's clock on the lock screen. HyperOS's own clock can't be moved or resized, so the same
  * [wallpaper] is drawn over it, fading out below the status bar and behind the cards. Like iOS's it is bright
  * while it is alone, and leaves upwards when the cards need its place; the time then stands in the status bar.
+ * [shade] is how much black the row of widgets needs behind it to be read on this wallpaper.
  */
 @Composable
-fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.ImageBitmap, awake: Boolean) {
+fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.ImageBitmap, awake: Boolean, shade: Float) {
     val screen = androidx.compose.ui.platform.LocalContext.current.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
     val full = ClockTop + ClockCompact + ClockStretch + ClockBottomGap
     val end = full + 74.dp
@@ -538,6 +539,14 @@ fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.
             awake, bright = { 1f - reveal.shown }, small = small,
         ) { ControlsHandle() }
         val prefs by com.shivam.glasslauncher.overlay.OverlayPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState()
+        // It comes and goes over a long way, so that no edge of it is seen.
+        if (prefs.lockWidgets && shade > 0f) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val black = Color.Black.copy(alpha = shade)
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                0.70f to Color.Transparent, 0.765f to black.copy(alpha = shade * 0.45f), LockListBottom + 0.01f to black, LockWidgetsBottom to black,
+                0.905f to black.copy(alpha = shade * 0.45f), 0.97f to Color.Transparent,
+            ), alpha = 1f - night.value)
+        }
         if (prefs.lockWidgets) LockWidgets(awake, Modifier.graphicsLayer { alpha = 1f - night.value }.align(Alignment.BottomCenter).padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) { (screen.height() * (1f - LockWidgetsBottom)).toDp() }))
     }
 }
@@ -599,15 +608,20 @@ fun LockScreenNotifications(
     val unlock = remember { UnlockSwipe(moved = { reveal.used }) { UnlockAndOpenActivity.start(host.context, null) } }
     fun androidx.compose.foundation.lazy.LazyListScope.cards(prefix: String, stacks: List<NotifStack>) =
         stackCards(prefix, stacks, entries, listState, springs, host, locked = true, onExpand = { id, open -> expanded = if (open) expanded + id else expanded - id }) { index -> rising(index + 1) }
+    // Cards rise from below their place: the window reaches down there, too, but takes no touches there. The fingerprint
+    // sensor and the system's buttons stay free. Before Android 13 it can't say so and ends with the cards' place.
+    val view = androidx.compose.ui.platform.LocalView.current
+    val tall = clock && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
     LazyColumn(
-        // The list reaches further down than the window, so the cards deep in the pile exist while the
-        // fingerprint sensor and the system's buttons below stay free to touch.
+        // The list reaches further down than the cards' place, so the ones deep in the pile exist.
         Modifier.fillMaxWidth().layout { list, limits ->
             val below = PileReach.roundToPx()
             val height = maxHeight.roundToPx() + below
             // Under Glass's clock always as tall: a few cards stand at the bottom, and none is cut off on its way there.
             val placed = list.measure(limits.copy(minHeight = if (clock) height else 0, maxHeight = height))
-            layout(placed.width, (placed.height - below).coerceAtLeast(0)) { placed.place(0, 0) }
+            val free = (placed.height - below).coerceAtLeast(0)
+            if (tall) view.rootSurfaceControl?.setTouchableRegion(android.graphics.Region(0, 0, placed.width, free))
+            layout(placed.width, if (tall) placed.height else free) { placed.place(0, 0) }
         }.nestedScroll(unlock).nestedScroll(reveal).nestedScroll(springs)
             // Under the status bar the window's top edge would cut the cards off: they fade out into it.
             .then(
@@ -657,7 +671,7 @@ internal class UnlockSwipe(private val distance: Float = 220f, private val moved
     }
 }
 
-/** Horizontal swipe that throws the card off screen, then calls [onDismiss]. */
+/** A long horizontal swipe or a short flick throws the card off screen, then calls [onDismiss]. */
 @Composable
 private fun SwipeToDismiss(onDismiss: () -> Unit, enabled: Boolean, content: @Composable () -> Unit) {
     val dismiss by rememberUpdatedState(onDismiss)
@@ -674,10 +688,14 @@ private fun SwipeToDismiss(onDismiss: () -> Unit, enabled: Boolean, content: @Co
             .graphicsLayer { alpha = 1f - (abs(offset.value) / width).coerceIn(0f, 1f) * 0.8f }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
+                val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                var moved = 0f
                 detectHorizontalDragGestures(
+                    onDragStart = { tracker.resetTracking(); moved = 0f },
                     onDragEnd = {
+                        val speed = tracker.calculateVelocity().x
                         scope.launch {
-                            if (abs(offset.value) > width * 0.35f) {
+                            if (abs(offset.value) > width * 0.35f || speed * offset.value > 0f && abs(speed) > 500.dp.toPx()) {
                                 // A spring keeps settling off-screen (~0.5 s of empty gap); a short tween hands off as soon as the card is gone.
                                 if (!reducedMotion) offset.animateTo(if (offset.value > 0) width * 1.1f else -width * 1.1f, androidx.compose.animation.core.tween(140))
                                 dismiss()
@@ -690,6 +708,9 @@ private fun SwipeToDismiss(onDismiss: () -> Unit, enabled: Boolean, content: @Co
                     onDragCancel = { scope.launch { if (reducedMotion) offset.snapTo(0f) else offset.animateTo(0f) } },
                 ) { change, dx ->
                     change.consume()
+                    // The card moves along under the finger: a position in it says nothing about speed.
+                    moved += dx
+                    tracker.addPosition(change.uptimeMillis, androidx.compose.ui.geometry.Offset(moved, 0f))
                     scope.launch { offset.snapTo(offset.value + dx) }
                 }
             },

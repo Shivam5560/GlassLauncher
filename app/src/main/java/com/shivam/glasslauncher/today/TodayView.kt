@@ -84,6 +84,7 @@ fun TodayView(widgets: WidgetUiState, editMode: Boolean, setEditMode: (Boolean) 
     val textColor = if (lightWallpaper) Color(0xFF1C1C1E) else Color.White
     val shadow = if (lightWallpaper) null else Shadow(Color(0x88000000), Offset(0f, 1f), 6f)
 
+    val built = rows.take(com.shivam.glasslauncher.ui.home.LocalPieces.current.intValue - 1)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val gap = 14.dp
         val side = 16.dp
@@ -94,7 +95,7 @@ fun TodayView(widgets: WidgetUiState, editMode: Boolean, setEditMode: (Boolean) 
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             item("date") { BigDate(textColor, shadow) }
-            items(rows, key = { it.key }) { row ->
+            items(built, key = { it.key }) { row ->
                 if (row.items.size == 2 || row.items.first().size == WidgetSize.SMALL) {
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         row.items.forEach { inst -> TodayItem(inst, order, widgets, editMode, small, small) }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import com.shivam.glasslauncher.overlay.controlcenter.ControlCenterPanel
@@ -37,7 +38,9 @@ import com.shivam.glasslauncher.overlay.notifications.LockSink
 import com.shivam.glasslauncher.overlay.notifications.LockSleepMs
 import com.shivam.glasslauncher.overlay.notifications.LockScreenClock
 import com.shivam.glasslauncher.overlay.notifications.LockScreenNotifications
+import com.shivam.glasslauncher.overlay.notifications.LockWidgetsBottom
 import com.shivam.glasslauncher.ui.glass.OverlayWallpaperBackdrop
+import com.shivam.glasslauncher.ui.glass.Contrast
 import com.shivam.glasslauncher.overlay.notifications.NotificationCenterPanel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +108,7 @@ class OverlayController(
         scope.launch { engine.ui.collect { island?.update(it) } }
         scope.launch { settingsFlow.map { it.island }.distinctUntilChanged().collect { island?.setSettings(it); updateHidden() } }
         scope.launch { engine.signals.locked.collect { locked = it; updateHidden(); updateLockScreen(); rebuildCorners(); armStandBy() } }
-        scope.launch { engine.signals.interactive.collect { screenInteractive = it; updateHidden(); updateLockScreen(); rebuildCorners(); armStandBy() } }
+        scope.launch { engine.signals.interactive.collect { screenInteractive = it; updateHidden(); updateLockScreen(); rebuildCorners(); armStandBy(); if (!it) warmPanel() } }
         if (accessibility != null) {
             standBy = StandByWindow(service, windowType)
             scope.launch { StandByWindow.showing.collect { updateHidden(); showLock() } }
@@ -386,7 +389,7 @@ class OverlayController(
             OverlayTheme {
                 val snap by wallpaper.collectAsState()
                 val awake by engine.signals.interactive.collectAsState()
-                snap.image?.let { LockScreenClock(lockReveal, it, awake) }
+                snap.image?.let { LockScreenClock(lockReveal, it, awake, shade = remember(snap) { Contrast.legibilityScrim(snap.brightest(LockListBottom, LockWidgetsBottom)) }) }
             }
         }.also { it.root.onOutsideTouch = touched; it.fade(false, now = true); it.show() }
         val params = ComposeOverlayWindow.params(
@@ -510,17 +513,23 @@ class OverlayController(
     }
 
     private fun rebuildCorners() {
-        removeCorners()
-        if (accessibility == null) return
         val s = settingsFlow.value
         // Keep the corners out of fullscreen games and video and the user's excluded apps.
-        if (!s.loaded || !screenInteractive || locked || fullscreen || gameInFront || excludedInFront) return
+        val on = accessibility != null && s.loaded && screenInteractive && !locked && !fullscreen && !gameInFront && !excludedInFront
         val width = (wm.currentWindowMetrics.bounds.width() * s.cornerWidth.coerceIn(0.1f, 0.45f)).toInt()
         val height = dp(s.cornerHeight.coerceIn(12f, 60f))
-        if (s.notificationCenter) leftCorner = addCorner(Gravity.TOP or Gravity.START, width, height, PanelKind.NotificationCenter)
+        leftCorner = corner(leftCorner, on && s.notificationCenter, Gravity.TOP or Gravity.START, width, height, PanelKind.NotificationCenter)
         // Top-right pull = HyperOS's own control centre. Apps get it natively; Glass home hides the status
         // bar, so there a corner zone asks for it (openPanel(ControlCenter) → quick settings).
-        if (s.controlCenter && homeInFront) rightCorner = addCorner(Gravity.TOP or Gravity.END, width, height, PanelKind.ControlCenter)
+        rightCorner = corner(rightCorner, on && s.controlCenter && homeInFront, Gravity.TOP or Gravity.END, width, height, PanelKind.ControlCenter)
+    }
+
+    /** The corner as it has to be now. One that fits stays: a new window costs a frame, and this runs as apps open and close. */
+    private fun corner(old: View?, on: Boolean, gravity: Int, w: Int, h: Int, kind: PanelKind): View? {
+        val at = old?.layoutParams
+        if (on && at != null && at.width == w && at.height == h) return old
+        old?.let { try { wm.removeViewImmediate(it) } catch (_: Exception) { } }
+        return if (on) addCorner(gravity, w, h, kind) else null
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -617,34 +626,47 @@ class OverlayController(
         shownKind = kind
         updateHidden()
         panelWindow?.let { w -> if (w.root.visibility != android.view.View.VISIBLE) setPanelShown(w, true) }
-        if (panelWindow == null) {
-            val params = ComposeOverlayWindow.params(
-                windowType,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_BLUR_BEHIND,
-                "GlassPanel",
-            ).apply {
-                @Suppress("DEPRECATION")
-                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                blurBehindRadius = 0
-            }
-            val c = controls ?: SystemControls(service).also { controls = it }
-            val w = ComposeOverlayWindow(service, params, onBack = { closePanel() }) {
-                OverlayTheme {
-                    when (shownKind) {
-                        PanelKind.ControlCenter -> ControlCenterPanel(host, c, panelProgress)
-                        PanelKind.NotificationCenter -> NotificationCenterPanel(host, panelProgress)
-                        null -> Unit
-                    }
+        if (panelWindow == null && !createPanel()) return
+        animatePanel(1f)
+    }
+
+    /** Building the panel took a 110 ms frame at the first pull after a start; with the screen off nobody waits for it. */
+    private fun warmPanel() {
+        if (accessibility == null || panelWindow != null || !settingsFlow.value.notificationCenter) return
+        shownKind = PanelKind.NotificationCenter
+        if (createPanel()) panelWindow?.let { setPanelShown(it, false) }
+    }
+
+    private fun createPanel(): Boolean {
+        val params = ComposeOverlayWindow.params(
+            windowType,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_BLUR_BEHIND,
+            "GlassPanel",
+        ).apply {
+            @Suppress("DEPRECATION")
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            blurBehindRadius = 0
+        }
+        val c = controls ?: SystemControls(service).also { controls = it }
+        val w = ComposeOverlayWindow(service, params, onBack = { closePanel() }) {
+            OverlayTheme {
+                when (shownKind) {
+                    PanelKind.ControlCenter -> ControlCenterPanel(host, c, panelProgress)
+                    PanelKind.NotificationCenter -> NotificationCenterPanel(host, panelProgress)
+                    null -> Unit
                 }
             }
-            if (!w.show()) return
-            panelWindow = w
-            // iOS keeps the Dynamic Island over Notification Centre.
-            island?.raise()
         }
-        animatePanel(1f)
+        if (!w.show()) return false
+        panelWindow = w
+        // Android may see the pull as a swipe for the status bar once this window is there. By default it then
+        // passes the finger on to that bar, and HyperOS's shade opened over ours.
+        w.root.windowInsetsController?.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        // iOS keeps the Dynamic Island over Notification Centre.
+        island?.raise()
+        return true
     }
 
     fun closePanel(immediate: Boolean = false) {

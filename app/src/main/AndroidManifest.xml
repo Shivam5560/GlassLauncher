@@ -174,6 +174,9 @@
                 android:resource="@xml/share_paths" />
         </provider>
 
+        <receiver
+            android:name=".polish.DayReceiver"
+            android:exported="false" />
         <service
             android:name=".gestures.GlassGestureService"
             android:exported="false"

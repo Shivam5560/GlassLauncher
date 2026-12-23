@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Keeps Glass Gestures alive, since without it there is no Home or Back:
@@ -28,6 +29,9 @@ import kotlinx.coroutines.launch
  * Needs WRITE_SECURE_SETTINGS; a service the user switched off (a clean onDestroy) is left alone.
  */
 object GestureGuard {
+
+    /** Android binds the service within this time after Glass starts, unless it has marked it as crashed. */
+    const val NORMAL_BIND_MS = 500L
 
     private var watch: Job? = null
     private var repair: Job? = null
@@ -42,13 +46,14 @@ object GestureGuard {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
                     Intent.ACTION_SCREEN_OFF -> if (!canSeeForeground(context)) GlassGestureService.resumeAfterPaymentApp(context)
-                    Intent.ACTION_USER_PRESENT -> { ensureRunning(context); BadgeStore.reconnect(context) }
+                    Intent.ACTION_USER_PRESENT -> { com.shivam.glasslauncher.ui.home.HomeArrival.unlocked(); ensureRunning(context); BadgeStore.reconnect(context) }
                 }
             }
         }, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         if (isPaused(app)) watchPaymentExit(app)
-        // Killed behind another app, Glass comes back without Home resuming. A normal start binds within this time.
-        app.scope.launch { delay(3_000); ensureRunning(app); BadgeStore.reconnect(app) }
+        // Killed behind another app, Glass comes back without Home resuming. A normal start binds within the first wait;
+        // one that takes longer is only bound anew.
+        app.scope.launch { delay(NORMAL_BIND_MS); ensureRunning(app); delay(2_500); BadgeStore.reconnect(app) }
     }
 
     /** Whether the user wants the service on. A force-stop removes it from Android's list without telling us. */
@@ -63,14 +68,14 @@ object GestureGuard {
         if (repair?.isActive == true || !isMissing(context)) return
         val app = GlassApp.from(context)
         repair = app.scope.launch {
-            repeat(5) {
+            repeat(6) { round ->
                 if (!isMissing(app)) return@launch
                 // The list without and then with us makes Android drop the "crashed" mark and bind again. It reads the
                 // list only after a write, in its own time: without a pause it finds us in it both times and does nothing.
                 list(app, on = false)
-                delay(500)
+                delay(if (round == 0) 150 else 500)
                 list(app, on = true)
-                delay(3_000)
+                withTimeoutOrNull(if (round == 0) 1_500 else 3_000) { while (GlassGestureService.instance == null) delay(50) }
             }
         }
     }

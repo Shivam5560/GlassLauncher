@@ -236,7 +236,7 @@ private fun FontScreen(nav: SettingsNav, toast: GlassToastState) {
         }
     }
     val tick: @Composable (Fonts.Entry) -> Unit = { f ->
-        if (picked == f.id) GlassIcon(GlassIcons.Check, size = 18.dp, tint = GlassColors.Accent)
+        if (picked == f.id) GlassIcon(GlassIcons.Check, size = 20.dp)
     }
     ScreenScaffold("Fonts", nav, subtitle = "One for names and text, another for big numbers in widgets.") {
         item { GlassSegmented(listOf("Text", "Numbers"), if (numbers) 1 else 0, { numbers = it == 1 }) }
@@ -279,7 +279,7 @@ private fun FontScreen(nav: SettingsNav, toast: GlassToastState) {
         item {
             GlassListGroup(title = "On this phone", footer = "The fonts that ship with Glass are open-licensed (SIL OFL 1.1). Text inside other apps keeps the phone's font.") {
                 if (numbers) GlassRow("Same as text", subtitle = Fonts.entry(p.fontId).name, onClick = { pick("") }, showChevron = false) {
-                    if (picked.isEmpty()) GlassIcon(GlassIcons.Check, size = 18.dp, tint = GlassColors.Accent)
+                    if (picked.isEmpty()) GlassIcon(GlassIcons.Check, size = 20.dp)
                 }
                 (own + Fonts.bundled).forEach { f ->
                     val family = remember(f.id) { Fonts.family(context, f.id, display = true) }
@@ -442,10 +442,10 @@ private fun IconEditScreen(nav: SettingsNav, appKey: String, toast: GlassToastSt
         item {
             GlassListGroup {
                 GlassRow("Default icon", subtitle = "Use the icon pack or the app's own icon", onClick = { app.polish.iconOverrides.set(appKey, null); toast.show("Icon reset") }, showChevron = false) {
-                    if (overrides[appKey] == null) GlassIcon(GlassIcons.Check, size = 18.dp, tint = GlassColors.Accent)
+                    if (overrides[appKey] == null) GlassIcon(GlassIcons.Check, size = 20.dp)
                 }
                 GlassRow("Choose from Photos", icon = GlassIcons.Plus, onClick = { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    if (overrides[appKey] is IconOverride.Custom) GlassIcon(GlassIcons.Check, size = 18.dp, tint = GlassColors.Accent)
+                    if (overrides[appKey] is IconOverride.Custom) GlassIcon(GlassIcons.Check, size = 20.dp)
                 }
             }
         }

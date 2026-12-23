@@ -149,7 +149,7 @@ object SystemChecks {
         val auto = autostart(context)
         val battery = ignoringBattery(context)
         val crossBlur = context.getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled
-        val shaderOk = LiquidGlassShader.createEffectShader() != null
+        val shaderOk = LiquidGlassShader.effectShader != null
         val contacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         val calls = context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val shortcuts = GlassApp.from(context).actions.hasShortcutAccess()

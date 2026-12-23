@@ -57,7 +57,7 @@ internal fun LockWidgets(awake: Boolean, modifier: Modifier) {
     @Composable
     fun lines(top: String, below: String) = Column(Modifier.widthIn(max = 130.dp)) {
         GlassText(top, style = big, color = Color.White, maxLines = 1)
-        GlassText(below, style = small, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+        GlassText(below, style = small, color = Color.White.copy(alpha = 0.92f), maxLines = 1)
     }
     Row(modifier.fillMaxWidth().height(50.dp).padding(horizontal = 30.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
         battery?.let { b ->

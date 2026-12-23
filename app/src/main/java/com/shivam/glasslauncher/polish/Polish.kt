@@ -2,8 +2,18 @@ package com.shivam.glasslauncher.polish
 
 import android.app.WallpaperColors
 import android.app.WallpaperManager
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
+import com.shivam.glasslauncher.widgets.WidgetPrefs
 import android.util.Log
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -29,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.ZonedDateTime
 
 /**
  * Phase 4 polish, wired up once from [GlassApp]: theme (default, from wallpaper, or the theme
@@ -115,51 +126,104 @@ class Polish(private val app: GlassApp) {
             }
         }
 
-        // Bundled wallpaper: follow the system light/dark theme.
+        // Glass wallpaper: follow the system light/dark theme, or the day.
         app.scope.launch {
             combine(settings.state.filterNotNull(), _night) { s, n -> s to n }.collect { syncWallpaper() }
         }
+        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (settings.state.value?.wallpaperFollowDay == true) app.scope.launch { syncWallpaper() }
+            }
+        }, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    private suspend fun syncWallpaper() = wallpaperLock.withLock {
+    private val places by lazy { WidgetPrefs(app, app.scope) }
+
+    /** The part of the day it is now where the weather is for, and the minutes until the next one. */
+    private suspend fun dayPart(): Pair<DayPart, Int> {
+        val now = ZonedDateTime.now()
+        val place = places.weather.filterNotNull().first()
+        val sun = DayPart.sun(now.dayOfYear, place.latitude, place.longitude, now.offset.totalSeconds / 60)
+        val minute = now.hour * 60 + now.minute
+        return DayPart.at(minute, sun) to DayPart.untilNext(minute, sun)
+    }
+
+    /** Which version belongs on the screen now: one for the day, one for the theme, or [picked]. */
+    suspend fun wallpaperVersion(day: Boolean, auto: Boolean, picked: String): String = when {
+        day -> dayPart().first.key
+        auto -> if (_night.value) "dark" else "light"
+        else -> picked
+    }
+
+    /** One wake-up when the next part of the day begins; nothing runs until then. */
+    private suspend fun wakeForNextPart() {
+        val intent = PendingIntent.getBroadcast(app, 0, Intent(app, DayReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        app.getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + dayPart().second * 60_000L, intent)
+    }
+
+    internal suspend fun syncWallpaper() = wallpaperLock.withLock {
         // Read inside the lock: a user apply may have completed while this emission was queued.
         val s = settings.flow.first()
         val id = s.wallpaperId ?: return@withLock
-        if (!s.wallpaperAutoDark) return@withLock
-        val want = if (_night.value) "dark" else "light"
+        if (!s.wallpaperAutoDark && !s.wallpaperFollowDay) return@withLock
+        if (s.wallpaperFollowDay) {
+            wakeForNextPart()
+            // A new wallpaper makes HyperOS recolour itself and can rebuild open apps: never while someone is looking.
+            if (app.getSystemService(PowerManager::class.java)?.isInteractive == true) return@withLock
+        }
+        val want = wallpaperVersion(s.wallpaperFollowDay, s.wallpaperAutoDark, "light")
         val current = withContext(Dispatchers.IO) { app.wallpaper.currentWallpaperId() }
         if (current != null && s.wallpaperSystemId > 0 && current != s.wallpaperSystemId) {
             settings.setWallpaperApplied(null, null, 0, false)
         } else if (shouldSwitchWallpaper(s.wallpaperSystemId, current, s.wallpaperApplied, want)) {
-            applyWallpaperLocked(id, want, s.wallpaperLockToo, true, s.wallpaperEdit)
+            applyWallpaperLocked(id, want, s.wallpaperLockToo || sharedWithLock(), s.wallpaperAutoDark, s.wallpaperEdit, s.wallpaperFollowDay)
         }
     }
 
+    /** The lock screen shows the home wallpaper. Setting only the home one then would leave the old picture on the lock screen. */
+    private fun sharedWithLock() = try { WallpaperManager.getInstance(app).getWallpaperId(WallpaperManager.FLAG_LOCK) < 0 } catch (e: Exception) { false }
+
     /** Serialized application; preferences commit only after WallpaperManager succeeds. */
     suspend fun applyWallpaper(id: String, mode: String, lockToo: Boolean,
-        auto: Boolean = false, adjustment: WallpaperEdit = WallpaperEdit()): Result<Unit> = wallpaperLock.withLock {
-        applyWallpaperLocked(id, mode, lockToo, auto, adjustment)
+        auto: Boolean = false, adjustment: WallpaperEdit = WallpaperEdit(), day: Boolean = false): Result<Unit> = wallpaperLock.withLock {
+        applyWallpaperLocked(id, mode, lockToo, auto, adjustment, day)
     }
 
     private suspend fun applyWallpaperLocked(id: String, mode: String, lockToo: Boolean,
-        auto: Boolean, adjustment: WallpaperEdit): Result<Unit> = withContext(Dispatchers.IO + NonCancellable) {
+        auto: Boolean, adjustment: WallpaperEdit, day: Boolean): Result<Unit> = withContext(Dispatchers.IO + NonCancellable) {
         // Once the system mutation starts, finish the local copy and preference transaction even
         // if the user leaves Settings. This job retains no Activity or UI bitmap.
         try {
-            require(mode == "light" || mode == "dark")
+            val part = DayPart.of(mode)
+            require(part != null || mode == "light" || mode == "dark")
             require(wallpapers.byId(id) != null) { "Wallpaper unavailable" }
-            val bmp = wallpapers.loadFull(id, mode) ?: error("Wallpaper unavailable")
+            val (picture, colours) = versionOf(id, mode)
+            val bmp = wallpapers.loadFull(id, picture) ?: error("Wallpaper unavailable")
             val metrics = app.resources.displayMetrics
             val (width, height) = wallpaperOutputSize(metrics.widthPixels, metrics.heightPixels)
             val rendered = try { WallpaperRenderer.render(bmp, width, height, adjustment) } finally { bmp.recycle() }
+            colours?.paint(rendered)
             val systemId = try { app.wallpaper.setWallpaperBitmap(rendered, lockToo) } finally { rendered.recycle() }
-            settings.setWallpaperApplied(id, mode, systemId, lockToo, auto, adjustment)
+            settings.setWallpaperApplied(id, mode, systemId, lockToo, auto, adjustment, day)
             Result.success(Unit)
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) {
             Log.w(TAG, "Could not set wallpaper $id", e)
             Result.failure(e)
         }
+    }
+
+    /** The picture behind version [mode] and what colours it; a dark picture of its own is the night. Blocking. */
+    private fun versionOf(id: String, mode: String): Pair<String, DayPart?> {
+        val part = DayPart.of(mode) ?: return mode to null
+        return if (part == DayPart.Night && wallpapers.hasDark(id)) "dark" to null else "light" to part
+    }
+
+    /** A small picture of version [mode], coloured. Blocking. */
+    fun loadPreview(id: String, mode: String): Bitmap? {
+        val (picture, colours) = versionOf(id, mode)
+        val small = wallpapers.loadPreview(id, picture) ?: return null
+        return if (colours == null) small else small.copy(Bitmap.Config.ARGB_8888, true)?.also { colours.paint(it) }
     }
 
     private fun paletteOf(snap: WallpaperSource.Snapshot): ThemePalette {
@@ -189,5 +253,14 @@ class Polish(private val app: GlassApp) {
     companion object {
         private const val TAG = "GlassPolish"
         fun isNight(c: Configuration) = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+}
+
+/** The next part of the day has begun (see [DayPart]); with the screen on, the change waits until it is off. */
+class DayReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = GlassApp.from(context)
+        val done = goAsync()
+        app.scope.launch { try { app.polish.syncWallpaper() } finally { done.finish() } }
     }
 }

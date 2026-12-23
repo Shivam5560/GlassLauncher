@@ -71,8 +71,20 @@ class MainActivity : ComponentActivity() {
         window.decorView.removeCallbacks(resumeGestures)
         window.decorView.postDelayed(resumeGestures, com.shivam.glasslauncher.gestures.GlassGestureService.resumeDelay())
         // Give a normal (re)bind a moment before treating the service as dead.
-        window.decorView.postDelayed({ com.shivam.glasslauncher.gestures.GestureGuard.ensureRunning(this) }, 2_000)
+        window.decorView.postDelayed({ com.shivam.glasslauncher.gestures.GestureGuard.ensureRunning(this) }, com.shivam.glasslauncher.gestures.GestureGuard.NORMAL_BIND_MS)
     }
+
+    override fun onStart() {
+        super.onStart()
+        window.decorView.removeCallbacks(freeGraphics)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        window.decorView.postDelayed(freeGraphics, 32_000)
+    }
+
+    private val freeGraphics = Runnable { com.shivam.glasslauncher.gestures.GlassGestureService.instance?.freeGraphics() }
 
     /** Only if Home is still in front: see [com.shivam.glasslauncher.gestures.GlassGestureService.resumeDelay]. */
     private val resumeGestures = Runnable {

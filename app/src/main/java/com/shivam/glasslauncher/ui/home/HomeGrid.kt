@@ -204,7 +204,11 @@ fun HomeCell(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.graphicsLayer { translationX = nudge * 10.dp.toPx() },
+        modifier = Modifier.graphicsLayer {
+            translationX = nudge * 10.dp.toPx()
+            // The dock's icons come with the dock.
+            if (slot is Slot.Page) arrive((slot.index % GRID_COLUMNS + 0.5f) * 2f / GRID_COLUMNS - 1f, (slot.index / GRID_COLUMNS + 0.5f) * 2f / GRID_ROWS - 1f)
+        },
     ) {
         Box(
             Modifier
