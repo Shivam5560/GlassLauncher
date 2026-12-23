@@ -76,6 +76,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 @Composable
 fun SettingsScreen(
@@ -126,6 +128,7 @@ fun SettingsScreen(
         "widgets" -> com.shivam.glasslauncher.widgets.WidgetsSettingsScreen(nav, resumeTick, toast)
         in OverlayScreens.ALL -> OverlaySettingsScreen(nav, nav.current, resumeTick, toast)
         "home" -> HomePreferencesScreen(nav, settings, wallpaper, resumeTick)
+        "access" -> AccessibilityScreen(nav, settings)
         else -> SettingsDashboard(nav, settings, wallpaper, resumeTick)
     }
 }
@@ -418,10 +421,10 @@ private fun AppToggleScreen(
             GlassListGroup {
                 chunk.forEach { e ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AppIconImage(e, 36.dp)
+                        AppIconImage(e, 36.dp, name = null)
                         Spacer(Modifier.width(12.dp))
                         GlassText(e.label, Modifier.weight(1f), style = GlassType.Body, maxLines = 1)
-                        GlassSwitch(isOn(e), { onToggle(e, it) })
+                        GlassSwitch(isOn(e), { onToggle(e, it) }, Modifier.semantics { contentDescription = e.label })
                     }
                 }
             }

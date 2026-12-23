@@ -109,6 +109,15 @@ class Polish(private val app: GlassApp) {
             }
         }
 
+        // Accessibility.
+        app.scope.launch {
+            app.settings.state.filterNotNull().collect { s ->
+                GlassRuntimeTheme.still = s.reduceMotion
+                GlassRuntimeTheme.solid = s.reduceTransparency
+                GlassRuntimeTheme.strong = s.increaseContrast
+            }
+        }
+
         // Font.
         app.scope.launch {
             settings.state.filterNotNull().distinctUntilChanged { a, b ->

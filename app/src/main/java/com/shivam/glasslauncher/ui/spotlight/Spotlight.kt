@@ -536,7 +536,7 @@ private fun ShortcutResultRow(
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             val bmp = icon
             if (bmp != null) androidx.compose.foundation.Image(bmp, null, Modifier.size(34.dp))
-            else AppIconImage(r.app, 34.dp)
+            else AppIconImage(r.app, 34.dp, name = null)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 GlassText(r.label, style = RowTitle, maxLines = 1)
@@ -645,7 +645,7 @@ private fun AppIconGrid(apps: List<AppEntry>, label: (AppEntry) -> String, onLau
     Column(Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f)).padding(horizontal = 6.dp, vertical = 8.dp)) {
         apps.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth()) {
-                row.forEach { e -> androidx.compose.runtime.key(e.key) { Cell(label(e), false, { onLaunch(e, it) }) { m -> AppIconImage(e, IconSize, m) } } }
+                row.forEach { e -> androidx.compose.runtime.key(e.key) { Cell(label(e), false, { onLaunch(e, it) }) { m -> AppIconImage(e, IconSize, m, name = null) } } }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -666,7 +666,7 @@ private fun TopHit(
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
         Cell(label, false, { onLaunch(e, it) }) { m ->
             Box(Modifier.requiredSize(IconSize + 8.dp).background(ink.copy(alpha = 0.4f), GlassShape.rounded((IconSize + 8.dp) * 0.25f)))
-            AppIconImage(e, IconSize, m)
+            AppIconImage(e, IconSize, m, name = null)
         }
         shortcuts.forEach { r ->
             androidx.compose.runtime.key(r.info.id) {

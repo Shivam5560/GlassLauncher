@@ -93,12 +93,12 @@ internal const val FrontShift = 0.05f
 
 /** [flat] as always, and the light and the layers of [entry]'s icon once the phone is tilted. */
 @Composable
-internal fun DeepIcon(entry: AppEntry, flat: ImageBitmap, px: Int, modifier: Modifier) {
+internal fun DeepIcon(entry: AppEntry, flat: ImageBitmap, px: Int, name: String?, modifier: Modifier) {
     val renderer = LocalIconRenderer.current
     val generation = LocalIconGeneration.current
     val layers by produceState<IconRenderer.Layers?>(null, entry.key, px, generation) { value = renderer.layers(entry, px) }
     val pen = remember(flat, layers) { DepthPen(renderer, flat, layers, px) }
-    Canvas(modifier.semantics { contentDescription = entry.label; role = Role.Image }) {
+    Canvas(modifier.semantics { if (name != null) contentDescription = name; role = Role.Image }) {
         val tilt = IconDepth.tilt
         drawIntoCanvas { pen.draw(it.nativeCanvas, tilt) }
     }

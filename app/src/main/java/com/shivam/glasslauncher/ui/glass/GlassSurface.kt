@@ -1,6 +1,7 @@
 package com.shivam.glasslauncher.ui.glass
 
 import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,14 +25,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -39,6 +44,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.shivam.glasslauncher.ui.glass.LiquidGlassShader.setGlassUniforms
@@ -94,7 +100,7 @@ fun GlassSurface(
     val res = style.resolve(variant)
     val roleStyle = style.role(kind ?: if (variant == GlassVariant.Clear) SurfaceKind.Cards else SurfaceKind.Panel)
     val blurDp = roleStyle.blur?.let { if (variant == GlassVariant.Clear) it * 0.22f else it }?.dp ?: res.blur
-    val tintOpacity = roleStyle.opacity?.let { if (variant == GlassVariant.Clear) it * 0.35f else it }
+    val tintOpacity = if (style.solid) GlassStyle.SOLID else roleStyle.opacity?.let { if (variant == GlassVariant.Clear) it * 0.35f else it }
         ?: if (kind == SurfaceKind.Widget && variant == GlassVariant.Regular) style.defaultOpacity(kind) else res.tintOpacity
     val light = LocalGlassLight.current
     val darkMode = LocalGlassDarkMode.current
@@ -160,7 +166,9 @@ fun GlassSurface(
     ) GlassRuntimeTheme.wallpaperGlassTint else null
     val baseTint = tintOverride ?: wallpaperTint?.let { lerp(configuredTint, it, 0.65f) } ?: configuredTint
     val tint = if (tintOverride != null) baseTint else lerp(baseTint, lerp(baseTint, Color.White, 0.85f), tone)
-    val tintAmount = if (tintOverride != null) 0.55f else (tintOpacity + 0.22f * tone).coerceAtMost(1f)
+        // Nearly solid buttons need another shade than the panel they sit on.
+        .let { if (style.solid && variant == GlassVariant.Clear) lerp(it, Color.White, 0.18f) else it }
+    val tintAmount = if (tintOverride != null) (if (style.solid) GlassStyle.SOLID else 0.55f) else (tintOpacity + 0.22f * tone).coerceAtMost(1f)
     // Thin dark glass (Liquid Glass, Clear controls) barely tints the backdrop, so the text must be
     // chosen from the backdrop that is actually visible. It gets a black scrim that rises with
     // backdrop luminance (zero over dark areas), then the text is picked on the scrimmed luminance.
@@ -174,7 +182,7 @@ fun GlassSurface(
         // renders dark (purple blur under a menu), so never pick dark text on it.
         else if (style.tone == GlassTone.Dark && variant == GlassVariant.Regular && tintOverride == null) Color(Contrast.LIGHT_TEXT)
         else Color(Contrast.textOnGlass(luminance, tint.toArgb(), tintAmount))
-    val strokeDp = roleStyle.stroke
+    val strokeDp = if (style.strong) maxOf(roleStyle.stroke, 1f) else roleStyle.stroke
 
     val blurPx = if (backdrop?.preBlurred == true) 0f else with(density) { blurDp.toPx() }
     val nativeBlur = remember(blurPx) {
@@ -198,7 +206,7 @@ fun GlassSurface(
     Box(
         modifier = modifier
             .graphicsLayer {
-                val t = touch.value?.takeIf { it.source === interactions }
+                val t = first { touch.value }?.takeIf { it.source === interactions && !GlassRuntimeTheme.still }
                 val held = t?.glow?.value ?: 0f
                 // A button swells by a few dp whatever its size, and leans a little towards the finger.
                 val swell = (5.dp.toPx() / maxOf(size.width, size.height, 1f)).coerceAtMost(0.07f)
@@ -226,44 +234,63 @@ fun GlassSurface(
         contentAlignment = contentAlignment,
         propagateMinConstraints = propagateMinConstraints,
     ) {
+        fun Density.lens(shader: RuntimeShader, size: Size, dim: Float) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+            // Thin surfaces (rows, pills) get a proportionally smaller lens, so flat rows
+            // never show streaky refraction along their long edges.
+            val minSide = minOf(size.width, size.height)
+            val l = light.value
+            val c = Color(tint.toArgb())
+            val t = touch.value
+            shader.setGlassUniforms(
+                width = size.width,
+                height = size.height,
+                radius = shape.radiusPx(size, density),
+                exponent = shape.exponentFor(size, density),
+                rim = minOf(res.rim.toPx(), minSide * 0.3f),
+                refraction = minOf(res.refraction.toPx(), minSide * 0.08f),
+                chroma = if (minSide < 64.dp.toPx()) res.chroma * 0.5f else res.chroma,
+                lightX = l.x,
+                lightY = l.y,
+                specular = res.specular,
+                tintR = c.red,
+                tintG = c.green,
+                tintB = c.blue,
+                tintAmount = tintAmount,
+                brighten = lit,
+                touch = if (t == null) Offset.Zero else (t.at - windowPos.value) / windowScale.value.coerceAtLeast(0.05f),
+                glow = t?.glow?.value ?: 0f,
+                // It spreads as it comes on.
+                reach = GlassTouch.Reach.toPx() * (0.5f + 0.5f * (t?.glow?.value ?: 0f)),
+                scrim = scrim,
+                dim = dim,
+            )
+        }
+        val still = if (shader != null) backdrop?.still else null
+        // Unscaled, the picture behind a smaller card ended before the card's right and bottom edges did.
+        fun scaleHere() = windowScale.value.let { if (it < 0.05f || abs(it - 1f) < 0.02f) 1f else it }
         // Glass body: blurred, refracted backdrop.
-        Box(
+        if (still != null) Box(
+            // A layer of its own: as the glass moves over the picture, its text is not drawn again.
+            Modifier.matchParentSize().graphicsLayer().drawBehind {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@drawBehind
+                val paint = LiquidGlassShader.stillPaint ?: return@drawBehind
+                val glass = paint.shader as RuntimeShader
+                glass.setInputShader("content", still.shader(view, windowPos.value, scaleHere()))
+                lens(glass, size, still.dim())
+                drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+            },
+        ) else Box(
             Modifier
                 .matchParentSize()
                 .graphicsLayer {
+                    first { touch.value }
                     clip = true
-                    this.shape = shape
-                    // Thin surfaces (rows, pills) get a proportionally smaller lens, so flat rows
-                    // never show streaky refraction along their long edges.
-                    val minSide = minOf(size.width, size.height)
-                    val refractionPx = minOf(res.refraction.toPx(), minSide * 0.08f)
-                    val rimPx = minOf(res.rim.toPx(), minSide * 0.3f)
-                    val chroma = if (minSide < 64.dp.toPx()) res.chroma * 0.5f else res.chroma
+                    // The lens cuts its own edge. Clipped to the shape's path as well, every panel's outline was
+                    // filled on the CPU and uploaded again in each frame of a swipe (Redmi Turbo 5 trace).
+                    this.shape = if (shader != null) RectangleShape else shape
                     if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        val l = light.value
-                        val c = Color(tint.toArgb())
-                        val t = touch.value
-                        shader.setGlassUniforms(
-                            width = size.width,
-                            height = size.height,
-                            radius = shape.radiusPx(size, density),
-                            exponent = shape.exponentFor(size, density),
-                            rim = rimPx,
-                            refraction = refractionPx,
-                            chroma = chroma,
-                            lightX = l.x,
-                            lightY = l.y,
-                            specular = res.specular,
-                            tintR = c.red,
-                            tintG = c.green,
-                            tintB = c.blue,
-                            tintAmount = tintAmount,
-                            brighten = lit,
-                            touch = if (t == null) Offset.Zero else (t.at - windowPos.value) / windowScale.value.coerceAtLeast(0.05f),
-                            glow = t?.glow?.value ?: 0f,
-                            // It spreads as it comes on.
-                            reach = GlassTouch.Reach.toPx() * (0.5f + 0.5f * (t?.glow?.value ?: 0f)),
-                        )
+                        lens(shader, size, 0f)
                         val lens = RenderEffect.createRuntimeShaderEffect(shader, "content")
                         renderEffect = if (nativeBlur != null) {
                             RenderEffect.createChainEffect(lens, nativeBlur)
@@ -277,11 +304,8 @@ fun GlassSurface(
                 .drawBehind {
                     // Guarantees the effect has pixels to work on even without a backdrop.
                     drawRect(Color(0x03000000))
-                    val s = windowScale.value
                     if (backdrop != null) with(backdrop) {
-                        // Unscaled, the picture behind a smaller card ended before the card's right and bottom edges did.
-                        if (s < 0.05f || abs(s - 1f) < 0.02f) drawBackdrop(windowPos.value)
-                        else scale(1f / s, 1f / s, Offset.Zero) { drawBackdrop(windowPos.value) }
+                        scale(1f / scaleHere(), 1f / scaleHere(), Offset.Zero) { drawBackdrop(windowPos.value) }
                     }
                 },
         )
@@ -326,12 +350,12 @@ fun GlassSurface(
                     .matchParentSize()
                     .drawBehind {
                         val outline = shape.createOutline(size, layoutDirection, this)
-                        drawOutline(outline, contentColor.copy(alpha = 0.35f), style = Stroke(width = strokeDp.dp.toPx()))
+                        drawOutline(outline, contentColor.copy(alpha = if (style.strong) 0.7f else 0.35f), style = Stroke(width = strokeDp.dp.toPx()))
                     },
             )
         }
-        // Contrast protection is independent of whether this role overrides its accent.
-        if (scrim > 0f) {
+        // Contrast protection is independent of whether this role overrides its accent. The lens does it itself.
+        if (scrim > 0f && shader == null) {
             Box(
                 Modifier.matchParentSize()
                     .graphicsLayer { clip = true; this.shape = shape }

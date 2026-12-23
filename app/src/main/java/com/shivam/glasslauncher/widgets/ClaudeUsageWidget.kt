@@ -44,6 +44,9 @@ import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.glass.LocalGlassLight
 import kotlin.math.PI
 import kotlin.math.sin
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 /**
  * Claude usage as shown by u.sage's widget. Glass hosts that widget, so it reads the same texts
@@ -135,7 +138,7 @@ fun ClaudeLiquidTank(
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val still = remember(context) { reducedMotion(context) }
+    val still = remember(context, com.shivam.glasslauncher.ui.glass.GlassRuntimeTheme.still) { reducedMotion(context) }
     val level by animateFloatAsState(usage.weekly / 100f, spring(dampingRatio = 0.6f, stiffness = 60f), label = "level")
     val color = liquidColor(usage.weekly.toFloat(), currentAccent())
     val light by LocalGlassLight.current
@@ -149,14 +152,20 @@ fun ClaudeLiquidTank(
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { stir++ }
     val tiltStep = (tiltTarget * 8).toInt() // a noticeable tilt, not sensor jitter
     androidx.compose.runtime.LaunchedEffect(tiltStep, usage.weekly, usage.session) { stir++ }
-    androidx.compose.runtime.LaunchedEffect(stir) {
-        if (!still) wave.animateTo(wave.value + 1.5f, tween(6000, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+    // Not behind an open panel: it had Home draw 120 times a second there. What is left of the movement comes afterwards.
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    val settled = remember { intArrayOf(0) }
+    androidx.compose.runtime.LaunchedEffect(stir, inFront) {
+        if (still || !inFront || settled[0] == stir) return@LaunchedEffect
+        wave.animateTo(wave.value + 1.5f, tween(6000, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        settled[0] = stir
     }
-    val phase = wave.value
     val bubbles = remember { List(24) { i -> Triple(0.08f + (i * 0.618f) % 1f * 0.84f, (i * 0.377f) % 1f, 1.5f + (i % 4)) } }
 
     WidgetFrame(modifier, onClick = onClick, padding = 0.dp) {
         Canvas(Modifier.fillMaxSize().clip(WidgetShape)) {
+            // Read here and nowhere above: the whole widget was composed again for each frame of the wave.
+            val phase = wave.value
             val w = size.width
             val h = size.height
             val surface = h - h * level
@@ -231,7 +240,7 @@ fun ClaudeLiquidTank(
                             val tap = onRefresh?.let { r -> { if (!syncing) { syncing = true; r() } } }
                             Canvas(
                                 Modifier.size(24.dp)
-                                    .then(if (tap != null) Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Refresh Claude usage", onClick = tap) else Modifier)
+                                    .then(if (tap != null) Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = tap).semantics { contentDescription = "Refresh Claude usage" } else Modifier)
                                     .rotate(angle),
                             ) { drawSpark(ClaudeOrange) }
                             GlassText("CLAUDE", style = GlassType.Caption.copy(fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold), color = Color.White)

@@ -122,6 +122,12 @@ import com.shivam.glasslauncher.ui.home.MenuTarget
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.shivam.glasslauncher.ui.glass.tapFor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 
 /** Sheets of the drawer's ⋮ menu. */
 sealed interface DrawerSheet {
@@ -199,6 +205,7 @@ fun AppDrawerOverlay(
     val visible = state.open
     val progress = remember { Animatable(0f) }
     var composed by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf(false) }
     // Dragging an app onto Home closes the drawer at once; Home's root finishes the drag.
     val draggingOut = ui.drag.info?.from is Slot.Outside
     LaunchedEffect(draggingOut) { if (draggingOut) state.closeAll() }
@@ -206,9 +213,11 @@ fun AppDrawerOverlay(
         if (visible) {
             composed = true
             progress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 360f))
+            opened = true
         } else {
             progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 520f))
             composed = false
+            opened = false
         }
     }
     if (!composed) return
@@ -283,7 +292,8 @@ fun AppDrawerOverlay(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
                     key = { cats[it].id },
-                    beyondViewportPageCount = 1,
+                    // The categories beside it come once the drawer is up: all three took 31 ms of its first frame.
+                    beyondViewportPageCount = if (opened) 1 else 0,
                     userScrollEnabled = settings.drawerSwipe == com.shivam.glasslauncher.data.DrawerSwipe.Both ||
                         settings.drawerSwipe == com.shivam.glasslauncher.data.DrawerSwipe.Screen,
                 ) { index ->
@@ -501,7 +511,7 @@ private fun DrawerCell(
             val e = ctx.apps[item.key] ?: return
             label = ctx.label(e)
             iconContent = {
-                BadgedIcon(iconSize, if (ctx.showBadges) ctx.badges[e.packageName] ?: 0 else 0, false, {}, 0f) { AppIconImage(e, iconSize) }
+                BadgedIcon(iconSize, if (ctx.showBadges) ctx.badges[e.packageName] ?: 0 else 0, false, {}, 0f) { AppIconImage(e, iconSize, name = label) }
             }
             tap = { onApp(e, androidBounds()) }
             longPress = { bounds()?.let { onAppLong(e, it) } }
@@ -519,7 +529,7 @@ private fun DrawerCell(
             label = s.label
             iconContent = {
                 Box(Modifier.size(iconSize)) {
-                    AppIconImage(e, iconSize)
+                    AppIconImage(e, iconSize, name = label)
                     GlassSurface(
                         Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(iconSize * 0.42f),
                         shape = GlassShape.Circle,
@@ -552,7 +562,7 @@ private fun DrawerCell(
                             onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); longPress() },
                         )
                     } else {
-                        Modifier.pointerInput(item.key) {
+                        Modifier.tapFor(hold = longPress, act = tap).pointerInput(item.key) {
                             detectTapGestures(
                                 onTap = { tap() },
                                 onLongPress = {
@@ -566,7 +576,7 @@ private fun DrawerCell(
         ) { iconContent() }
         if (labels) {
             Spacer(Modifier.height(5.dp))
-            IconLabel(label, light, Modifier.width(iconSize + 22.dp), sizeSp = labelSize, twoLines = twoLines)
+            IconLabel(label, light, Modifier.width(iconSize + 22.dp).clearAndSetSemantics { }, sizeSp = labelSize, twoLines = twoLines)
         }
     }
 }
@@ -603,7 +613,8 @@ private fun CategoryTabBar(cats: List<DrawerCategory>, pagerState: PagerState, s
                     Modifier
                         .size(width = 46.dp, height = 46.dp)
                         .clip(GlassShape.Capsule)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) },
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(i) }
+                        .semantics { contentDescription = c.title; selected = active },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -675,23 +686,22 @@ private fun DrawerFolderOverlay(
                             Row(Modifier.fillMaxWidth()) {
                                 row.forEach { e ->
                                     val coords = remember(e.key) { arrayOfNulls<LayoutCoordinates>(1) }
+                                    fun open() {
+                                        val b = coords[0]?.boundsInWindow()
+                                        launch(e, b?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) })
+                                    }
                                     Column(
                                         Modifier
                                             .weight(1f)
                                             .padding(vertical = 8.dp)
                                             .onGloballyPositioned { coords[0] = it }
+                                            .tapFor(hold = { coords[0]?.boundsInWindow()?.let { onLong(e, it) } }) { open() }
                                             .pointerInput(e.key) {
-                                                detectTapGestures(
-                                                    onTap = {
-                                                        val b = coords[0]?.boundsInWindow()
-                                                        launch(e, b?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) })
-                                                    },
-                                                    onLongPress = { coords[0]?.boundsInWindow()?.let { onLong(e, it) } },
-                                                )
+                                                detectTapGestures(onTap = { open() }, onLongPress = { coords[0]?.boundsInWindow()?.let { onLong(e, it) } })
                                             },
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        AppIconImage(e, 54.dp)
+                                        AppIconImage(e, 54.dp, name = ctx.label(e).takeIf { !labels })
                                         if (labels) {
                                             Spacer(Modifier.height(4.dp))
                                             GlassText(ctx.label(e), style = GlassType.IconLabel, maxLines = 1)

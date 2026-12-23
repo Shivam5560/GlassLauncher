@@ -133,7 +133,14 @@ data class GlassStyle(
     /** Opacity of third-party widget cards inside their glass frame (1 = the widget's own opaque card). */
     val appWidgetOpacity: Float = 0.8f,
     val preset: ThemePreset = ThemePreset.Liquid,
+    /** Reduce transparency and Increase contrast; set for drawing only, never saved. */
+    val solid: Boolean = false,
+    val strong: Boolean = false,
 ) {
+    /** Nearly closed panels, on dark if Liquid Glass's white lift would close them in white; and edges and quiet text one can see. */
+    fun accessible(solid: Boolean, strong: Boolean): GlassStyle = if (!solid && !strong) this
+        else copy(solid = solid, strong = strong, tintColor = if (solid && tintColor == IOS_TINT) DARK_TINT else tintColor)
+
     fun role(kind: SurfaceKind): RoleStyle = roles[kind] ?: RoleStyle()
 
     /** Blur of a whole screen behind Spotlight, folders and Settings: iOS keeps that heavy however clear its panels are. */
@@ -178,6 +185,8 @@ data class GlassStyle(
         /** Liquid Glass brightens what is behind it; the frosted and solid looks sit on a dark tint. */
         const val IOS_TINT: Int = -1
         const val DARK_TINT: Int = 0xFF16171D.toInt()
+        /** Tint of a panel with Reduce transparency on. */
+        const val SOLID = 0.94f
 
         /** Applies a preset's material values, keeping colours, roles and other choices. */
         fun applyPreset(base: GlassStyle, preset: ThemePreset): GlassStyle {

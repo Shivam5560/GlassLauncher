@@ -36,6 +36,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
+import androidx.compose.ui.platform.LocalWindowInfo
 
 /** How much of the sky is covered, 0..1. */
 internal fun cloudiness(glyph: WeatherGlyph) = when (glyph) {
@@ -86,8 +87,9 @@ internal fun WeatherSky(data: WeatherData, latitude: Double?, longitude: Double?
     val bits = remember { Random(11).let { r -> List(90) { Bit(r.nextFloat(), r.nextFloat(), r.nextFloat()) } } }
     val clock = remember { Animatable(4f) }
     var seen by remember { mutableStateOf(false) }
-    ResumedLoop(seen, glyph) {
-        if (seen && !reducedMotion(context)) clock.animateTo(clock.value + 7f, tween(7_500, easing = CubicBezierEasing(0.25f, 0.5f, 0.4f, 1f)))
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    ResumedLoop(seen, glyph, inFront) {
+        if (seen && inFront && !reducedMotion(context)) clock.animateTo(clock.value + 7f, tween(7_500, easing = CubicBezierEasing(0.25f, 0.5f, 0.4f, 1f)))
     }
     val shape = WidgetShape
     Canvas(Modifier.fillMaxSize().onGloballyPositioned {

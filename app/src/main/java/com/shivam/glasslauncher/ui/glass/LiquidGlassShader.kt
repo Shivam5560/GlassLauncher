@@ -1,5 +1,6 @@
 package com.shivam.glasslauncher.ui.glass
 
+import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.os.Build
 import android.util.Log
@@ -36,9 +37,11 @@ uniform float specular;
 uniform half4 tint;
 uniform float tintAmount;
 uniform float brighten;
+uniform float scrim; // black over the finished glass, for legible text
+uniform float dim; // black over the backdrop
 uniform float4 touch; // where a finger presses (px), how strongly, and how far its light reaches
 
-half4 sampleAt(float2 c) { return $sample; }
+half4 sampleAt(float2 c) { half4 s = $sample; return half4(s.rgb * (1.0 - dim), s.a); }
 
 float sdf(float2 p) {
     float2 h = size * 0.5;
@@ -112,7 +115,8 @@ half4 main(float2 p) {
     float hl = k * (upDown * 0.10 + sides * 0.03) * line;
     rgb += hl;
     a = a + hl * (1.0 - a);
-    rgb = min(rgb, float3(a));
+    rgb = min(rgb, float3(a)) * (1.0 - scrim);
+    a += (1.0 - a) * scrim;
 
     float coverage = clamp(0.5 - d, 0.0, 1.0);
     return half4(rgb * coverage, a * coverage);
@@ -129,6 +133,12 @@ half4 main(float2 p) {
      * compiling it takes about a millisecond, and a RenderEffect copies the uniforms when it is made. Main thread only.
      */
     val effectShader: RuntimeShader? by lazy { create(true) }
+
+    /** The same lens to paint with, over a [Still] as its `content`. Main thread only, like [effectShader]. */
+    val stillPaint: Paint? by lazy {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || effectShader == null) null
+        else create(true)?.let { Paint().apply { shader = it } }
+    }
 
     /** Self-contained shader for Paint use (no backdrop), or null if unsupported/failed. */
     fun createPaintShader(): RuntimeShader? {
@@ -167,6 +177,8 @@ half4 main(float2 p) {
         touch: Offset = Offset.Zero,
         glow: Float = 0f,
         reach: Float = 1f,
+        scrim: Float = 0f,
+        dim: Float = 0f,
     ) {
         setFloatUniform("size", width, height)
         setFloatUniform("radius", radius)
@@ -180,5 +192,7 @@ half4 main(float2 p) {
         setFloatUniform("tintAmount", tintAmount)
         setFloatUniform("brighten", brighten)
         setFloatUniform("touch", touch.x, touch.y, glow, reach)
+        setFloatUniform("scrim", scrim)
+        setFloatUniform("dim", dim)
     }
 }

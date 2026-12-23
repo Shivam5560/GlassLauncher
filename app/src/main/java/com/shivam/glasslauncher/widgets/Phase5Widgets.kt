@@ -81,6 +81,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.shivam.glasslauncher.ui.glass.quietTap
 
 /** True when [kind] can work on this phone (the compass needs a rotation-vector sensor). */
 fun WidgetKind.isAvailable(context: Context): Boolean = when (this) {
@@ -122,7 +123,7 @@ fun GlanceWidget(modifier: Modifier = Modifier) {
         val nextLine = next != null && maxHeight > 150.dp
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
-                Modifier.height(26.dp).pointerInput(Unit) { detectTapGestures { CalendarRepository.openCalendar(context) } },
+                Modifier.height(26.dp).quietTap(Unit) { CalendarRepository.openCalendar(context) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassText(date, style = style.copy(letterSpacing = 1.2.sp), color = color.copy(alpha = 0.95f), maxLines = 1)
@@ -135,11 +136,11 @@ fun GlanceWidget(modifier: Modifier = Modifier) {
                     GlassText("${WeatherCodes.display(data.current.tempC, prefs?.fahrenheit == true)}°", style = style, color = color.copy(alpha = 0.95f), maxLines = 1)
                 }
             }
-            HomeClock(time, color, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).pointerInput(Unit) { detectTapGestures { openAlarms(context) } })
+            HomeClock(time, color, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).quietTap(Unit) { openAlarms(context) })
             if (nextLine) next?.let { e ->
                 GlassText(
                     "Next · ${e.title}",
-                    Modifier.height(22.dp).pointerInput(e) { detectTapGestures { CalendarRepository.openEvent(context, e) } },
+                    Modifier.height(22.dp).quietTap(e) { CalendarRepository.openEvent(context, e) },
                     style = style.copy(fontWeight = FontWeight.Medium),
                     color = color.copy(alpha = 0.92f),
                     maxLines = 1,
@@ -271,7 +272,7 @@ fun IconGroupWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier =
                 Spacer(Modifier.height(6.dp))
                 GlassText(
                     "Choose apps",
-                    Modifier.pointerInput(inst.id) { detectTapGestures { env?.editWidget?.invoke(inst.id) } },
+                    Modifier.quietTap(inst.id) { env?.editWidget?.invoke(inst.id) },
                     style = GlassType.Callout,
                     maxLines = 1,
                 )
@@ -301,18 +302,17 @@ fun IconGroupWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier =
 private fun GroupIcon(e: AppEntry, size: androidx.compose.ui.unit.Dp, enabled: Boolean, launch: ((AppEntry, android.graphics.Rect?) -> Unit)?) {
     val context = LocalContext.current
     var bounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
+    fun open() {
+        if (launch != null) launch(e, bounds) else GlassApp.from(context).actions.let { a ->
+            (context as? android.app.Activity)?.let { act -> a.launch(act, e, bounds) }
+        }
+    }
     AppIconImage(
         e,
         size,
         Modifier
             .onGloballyPositioned { val b = it.boundsInWindow(); bounds = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()) }
-            .pointerInput(e.key, enabled) {
-                if (enabled) detectTapGestures {
-                    if (launch != null) launch(e, bounds) else GlassApp.from(context).actions.let { a ->
-                        (context as? android.app.Activity)?.let { act -> a.launch(act, e, bounds) }
-                    }
-                }
-            },
+            .then(if (enabled) Modifier.quietTap(e.key) { open() } else Modifier),
     )
 }
 
@@ -337,13 +337,13 @@ fun IconGroupSettings(widgets: WidgetUiState, inst: WidgetInstance) {
             list.take(80).forEach { e ->
                 val on = e.key in chosen
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIconImage(e, 32.dp)
+                    AppIconImage(e, 32.dp, name = null)
                     Spacer(Modifier.width(12.dp))
                     GlassText(e.label, Modifier.weight(1f), style = GlassType.Body, maxLines = 1)
                     GlassSwitch(on, { v ->
                         val next = if (v) (chosen + e.key).distinct().take(max) else chosen - e.key
                         widgets.repo.setConfig(inst.id, WidgetKeys.GROUP_APPS, next.joinToString(","))
-                    })
+                    }, Modifier.semantics { contentDescription = e.label })
                 }
             }
             if (list.size > 80) GlassRow("Search to find more apps")

@@ -54,14 +54,25 @@ import com.shivam.glasslauncher.ui.glass.GlassSurface
 import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.glass.GlassVariant
 import kotlin.random.Random
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import com.shivam.glasslauncher.ui.glass.tapFor
+import com.shivam.glasslauncher.ui.glass.GlassRuntimeTheme
 
 /** The rendered (squircle or icon-pack) icon of [entry]; with [depth] it follows the phone's tilt ([IconDepth]). */
 @Composable
-fun AppIconImage(entry: AppEntry, size: Dp, modifier: Modifier = Modifier, depth: Boolean = false) {
+fun AppIconImage(
+    entry: AppEntry,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    depth: Boolean = false,
+    /** What a screen reader says; null beside the app's name in text. */
+    name: String? = entry.label,
+) {
     val renderer = LocalIconRenderer.current
     val generation = LocalIconGeneration.current
     if (remember(entry.key, generation) { renderer.isLiveClock(entry) }) {
-        LiveClockIcon(entry.label, size, modifier)
+        LiveClockIcon(name, size, modifier)
         return
     }
     val px = with(LocalDensity.current) { size.roundToPx() }
@@ -69,15 +80,15 @@ fun AppIconImage(entry: AppEntry, size: Dp, modifier: Modifier = Modifier, depth
         value = renderer.icon(entry, px)
     }
     val b = bitmap
-    if (b != null && depth) DeepIcon(entry, b, px, modifier.size(size))
-    else if (b != null) Image(b, contentDescription = entry.label, modifier = modifier.size(size)) else Spacer(modifier.size(size))
+    if (b != null && depth) DeepIcon(entry, b, px, name, modifier.size(size))
+    else if (b != null) Image(b, contentDescription = name, modifier = modifier.size(size)) else Spacer(modifier.size(size))
 }
 
 /** iOS folder icon: a Clear glass squircle with a 3x3 preview of the folder's apps. */
 @Composable
 fun FolderIcon(folder: FolderItem, apps: Map<String, AppEntry>, size: Dp, highlighted: Boolean = false, modifier: Modifier = Modifier) {
     GlassSurface(
-        modifier = modifier.size(size),
+        modifier = modifier.size(size).clearAndSetSemantics { contentDescription = "${folder.name}, folder, ${folder.apps.size} apps" },
         shape = GlassShape.Squircle,
         variant = GlassVariant.Clear,
         highlighted = highlighted,
@@ -105,7 +116,8 @@ fun FolderIcon(folder: FolderItem, apps: Map<String, AppEntry>, size: Dp, highli
 @Composable
 fun NotificationBadge(count: Int, size: Dp, modifier: Modifier = Modifier) {
     Box(
-        modifier.height(size).widthIn(min = size).background(GlassColors.Badge, GlassShape.Capsule).padding(horizontal = size * 0.22f),
+        modifier.height(size).widthIn(min = size).background(GlassColors.Badge, GlassShape.Capsule).padding(horizontal = size * 0.22f)
+            .clearAndSetSemantics { contentDescription = if (count == 1) "1 notification" else "$count notifications" },
         contentAlignment = Alignment.Center,
     ) {
         val fontSize = with(LocalDensity.current) { (size * 0.6f).toSp() }
@@ -142,7 +154,7 @@ fun IconLabel(text: String, lightWallpaper: Boolean, modifier: Modifier = Modifi
 /** Jiggle rotation for edit mode, with a random phase per icon. */
 @Composable
 fun jiggleRotation(enabled: Boolean): Float {
-    if (!enabled) return 0f
+    if (!enabled || GlassRuntimeTheme.still) return 0f
     val phase = remember { Random.nextInt(0, 140) }
     val t = rememberInfiniteTransition(label = "jiggle")
     val r by t.animateFloat(
@@ -157,7 +169,7 @@ fun jiggleRotation(enabled: Boolean): Float {
 /** Glass "minus" badge shown on icons in edit mode. */
 @Composable
 fun RemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    GlassIconButton(GlassIcons.Minus, onClick = onClick, modifier = modifier, size = 24.dp)
+    GlassIconButton(GlassIcons.Minus, onClick = onClick, modifier = modifier, size = 24.dp, contentDescription = "Remove")
 }
 
 /**
@@ -174,7 +186,7 @@ fun Modifier.iconGestures(
     onDrag: (window: Offset) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
-): Modifier = pointerInput(key, editMode) {
+): Modifier = tapFor(hold = onLongPress, act = onTap).pointerInput(key, editMode) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()

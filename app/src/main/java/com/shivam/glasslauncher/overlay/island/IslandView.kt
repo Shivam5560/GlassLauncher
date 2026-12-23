@@ -76,6 +76,12 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import com.shivam.glasslauncher.ui.glass.tapFor
 
 enum class IslandPresentation { Hidden, Idle, Compact, Expanded }
 
@@ -157,6 +163,7 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
                     .offset { IntOffset((at.x - r - windowLeft).roundToInt(), (at.y - r - windowTop).roundToInt()) }
                     .size(bubbleSize)
                     .graphicsLayer { alpha = ((out - 0.35f) / 0.4f).coerceIn(0f, 1f) * shown; scaleX = size / r; scaleY = size / r }
+                    .tapFor(hold = { callbacks.onLongPress(secondary = true) }) { callbacks.onTap(secondary = true) }
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = { callbacks.onTap(secondary = true) },
@@ -178,6 +185,7 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
                 }
                 .clip(shape)
                 .background(Color.Black, shape)
+                .tapFor(hold = { callbacks.onLongPress(secondary = false) }) { callbacks.onTap(secondary = false) }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { callbacks.onTap(secondary = false) },
@@ -446,12 +454,14 @@ fun AudioBars(playing: Boolean, modifier: Modifier, art: android.graphics.Bitmap
     // HyperOS-style waves: each bar a gradient of the album art's two main vivid colours.
     val colors = remember(art) { runCatching { waveColors(art) }.getOrElse { listOf(Color.White, Color.White) } }
     // One continuous phase drives every bar (two mixed sines each), so the motion is fluid, not stepped.
-    val phase = remember { androidx.compose.animation.core.Animatable(0f) }
+    val phase = remember { mutableFloatStateOf(0f) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     com.shivam.glasslauncher.ui.glass.ResumedLoop(playing) {
-        if (playing) {
-            phase.snapTo(0f)
-            phase.animateTo((2 * Math.PI).toFloat(),
-                infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.LinearEasing)))
+        // Set between two frames, 30 times a second. Animated with the display, this window drew in every frame
+        // after Home did, and the main thread waited 5-10 ms for Home's picture each time (Redmi Turbo 5 trace).
+        while (playing && !com.shivam.glasslauncher.widgets.reducedMotion(context)) {
+            phase.floatValue = android.os.SystemClock.uptimeMillis() % 1600 / 1600f * (2 * Math.PI).toFloat()
+            delay(33)
         }
     }
     val calm by animateFloatAsState(if (playing) 1f else 0f, spring(stiffness = 200f), label = "barsCalm")
@@ -460,7 +470,7 @@ fun AudioBars(playing: Boolean, modifier: Modifier, art: android.graphics.Bitmap
         val gap = size.width * 0.1f
         val w = (size.width - gap * (n - 1)) / n
         for (i in 0 until n) {
-            val wave = 0.5f + 0.3f * kotlin.math.sin(phase.value * 2 + i * 1.3f) + 0.2f * kotlin.math.sin(phase.value * 3 - i * 0.9f)
+            val wave = 0.5f + 0.3f * kotlin.math.sin(phase.floatValue * 2 + i * 1.3f) + 0.2f * kotlin.math.sin(phase.floatValue * 3 - i * 0.9f)
             val v = 0.24f + (wave.coerceIn(0f, 1f) * 0.76f) * calm
             val bh = size.height * v
             val top = (size.height - bh) / 2f
@@ -482,14 +492,14 @@ private fun MusicProgress(media: MediaInfo?) {
 }
 
 /**
- * iOS-style scrubber: moves every frame while playing; drag or tap to seek (the bar thickens and the
+ * iOS-style scrubber: moves on by about a pixel at a time while playing; drag or tap to seek (the bar thickens and the
  * times follow the finger), the player jumps on release. Shared by the island and Notification Center.
  */
 @Composable
 fun SeekBar(media: MediaInfo, color: Color, showTimes: Boolean = true) {
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(media.playing, media.positionMs) {
-        while (media.playing) androidx.compose.runtime.withFrameMillis { now = android.os.SystemClock.elapsedRealtime() }
+        while (media.playing) { now = android.os.SystemClock.elapsedRealtime(); delay(250) }
     }
     var dragging by remember { mutableStateOf<Float?>(null) }
     // Hold the released spot until the player reports the new position, so the bar doesn't snap back.
@@ -504,6 +514,11 @@ fun SeekBar(media: MediaInfo, color: Color, showTimes: Boolean = true) {
         if (showTimes) IslandLabel(mmss(shown), style = time, color = color.copy(alpha = 0.6f + 0.4f * thick), maxLines = 1)
         Box(
             Modifier.weight(1f).height(28.dp).padding(horizontal = if (showTimes) 10.dp else 0.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Position in the song"
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    setProgress { pending = it.coerceIn(0f, 1f); com.shivam.glasslauncher.overlay.notifications.MediaHub.seekTo((it.coerceIn(0f, 1f) * media.durationMs).toLong()); true }
+                }
                 .pointerInput(media.durationMs) {
                     detectTapGestures { o -> (o.x / size.width).coerceIn(0f, 1f).let { pending = it; com.shivam.glasslauncher.overlay.notifications.MediaHub.seekTo((it * media.durationMs).toLong()) } }
                 }

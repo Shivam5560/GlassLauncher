@@ -39,6 +39,8 @@ class LockReveal(private val range: Float, val stretch: Int, private val enabled
     val sink get() = (1f - shown) * range
     /** Runs the animations; it needs Compose's frame clock. */
     var scope: CoroutineScope? = null
+    /** The cards' movement; the clock in its own window goes along with it. */
+    internal var springs: CardSprings? = null
     private var job: Job? = null
     private var deep = false
 

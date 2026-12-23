@@ -93,7 +93,7 @@ private fun PlayingContent(np: NowPlaying, size: WidgetSize, repo: MediaReposito
     ResumedLoop(np.playing, np.positionUpdatedAt) {
         while (np.playing) {
             now = SystemClock.elapsedRealtime()
-            delay(500)
+            delay(1000)
         }
         now = SystemClock.elapsedRealtime()
     }

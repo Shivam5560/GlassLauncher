@@ -66,6 +66,10 @@ object GlassRuntimeTheme {
     var displayFamily by mutableStateOf<FontFamily>(InterDisplay)
     /** The font of big numerals in widgets; null while they share the text's. */
     var numberFamily by mutableStateOf<FontFamily?>(null)
+    /** Settings → Accessibility. */
+    var still by mutableStateOf(false)
+    var solid by mutableStateOf(false)
+    var strong by mutableStateOf(false)
 }
 
 object GlassColors {
@@ -199,7 +203,7 @@ fun GlassTheme(
     }
     MaterialTheme(colorScheme = scheme, typography = typography) {
         CompositionLocalProvider(
-            LocalGlassStyle provides style,
+            LocalGlassStyle provides style.accessible(GlassRuntimeTheme.solid, GlassRuntimeTheme.strong),
             LocalGlassLight provides light,
             LocalGlassDarkMode provides darkMode,
             LocalFallbackLuminance provides fallbackLuminance,

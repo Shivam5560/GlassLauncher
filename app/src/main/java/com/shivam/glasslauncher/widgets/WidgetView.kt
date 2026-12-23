@@ -58,8 +58,8 @@ val LocalWidgetEnv = compositionLocalOf<WidgetEnv?> { null }
 val WidgetShape: GlassShape
     @Composable get() = GlassShape.rounded(com.shivam.glasslauncher.ui.glass.LocalGlassStyle.current.widgetCornerRadius.dp)
 
-/** True when the user turned animations off (Developer options or Remove animations). */
-fun reducedMotion(context: Context): Boolean =
+/** True when the user turned animations off: in Glass, or in the phone's settings (Remove animations). */
+fun reducedMotion(context: Context): Boolean = com.shivam.glasslauncher.ui.glass.GlassRuntimeTheme.still ||
     try { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } catch (e: Exception) { false }
 
 /** The Regular glass panel every widget sits on. */

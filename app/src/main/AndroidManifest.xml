@@ -103,8 +103,10 @@
             </intent-filter>
         </activity>
 
+        <!-- Not in Recents: HyperOS ends the whole app when one of its cards is swiped away, and the gestures with it. -->
         <activity
             android:name=".settings.SettingsActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/settings_title"
             android:taskAffinity="com.shivam.glasslauncher.settings"

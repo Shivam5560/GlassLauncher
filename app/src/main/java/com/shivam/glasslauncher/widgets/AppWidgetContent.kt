@@ -57,8 +57,9 @@ fun AppWidgetContent(inst: WidgetInstance, modifier: Modifier = Modifier) {
     val hostView = androidx.compose.runtime.remember(id) { arrayOfNulls<GlassAppWidgetHostView>(1) }
     androidx.compose.foundation.layout.Box(modifier) {
     WidgetFrame(Modifier.matchParentSize().alpha(if (usage != null) 0f else 1f), padding = inset.dp) {
-        BoxWithConstraints(Modifier.fillMaxSize().clip(GlassShape.rounded(
-            (com.shivam.glasslauncher.ui.glass.LocalGlassStyle.current.widgetCornerRadius - inset).coerceAtLeast(0f).dp,
+        // A circular corner, which the GPU clips by itself: inset, it never reaches past the iOS corner of the glass around it.
+        BoxWithConstraints(Modifier.fillMaxSize().clip(GlassShape(
+            (com.shivam.glasslauncher.ui.glass.LocalGlassStyle.current.widgetCornerRadius - inset).coerceAtLeast(0f).dp, 2f,
         ))) {
             val onGlass = com.shivam.glasslauncher.ui.glass.LocalGlassContentColor.current.copy(alpha = 1f).toArgb()
             val w = maxWidth.value
