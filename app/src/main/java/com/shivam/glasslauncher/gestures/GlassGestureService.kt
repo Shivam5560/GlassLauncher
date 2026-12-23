@@ -224,7 +224,7 @@ class GlassGestureService : AccessibilityService() {
             val height = dp(if (keyboard) minOf(c.bottomZoneHeight, 10f) else c.bottomZoneHeight).toInt()
             gesture.post {
                 // Alpha, not visibility: hiding a window makes the system play a fade on it every time.
-                pill?.alpha = if (keyboard) 0f else 1f
+                pill?.alpha = if (keyboard || atHome) 0f else 1f
                 bottomZone?.let { v ->
                     val p = v.layoutParams as? WindowManager.LayoutParams ?: return@let
                     p.height = height
@@ -301,6 +301,9 @@ class GlassGestureService : AccessibilityService() {
         updatePause()
     }
 
+    /** The home indicator fades with Home coming and going. */
+    fun showAtHome() { gesture.post { pill?.animate()?.alpha(if (atHome || paused) 0f else 1f)?.setDuration(200)?.start() } }
+
     /**
      * Android gives back the graphics memory of a screen that has gone (Home: about 60 MB) only when a window of ours
      * goes too, and then only what nothing has used for 30 s. The other windows always stay, so the empty bubble does it.
@@ -323,6 +326,7 @@ class GlassGestureService : AccessibilityService() {
             val p = GlassPillView(this)
             // View is larger than the capsule so its halo and stretch are not clipped.
             safeAdd(p, overlayParams(dp(140f).toInt(), dp(16f).toInt(), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, false).apply { y = dp(3f).toInt() })
+            p.alpha = if (atHome || paused) 0f else 1f
             pill = p
         }
         val edgeW = dp(c.edgeZoneWidth).toInt()
@@ -476,6 +480,10 @@ class GlassGestureService : AccessibilityService() {
     companion object {
         @Volatile var instance: GlassGestureService? = null
             private set
+
+        /** Home is in front: iOS shows no home indicator there. */
+        @Volatile var atHome = false
+            set(v) { if (field != v) { field = v; instance?.showAtHome() } }
 
         private const val PAUSE_PREFS = "gesture_pause"
         private const val APP_SWITCH_CHANGES = AccessibilityEvent.WINDOWS_CHANGE_ADDED or AccessibilityEvent.WINDOWS_CHANGE_REMOVED or

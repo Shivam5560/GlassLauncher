@@ -123,6 +123,7 @@ internal class GlassTouch private constructor(val view: View, val source: Intera
                     when (it) {
                         is PressInteraction.Press -> {
                             mine = GlassTouch(view, source, inWindow(it.pressPosition)).also { t -> current = t }
+                            GlassHdr.touched(view)
                             mine?.glow?.animateTo(1f, tween(110, easing = LinearOutSlowInEasing))
                         }
                         is PressInteraction.Release, is PressInteraction.Cancel -> {

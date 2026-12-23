@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -32,13 +34,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.shivam.glasslauncher.ui.glass.GlassIcon
@@ -101,18 +109,23 @@ private fun PlayingContent(np: NowPlaying, size: WidgetSize, repo: MediaReposito
     val open = { repo.openPlayer(); Unit }
 
     when (size) {
-        WidgetSize.SMALL, WidgetSize.BAR -> WidgetFrame(modifier, onClick = open) {
-            Column(Modifier.fillMaxSize()) {
-                Row(verticalAlignment = Alignment.Top) {
-                    ArtTile(np.art, 56.dp)
-                    Spacer(Modifier.weight(1f))
-                    PlayPause(np.playing, 40.dp) { repo.playPause() }
+        // Laid out like the small YouTube Music widget on an iPhone 15 (iOS 27), on Glass's own uncoloured glass.
+        WidgetSize.SMALL, WidgetSize.BAR -> WidgetFrame(modifier, onClick = open, padding = 18.5.dp) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val art = minOf(maxWidth * 0.49f, maxHeight * 0.52f)
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        ArtTile(np.art, art, round = 0.13f)
+                        PlayBadge(np.playing) { repo.playPause() }
+                    }
+                    Column {
+                        GlassText(np.title, style = GlassType.Headline.copy(fontSize = 16.sp), maxLines = 1)
+                        np.artist?.let {
+                            GlassText(it, Modifier.padding(top = 4.dp), style = GlassType.Callout.copy(fontSize = 15.5.sp, lineHeight = 25.sp),
+                                color = LocalGlassContentColor.current.copy(alpha = 0.71f), maxLines = 2)
+                        }
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                GlassText(np.title, style = GlassType.Headline, maxLines = 1)
-                np.artist?.let { GlassText(it, style = GlassType.Footnote, secondary = true, maxLines = 1) }
-                Spacer(Modifier.height(6.dp))
-                ProgressLine(np, position)
             }
         }
         WidgetSize.MEDIUM -> WidgetFrame(modifier, onClick = open) {
@@ -150,8 +163,8 @@ private fun PlayingContent(np: NowPlaying, size: WidgetSize, repo: MediaReposito
 }
 
 @Composable
-private fun ArtTile(art: android.graphics.Bitmap?, size: Dp) {
-    val shape = GlassShape.rounded((size.value * 0.18f).dp)
+private fun ArtTile(art: android.graphics.Bitmap?, size: Dp, round: Float = 0.18f) {
+    val shape = GlassShape.rounded(size * round)
     if (art != null) {
         val image = remember(art) { art.asImageBitmap() }
         Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(shape))
@@ -160,6 +173,26 @@ private fun ArtTile(art: android.graphics.Bitmap?, size: Dp) {
         val ink = LocalGlassContentColor.current
         Box(Modifier.size(size).clip(shape).background(ink.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
             GlassIcon(WidgetGlyphs.Note, size = size * 0.42f, tint = ink.copy(alpha = 0.7f))
+        }
+    }
+}
+
+/** The white disc in the corner. It looks 28 dp wide, and takes touches 44 dp wide without moving the cover. */
+@Composable
+private fun PlayBadge(playing: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.offset(x = 8.dp, y = (-8).dp).size(44.dp)
+            .semantics { contentDescription = if (playing) "Pause" else "Play" }
+            .glassPressable(onClick, shape = GlassShape.Circle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(27.7.dp)) {
+            val ink = Color(0xFF494949)
+            val u = size.width / 72f // pixels on the iPhone
+            drawCircle(Color.White)
+            drawCircle(ink, radius = 19.5f * u, style = Stroke(4f * u))
+            if (playing) for (x in listOf(28.5f, 38.5f)) drawRoundRect(ink, Offset(x * u, 27f * u), Size(5f * u, 18f * u), CornerRadius(1.5f * u))
+            else drawPath(Path().apply { moveTo(30f * u, 26f * u); lineTo(46f * u, 36f * u); lineTo(30f * u, 46f * u); close() }, ink)
         }
     }
 }

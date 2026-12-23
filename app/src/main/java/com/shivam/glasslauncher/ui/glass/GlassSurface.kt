@@ -75,6 +75,8 @@ import kotlinx.coroutines.flow.collectLatest
  * @param onClick makes the glass pressable: light spreads from the finger, also into the glass around it ([GlassTouch]),
  *   and the glass swells and leans towards it.
  * @param highlighted brightens and swells the glass without a press (drop targets, selection).
+ * @param bare iOS's glass under icons (dock, App Library, Search): hardly any white, and never darkened, as no text sits on it
+ *   that Home doesn't also show without glass.
  * @param tintOverride replaces the tint colour (e.g. a green "on" switch track).
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -87,6 +89,7 @@ fun GlassSurface(
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     highlighted: Boolean = false,
+    bare: Boolean = false,
     tintOverride: Color? = null,
     interactionSource: MutableInteractionSource? = null,
     backdrop: Backdrop? = LocalBackdrop.current,
@@ -100,7 +103,7 @@ fun GlassSurface(
     val res = style.resolve(variant)
     val roleStyle = style.role(kind ?: if (variant == GlassVariant.Clear) SurfaceKind.Cards else SurfaceKind.Panel)
     val blurDp = roleStyle.blur?.let { if (variant == GlassVariant.Clear) it * 0.22f else it }?.dp ?: res.blur
-    val tintOpacity = if (style.solid) GlassStyle.SOLID else roleStyle.opacity?.let { if (variant == GlassVariant.Clear) it * 0.35f else it }
+    val tintOpacity = if (style.solid) GlassStyle.SOLID else if (bare && style.preset == ThemePreset.Liquid && roleStyle.opacity == null) BARE_TINT else roleStyle.opacity?.let { if (variant == GlassVariant.Clear) it * 0.35f else it }
         ?: if (kind == SurfaceKind.Widget && variant == GlassVariant.Regular) style.defaultOpacity(kind) else res.tintOpacity
     val light = LocalGlassLight.current
     val darkMode = LocalGlassDarkMode.current
@@ -175,7 +178,7 @@ fun GlassSurface(
     val thinDarkGlass = tintOverride == null && tone < 0.5f && tintAmount < Contrast.THIN_GLASS_TINT
     val automaticLightText = roleStyle.contentColor == null && (thinDarkGlass ||
         (style.tone == GlassTone.Dark && variant == GlassVariant.Regular && tintOverride == null))
-    val scrim = if (automaticLightText) Contrast.legibilityScrim(Contrast.glassGamma(luminance, tint.toArgb(), tintAmount)) else 0f
+    val scrim = if (automaticLightText && (!bare || style.strong)) Contrast.legibilityScrim(Contrast.glassGamma(luminance, tint.toArgb(), tintAmount), if (style.strong) Contrast.AA else Contrast.IOS) else 0f
     val contentColor = roleStyle.contentColor?.let { Color(it) }
         ?: if (thinDarkGlass) Color(Contrast.LIGHT_TEXT)
         // Regular dark-tone glass is dark by definition (Clear stays thin and follows the measure): the averaged backdrop can read bright while the panel
@@ -248,7 +251,8 @@ fun GlassSurface(
                 radius = shape.radiusPx(size, density),
                 exponent = shape.exponentFor(size, density),
                 rim = minOf(res.rim.toPx(), minSide * 0.3f),
-                refraction = minOf(res.refraction.toPx(), minSide * 0.08f),
+                // On icons' glass as strong as on iOS: its edges show what lies far inside the panel. Beside text that would distract.
+                refraction = if (bare) minOf(BARE_BEND.toPx() * style.refraction, minSide * 0.68f) else minOf(res.refraction.toPx(), minSide * 0.08f),
                 chroma = if (minSide < 64.dp.toPx()) res.chroma * 0.5f else res.chroma,
                 lightX = l.x,
                 lightY = l.y,
@@ -264,6 +268,7 @@ fun GlassSurface(
                 reach = GlassTouch.Reach.toPx() * (0.5f + 0.5f * (t?.glow?.value ?: 0f)),
                 scrim = scrim,
                 dim = dim,
+                peak = if (t == null) 1f else GlassHdr.peak,
             )
         }
         val still = if (shader != null) backdrop?.still else null
@@ -369,3 +374,8 @@ fun GlassSurface(
         ) { content() }
     }
 }
+
+/** White over [GlassSurface]'s bare glass, measured on the iPhone's dock (1 to 3%) and App Library (3 to 6%). */
+private const val BARE_TINT = 0.03f
+/** How far bare glass bends the picture at its very edge, at full refraction; 92 dp at the usual 0.4. */
+private val BARE_BEND = 230.dp

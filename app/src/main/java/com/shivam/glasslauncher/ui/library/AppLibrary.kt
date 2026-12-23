@@ -159,6 +159,7 @@ private fun LibraryTile(
             shape = GlassShape.rounded(34.dp),
             // Frosted, to match the blurred wallpaper behind the library (Clear looked too glassy).
             variant = GlassVariant.Regular,
+            bare = true,
             role = null,
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {

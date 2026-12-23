@@ -40,6 +40,7 @@ uniform float brighten;
 uniform float scrim; // black over the finished glass, for legible text
 uniform float dim; // black over the backdrop
 uniform float4 touch; // where a finger presses (px), how strongly, and how far its light reaches
+uniform float peak; // the largest colour value the window can show; 1 on an ordinary one
 
 half4 sampleAt(float2 c) { half4 s = $sample; return half4(s.rgb * (1.0 - dim), s.a); }
 
@@ -93,6 +94,9 @@ half4 main(float2 p) {
 
     // tint (premultiplied mix)
     float t = clamp(tintAmount, 0.0, 1.0);
+    // White and black over it would grey it; iOS's glass keeps the colour of what is behind it.
+    float3 grey = float3(dot(col.rgb, float3(0.2126, 0.7152, 0.0722)));
+    col.rgb = clamp(grey + (col.rgb - grey) * min(1.0 / max((1.0 - t) * (1.0 - scrim), 0.01), 1.6), float3(0.0), float3(col.a));
     float3 rgb = col.rgb * (1.0 - t) + float3(tint.rgb) * t;
     float a = col.a * (1.0 - t) + t;
     rgb += brighten * 0.10 * a;
@@ -100,22 +104,21 @@ half4 main(float2 p) {
         float2 away = (p - touch.xy) / touch.w;
         float d2 = dot(away, away);
         // A bright core at the fingertip in a wide, soft light.
-        rgb += touch.z * (0.18 * exp(-d2) + 0.24 * exp(-7.0 * d2)) * a;
+        rgb += touch.z * (2.0 * peak - 1.0) * (0.18 * exp(-d2) + 0.24 * exp(-7.0 * d2)) * a;
     }
 
-    // Light, measured from iOS 27's Default glass: a hairline on the top and bottom edges that doubles
-    // what is behind it and fades out round the corners, where a thin dark line takes over on the sides.
+    // Light, measured from iOS 27's Default glass (HDR recording, dock and App Library): on the top and bottom
+    // edges a white line of 3 px and a soft white glow that fades inwards, on the sides a thin, nearly black line.
     float k = specular / 0.6;
-    float upDown = n.y * n.y * (0.85 + 0.30 * max(dot(n, normalize(light)), 0.0));
+    float upDown = n.y * n.y * (0.75 + 0.30 * max(dot(n, normalize(light)), 0.0));
     float sides = n.x * n.x;
-    float line = exp(-inside / 1.7);
-    rgb *= 1.0 + k * (upDown * (1.05 * line + 0.10 * exp(-inside / 9.0)) + sides * 0.12 * exp(-inside / 5.0));
-    rgb *= 1.0 - min(k * 0.60 * sides * exp(-inside / 0.9), 0.9);
-    // Over black there is nothing to double: a little of its own light keeps the edge visible.
-    float hl = k * (upDown * 0.10 + sides * 0.03) * line;
+    float line = clamp((3.6 - inside) / 3.1, 0.0, 1.0) * (0.20 + 0.21 * dot(rgb, float3(0.2126, 0.7152, 0.0722)));
+    float glow = (0.12 * exp(-inside / 4.5) + 0.055 * exp(-inside / 16.0)) * min(x * 4.0, 1.0);
+    float hl = k * (upDown * (line + glow) + sides * 0.06 * exp(-inside / 3.0));
     rgb += hl;
     a = a + hl * (1.0 - a);
-    rgb = min(rgb, float3(a)) * (1.0 - scrim);
+    rgb *= 1.0 - min(k, 1.0) * 0.8 * sides * (1.0 - smoothstep(0.9, 2.2, inside));
+    rgb = min(rgb, float3(a * peak)) * (1.0 - scrim);
     a += (1.0 - a) * scrim;
 
     float coverage = clamp(0.5 - d, 0.0, 1.0);
@@ -137,7 +140,7 @@ half4 main(float2 p) {
     /** The same lens to paint with, over a [Still] as its `content`. Main thread only, like [effectShader]. */
     val stillPaint: Paint? by lazy {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || effectShader == null) null
-        else create(true)?.let { Paint().apply { shader = it } }
+        else create(true)?.let { Paint(Paint.DITHER_FLAG).apply { shader = it } }
     }
 
     /** Self-contained shader for Paint use (no backdrop), or null if unsupported/failed. */
@@ -179,6 +182,7 @@ half4 main(float2 p) {
         reach: Float = 1f,
         scrim: Float = 0f,
         dim: Float = 0f,
+        peak: Float = 1f,
     ) {
         setFloatUniform("size", width, height)
         setFloatUniform("radius", radius)
@@ -194,5 +198,6 @@ half4 main(float2 p) {
         setFloatUniform("touch", touch.x, touch.y, glow, reach)
         setFloatUniform("scrim", scrim)
         setFloatUniform("dim", dim)
+        setFloatUniform("peak", peak)
     }
 }

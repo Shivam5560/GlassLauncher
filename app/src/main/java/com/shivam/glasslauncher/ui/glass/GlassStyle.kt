@@ -177,7 +177,7 @@ data class GlassStyle(
             refraction = (refraction * 22f).dp,
             rim = rimWidth.dp,
             chroma = (chromaticAberration * 1.4f).coerceAtMost(1f),
-            specular = (specular * 1.15f).coerceAtMost(1f),
+            specular = specular,
         )
     }
 

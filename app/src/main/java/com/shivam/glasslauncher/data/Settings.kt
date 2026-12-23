@@ -133,9 +133,10 @@ data class LauncherSettings(
     val reduceMotion: Boolean = false,
     val reduceTransparency: Boolean = false,
     val increaseContrast: Boolean = false,
-    /** Warm veil over Glass's screens that follows the ambient light (see TrueTone). */
-    val trueTone: Boolean = false,
-    val trueToneStrength: Float = 0.6f,
+    /** Move the whole screen's white point with the light in the room (see TrueTone). */
+    val trueTone: Boolean = true,
+    val trueToneStrength: Float = 1f,
+    val hdr: Boolean = true,
     /** Desaturate every app icon (SL6 greyscale mode). */
     val greyscaleIcons: Boolean = false,
 )
@@ -212,6 +213,7 @@ class SettingsRepository(private val context: Context, private val scope: Corout
         val increaseContrast = booleanPreferencesKey("increase_contrast")
         val trueTone = booleanPreferencesKey("true_tone")
         val trueToneStrength = floatPreferencesKey("true_tone_strength")
+        val hdr = booleanPreferencesKey("hdr")
         val greyscaleIcons = booleanPreferencesKey("greyscale_icons")
     }
 
@@ -307,6 +309,7 @@ class SettingsRepository(private val context: Context, private val scope: Corout
             increaseContrast = p[K.increaseContrast] ?: d.increaseContrast,
             trueTone = p[K.trueTone] ?: d.trueTone,
             trueToneStrength = p[K.trueToneStrength] ?: d.trueToneStrength,
+            hdr = p[K.hdr] ?: d.hdr,
             greyscaleIcons = p[K.greyscaleIcons] ?: d.greyscaleIcons,
         )
     }
@@ -409,6 +412,7 @@ class SettingsRepository(private val context: Context, private val scope: Corout
     fun setReduceTransparency(v: Boolean) = edit { it[K.reduceTransparency] = v }
     fun setIncreaseContrast(v: Boolean) = edit { it[K.increaseContrast] = v }
     fun setTrueTone(v: Boolean) = edit { it[K.trueTone] = v }
+    fun setHdr(v: Boolean) = edit { it[K.hdr] = v }
     fun setTrueToneStrength(v: Float) = edit { it[K.trueToneStrength] = v }
     fun setGreyscaleIcons(v: Boolean) = edit { it[K.greyscaleIcons] = v }
     fun setOnboardingDone(v: Boolean) = edit { it[K.onboarding] = v }

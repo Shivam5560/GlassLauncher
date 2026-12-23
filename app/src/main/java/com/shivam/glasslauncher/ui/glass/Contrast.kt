@@ -21,6 +21,12 @@ object Contrast {
     /** WCAG AA for normal-size text. */
     const val AA = 4.5f
 
+    /**
+     * White text on iOS 27's Default glass: its cards settle at 139 to 151 of 255 (HDR recording of an iPhone 15).
+     * AA would make glass over a bright wallpaper a dark grey slab; it applies with Increase contrast on.
+     */
+    const val IOS = 2.9f
+
     fun channelToLinear(c: Float): Float =
         if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
 
@@ -84,12 +90,12 @@ object Contrast {
     /**
      * Black scrim alpha (0..[SCRIM_MAX]) for thin glass with gamma-encoded luminance [glassGamma].
      * Zero while white text already meets AA (dark and mid backdrops), then the least darkening that
-     * brings white text to AA, capped at [SCRIM_MAX]. The cap is high enough that white text passes AA even over a pure white backdrop (needs about 0.535).
+     * brings white text to [contrast], capped at [SCRIM_MAX]. The cap is high enough that white text passes AA even over a pure white backdrop (needs about 0.535).
      * Works in gamma space, the same space compositing blends a black overlay in.
      */
-    fun legibilityScrim(glassGamma: Float): Float {
+    fun legibilityScrim(glassGamma: Float, contrast: Float = AA): Float {
         val g = glassGamma.coerceIn(0f, 1f)
-        val limit = linearToGamma(WHITE_AA_MAX_LUMINANCE)
+        val limit = linearToGamma(1.05f / contrast - 0.05f)
         if (g <= limit) return 0f
         return (1f - limit / g).coerceAtMost(SCRIM_MAX)
     }

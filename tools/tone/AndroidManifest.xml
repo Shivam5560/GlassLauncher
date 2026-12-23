@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Target 22 on purpose: HyperOS lets only system apps, adb and apps this old write screen_color_level. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.shivam.glasstone"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="22" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <application android:label="Glass True Tone" android:allowBackup="false">
+        <provider android:name=".ToneProvider" android:authorities="com.shivam.glasstone" android:exported="true" />
+    </application>
+</manifest>

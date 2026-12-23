@@ -1,9 +1,7 @@
 package com.shivam.glasslauncher.ui.home
 
 import androidx.compose.runtime.remember
-import android.view.RoundedCorner
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,22 +51,19 @@ fun Dock(
     onBounds: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // iOS 26: the dock is concentric with the screen's rounded corners (same margin on the sides and
-    // bottom, radius = screen radius - margin), so its corners are never clipped by the display.
-    val view = LocalView.current
     val density = LocalDensity.current
-    val screenRadius = remember(view) {
-        view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius?.let { with(density) { it.toDp() } } ?: 0.dp
-    }
+    // Glass hides its home indicator on Home, as iOS does; the system's own line needs room under the dock.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bottom = remember { if (android.provider.Settings.Global.getInt(context.contentResolver, "hide_gesture_line", 0) == 1) DockMargin else 22.dp }
     val barWidth = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val barModifier = modifier
         .fillMaxWidth()
-        .padding(start = DockMargin, end = DockMargin, bottom = DockBottom)
-        .onGloballyPositioned { barWidth.floatValue = it.size.width - with(density) { 16.dp.toPx() }; onBounds(it.boundsInWindow()) }
-    val iconSize = 60.dp * (ctx.appearance.iconScale * ctx.appearance.dockScale).coerceIn(0.7f, 1.3f)
+        .padding(start = DockMargin, end = DockMargin, bottom = bottom)
+        .onGloballyPositioned { barWidth.floatValue = it.size.width - with(density) { (DockPadding * 2).toPx() }; onBounds(it.boundsInWindow()) }
+    val iconSize = 63.5.dp * (ctx.appearance.iconScale * ctx.appearance.dockScale).coerceIn(0.7f, 1.3f)
     val icons: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 26.dp, horizontal = 8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = DockPadding),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -93,10 +88,11 @@ fun Dock(
     if (ctx.appearance.dockGlass) {
         GlassSurface(
             modifier = barModifier,
-            shape = GlassShape.rounded(maxOf(34.dp, screenRadius - DockMargin)),
+            shape = DockShape,
             // The dock barely brightens the wallpaper on iOS; cards and widgets do.
             variant = GlassVariant.Clear,
             kind = com.shivam.glasslauncher.ui.glass.SurfaceKind.Panel,
+            bare = true,
             role = null,
         ) { icons() }
     } else {
@@ -122,6 +118,7 @@ fun PageDots(
         modifier = modifier.height(37.dp).semantics { contentDescription = "Search apps, contacts and settings" }.onGloballyPositioned { bounds[0] = it.boundsInWindow() },
         shape = GlassShape.Capsule,
         variant = GlassVariant.Clear,
+        bare = true,
         onClick = { onClick(bounds[0]) },
         contentAlignment = Alignment.Center,
     ) {
@@ -170,6 +167,8 @@ private fun PageDotRow(homePages: Int, current: Int, c: Color) {
 
 private fun Modifier.dot(color: Color): Modifier = this.drawBehind { drawRoundRect(color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
 
-private val DockMargin = 14.dp
-/** Extra room under the dock so the gesture pill sits clear of it. */
-private val DockBottom = 22.dp
+// The iPhone 15's dock, measured from its recording and scaled to this screen's width: corners as deep as a circle
+// of 50 dp that ease into the sides, not the half circles that this phone's rounder screen corners led to.
+private val DockMargin = 14.5.dp
+private val DockPadding = 14.5.dp
+private val DockShape = GlassShape(59.dp, 2.45f)

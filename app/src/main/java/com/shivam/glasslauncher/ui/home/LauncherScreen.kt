@@ -64,6 +64,8 @@ import com.shivam.glasslauncher.ui.LauncherViewModel
 import com.shivam.glasslauncher.ui.glass.first
 import com.shivam.glasslauncher.ui.glass.PremiumDim
 import com.shivam.glasslauncher.ui.glass.premiumDim
+import com.shivam.glasslauncher.ui.glass.SoftImage
+import com.shivam.glasslauncher.ui.glass.SoftWallpaper
 import com.shivam.glasslauncher.ui.glass.rememberBlurredCopy
 import com.shivam.glasslauncher.ui.glass.Backdrop
 import com.shivam.glasslauncher.ui.glass.GlassButton
@@ -203,7 +205,10 @@ fun LauncherScreen(
     val crossWindowBlur = rememberCrossWindowBlur(if (overlayOpen && snapshot.image == null) glass.sceneBlur else 0f)
     val overlayAnimState = animateFloatAsState(if (overlayOpen) 1f else 0f, spring(dampingRatio = 1f, stiffness = 300f), label = "overlay")
     val editShift = animateFloatAsState(if (ui.editMode) with(LocalDensity.current) { 36.dp.toPx() } else 0f, spring(dampingRatio = 1f, stiffness = 400f), label = "editShift")
-    val lightWallpaper = snapshot.globalLuminance > 0.7f
+    /** Wallpaper brightness as the pages show it. */
+    val shown = { l: Float -> if (settings.homeBlur) SoftWallpaper.luminance(l) else l }
+    // iOS keeps white text on all but nearly white wallpapers.
+    val lightWallpaper = shown(snapshot.globalLuminance) > 0.85f
 
     val wallpaperLayer = rememberGraphicsLayer()
     val pagesLayer = rememberGraphicsLayer()
@@ -251,19 +256,27 @@ fun LauncherScreen(
     val panelWallLayer = rememberGraphicsLayer()
     val panelHomeLayer = rememberGraphicsLayer()
     // As soft as the screen behind them: a panel over blurred Home must not show it sharper than it is.
-    val panelWall = rememberBlurredCopy(snapshot.image, glass.sceneBlur)
+    val panelWall = rememberBlurredCopy(snapshot.image, glass.sceneBlur, soft = settings.homeBlur)
     val panelHome = rememberBlurredCopy(frozenHome, glass.sceneBlur, FROZEN_SCALE)
     val stills = hasWallpaper && panelWall != null && panelHome != null
     // Glass on the pages refracts the blurred wallpaper still, not the live copy: every widget, folder
     // and App Library panel otherwise re-blurred the wallpaper on every frame of a swipe.
-    // Blurred at the real radius (the wallpaper copy is smaller than the screen), so widgets look as before.
+    // On a softly blurred Home it is the very picture the page shows, as on iOS: blurred less than the page, the
+    // trees of a photo showed through the dock and widgets, but not around them.
     val pagesWallLayer = rememberGraphicsLayer()
-    val pagesWall = rememberBlurredCopy(snapshot.image, glass.blurRadius, snapshot.image?.let { it.width.toFloat() / snapshot.screenWidth.coerceAtLeast(1) } ?: 1f)
+    val pagesWall = rememberBlurredCopy(
+        snapshot.image,
+        if (settings.homeBlur) HomeBlur.value else glass.blurRadius,
+        snapshot.image?.let { it.width.toFloat() / snapshot.screenWidth.coerceAtLeast(1) } ?: 1f,
+        soft = settings.homeBlur,
+    )
     // One balanced dim (see PremiumDim) behind every page; Today always has it, the other pages follow
     // the "darker pages" switch. It is baked into the wallpaper copy glass refracts, so widgets over it
     // are not brighter than the dimmed screen around them.
-    val pageDimAlpha = remember(snapshot) {
-        PremiumDim.alphaFor(snapshot.luminance(0f, 0f, snapshot.screenWidth.toFloat(), snapshot.screenHeight.toFloat()))
+    val pageDimAlpha = remember(snapshot, settings.homeBlur) {
+        // The soft blur already has iOS's brightness. Its picture hides the dim when the wallpaper moves with the
+        // phone, so only the glass got darker: grey slabs on a bright page.
+        if (settings.homeBlur) 0f else PremiumDim.alphaFor(snapshot.luminance(0f, 0f, snapshot.screenWidth.toFloat(), snapshot.screenHeight.toFloat()))
     }
     // Derived: swiping between home pages leaves it unchanged, so the wallpaper copies (and every
     // panel refracting them) aren't redrawn on each frame of the swipe.
@@ -277,12 +290,14 @@ fun LauncherScreen(
     val tilt = rememberDeviceTilt(settings.wallpaperParallax && hasWallpaper && !reduced)
     val parallaxOn = settings.wallpaperParallax && hasWallpaper && !reduced
     val parallax = if (parallaxOn) ({ tilt.value }) else null
+    // The soft picture stands still, so the glass over it must show it standing still as well.
+    val pagesParallax = if (settings.homeBlur) null else parallax
     val wallDim = { dimFraction() * pageDimAlpha }
     val pagesBackdrop = remember(wallpaperOnly, pagesWall, parallaxOn, wallDim) {
-        if (hasWallpaper && pagesWall != null) Backdrop(listOf(pagesWallLayer), snapshot, preBlurred = true, still = wallpaperStill(pagesWall, wallDim, parallax)) else wallpaperOnly
+        if (hasWallpaper && pagesWall != null) Backdrop(listOf(pagesWallLayer), snapshot, preBlurred = true, still = wallpaperStill(pagesWall, wallDim, pagesParallax), soft = settings.homeBlur) else wallpaperOnly
     }
     val overlayBackdrop = remember(hasWallpaper, snapshot, frozen, stills, panelWall, panelHome) {
-        if (stills) Backdrop(listOf(panelWallLayer, panelHomeLayer), snapshot, preBlurred = true, still = Still(panelWall!!, over = panelHome))
+        if (stills) Backdrop(listOf(panelWallLayer, panelHomeLayer), snapshot, preBlurred = true, still = Still(panelWall!!, over = panelHome), soft = settings.homeBlur)
         else Backdrop(if (frozen) base + frozenHomeLayer else base, snapshot)
     }
 
@@ -597,12 +612,11 @@ fun LauncherScreen(
                 SnapshotBackdropLayer(panelWall, panelWallLayer)
                 SnapshotBackdropLayer(panelHome, panelHomeLayer)
                 WallpaperBackdropLayer(snapshot, wallpaperLayer, hasWallpaper, parallax = parallax, dim = wallDim)
-                if (pagesWall != null) WallpaperBackdropLayer(snapshot, pagesWallLayer, hasWallpaper, parallax = parallax, dim = wallDim, still = pagesWall)
+                if (pagesWall != null) WallpaperBackdropLayer(snapshot, pagesWallLayer, hasWallpaper, parallax = pagesParallax, dim = wallDim, still = pagesWall)
 
                 // As on iOS the wallpaper blurs behind the App Library and Today view (HyperOS's window blur
                 // skips the system wallpaper, so this is our own blurred copy, faded in with the swipe).
                 val img = snapshot.image
-                val homeBlurImg = rememberBlurredCopy(img, HomeBlur.value)
                 val sideBlurImg = panelWall // Same wallpaper/radius: reuse the prepared texture.
                 if (img != null) {
                     val sideFraction = {
@@ -614,17 +628,10 @@ fun LauncherScreen(
                     val homeBlur = settings.homeBlur
                     val showSideBlur by remember { androidx.compose.runtime.derivedStateOf { sideFraction() > 0.01f } }
                     // "Blur wallpaper on Home": a softer blur under the home pages, full blur on the side pages.
-                    if (homeBlur && homeBlurImg != null) Image(
-                        homeBlurImg,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    if (showSideBlur && sideBlurImg != null) Image(
+                    if (homeBlur && pagesWall != null) SoftImage(pagesWall, Modifier.fillMaxSize())
+                    if (showSideBlur && sideBlurImg != null) SoftImage(
                         sideBlurImg,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = first { sideFraction() }; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha },
+                        Modifier.fillMaxSize().graphicsLayer { alpha = first { sideFraction() }; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha },
                     )
                 }
 
@@ -763,9 +770,9 @@ fun LauncherScreen(
                             Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - first { libraryFraction() }; arrive(0f, 1f) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            // Home pages end above the pill and dock, so both refract the wallpaper alone:
+                            // Home pages end above the pill and dock, so both refract the wallpaper's still:
                             // refracting the live pages re-blurred the whole page on every frame of a swipe.
-                            CompositionLocalProvider(LocalBackdrop provides wallpaperOnly) {
+                            CompositionLocalProvider(LocalBackdrop provides pagesBackdrop) {
                                 PageDots(
                                     homePages = homePageCount,
                                     current = ringPage - TODAY_PAGES,
@@ -962,7 +969,8 @@ private fun androidx.compose.ui.graphics.GraphicsLayerScope.homePageTransition(a
 }
 
 /** Wallpaper blur under the home pages ("Blur wallpaper on Home"). */
-private val HomeBlur = 14.dp
+// iOS 27: a sigma of about 6% of the screen's width, fitted from an iPhone 15 recording.
+private val HomeBlur = 31.dp
 private val OverlayHomeBlur = 16.dp
 private const val FROZEN_SCALE = 0.25f
 

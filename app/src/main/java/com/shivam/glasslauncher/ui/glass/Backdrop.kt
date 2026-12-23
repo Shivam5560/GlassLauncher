@@ -21,9 +21,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
@@ -47,6 +49,8 @@ class Backdrop(
     private val even: Float? = null,
     /** The same picture as [layers], for glass that paints it itself. */
     val still: Still? = null,
+    /** [still] was made with [SoftWallpaper], so its brightness is not quite the wallpaper's. */
+    private val soft: Boolean = false,
     /** Window position of the node the layers were recorded in (full-screen roots: zero). */
     private val origin: () -> Offset = { Offset.Zero },
 ) {
@@ -58,10 +62,10 @@ class Backdrop(
         }
     }
 
-    fun luminance(rect: Rect): Float = even ?: wallpaper.luminance(rect.left, rect.top, rect.right, rect.bottom)
+    fun luminance(rect: Rect): Float = even ?: wallpaper.luminance(rect.left, rect.top, rect.right, rect.bottom).let { if (soft) SoftWallpaper.luminance(it) else it }
 
     /** A backdrop that additionally includes [layer] on top. */
-    fun plus(layer: GraphicsLayer) = Backdrop(layers + layer, wallpaper, preBlurred, even, null, origin)
+    fun plus(layer: GraphicsLayer) = Backdrop(layers + layer, wallpaper, preBlurred, even, null, soft, origin)
 
     companion object {
         fun empty(wallpaper: WallpaperSource.Snapshot) = Backdrop(emptyList(), wallpaper)
@@ -184,6 +188,28 @@ fun SnapshotBackdropLayer(image: androidx.compose.ui.graphics.ImageBitmap?, laye
 }
 
 /**
+ * A small blurred [image] stretched over this node. Dithered: stretched this far, one step of an 8-bit colour is a
+ * band many pixels wide, which an OLED shows clearly in skies.
+ */
+@Composable
+fun SoftImage(image: ImageBitmap, modifier: Modifier) {
+    val paint = androidx.compose.runtime.remember(image) {
+        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.DITHER_FLAG).apply {
+            shader = BitmapShader(image.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+    }
+    Canvas(modifier) {
+        // Fills it like ContentScale.Crop.
+        val s = maxOf(size.width / image.width, size.height / image.height)
+        paint.shader.setLocalMatrix(Matrix().apply {
+            setScale(s, s)
+            postTranslate((size.width - image.width * s) / 2f, (size.height - image.height * s) / 2f)
+        })
+        drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+    }
+}
+
+/**
  * The window's share of [img] (any resolution): its px per screen px, and where the window begins in it. The image is
  * center-cropped to cover the *current* screen: over a landscape app the portrait wallpaper used to fill only a
  * portrait-width strip, leaving the video showing through.
@@ -239,8 +265,11 @@ fun OverlayWallpaperBackdrop(
         val a = dimAlpha()
         if (a > 0f) drawRect(Color.Black.copy(alpha = a.coerceIn(0f, 1f)))
     }
+    // The snapshot is a third of the screen's size: right for blurs, but 11% of the pixels when shown sharp.
+    val source = com.shivam.glasslauncher.GlassApp.from(androidx.compose.ui.platform.LocalContext.current).wallpaper
+    val sharp by androidx.compose.runtime.produceState<ImageBitmap?>(null, snapshot) { value = if (drawToScreen) source.sharp() else null }
     androidx.compose.foundation.layout.Box {
-        if (drawToScreen) Canvas(Modifier.matchParentSize()) { wallpaper(image) }
+        if (drawToScreen) Canvas(Modifier.matchParentSize()) { wallpaper(sharp ?: image) }
         Canvas(Modifier.matchParentSize().recordBackdrop(layer, drawToScreen = false)) { wallpaper(blurred ?: image) }
         androidx.compose.runtime.CompositionLocalProvider(LocalBackdrop provides backdrop, content = content)
     }

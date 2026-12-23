@@ -1,5 +1,7 @@
 package com.shivam.glasslauncher.overlay.notifications
 
+import android.graphics.ColorSpace
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -27,7 +29,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
@@ -38,6 +42,8 @@ import com.shivam.glasslauncher.overlay.ClockColor
 import com.shivam.glasslauncher.overlay.ClockLook
 import com.shivam.glasslauncher.overlay.ClockShape
 import com.shivam.glasslauncher.polish.PaletteExtractor
+import com.shivam.glasslauncher.ui.glass.GlassHdr
+import com.shivam.glasslauncher.ui.glass.hdrValue
 import kotlin.math.cos
 import kotlin.math.exp
 
@@ -103,6 +109,7 @@ internal fun StretchClock(time: String, compact: Float, look: ClockLook, height:
         val t = turn.value
         if (t >= 1f) {
             for (i in time.indices) glyph(time[i], now.x[i], 0f, now.w[i])
+            glow(bright())
             return@withTransform
         }
         val old = Row(before, size.width, full, gap)
@@ -122,6 +129,14 @@ internal fun StretchClock(time: String, compact: Float, look: ClockLook, height:
         }
         }
     }
+}
+
+/** Makes everything drawn so far brighter than white, in a window that can show it ([GlassHdr.Keep]). */
+private fun DrawScope.glow(bright: Float) {
+    val v = 1f + (minOf(GlassHdr.peak, hdrValue(GlassHdr.CLOCK)) - 1f) * bright
+    if (v <= 1f || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+    val light = android.graphics.Color.pack(v, v, v, 1f, ColorSpace.get(ColorSpace.Named.EXTENDED_SRGB))
+    drawIntoCanvas { it.nativeCanvas.drawColor(light, android.graphics.BlendMode.MODULATE) }
 }
 
 /** How small the clock is in the corner, and how far from the screen's edge. */

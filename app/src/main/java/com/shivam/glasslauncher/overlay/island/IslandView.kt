@@ -68,7 +68,7 @@ import com.shivam.glasslauncher.overlay.notifications.NotificationHub
 import com.shivam.glasslauncher.ui.glass.GlassButton
 import com.shivam.glasslauncher.ui.glass.GlassColors
 import com.shivam.glasslauncher.ui.glass.GlassIcon
-import com.shivam.glasslauncher.ui.glass.GlassIconButton
+import com.shivam.glasslauncher.ui.glass.glassPressable
 import com.shivam.glasslauncher.ui.glass.GlassIcons
 import com.shivam.glasslauncher.ui.glass.GlassShape
 import com.shivam.glasslauncher.ui.glass.GlassType
@@ -128,8 +128,10 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
     var drag by remember { mutableFloatStateOf(0f) }
 
     val compactRadius = with(density) { (frame.compactHeight / 2f).toDp() }
-    val radius = compactRadius + (40.dp - compactRadius) * expand
-    val shape = GlassShape(radius, 2f + 1.4f * expand)
+    // Measured on an iPhone 15's music card; the shorter cards keep a tighter corner.
+    val music = frame.ui.slots.primary?.kind == IslandKind.Music
+    val radius = compactRadius + ((if (music) 61.dp else 40.dp) - compactRadius) * expand
+    val shape = GlassShape(radius, 2f + (if (music) 0.53f else 1.4f) * expand)
 
     // The window stays at its largest size; its empty area only takes touches while expanded, where a tap closes it.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().pointerInput(expanded) {
@@ -215,11 +217,9 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
                 }
                 if (expand > 0.02f) {
                     // Reserve the physical cutout even when the user offsets or scales the pill.
-                    val contentTop = if (primary.kind == IslandKind.Music) 14.dp else
-                        IslandGeometry.contentTop(frame.camera?.bottom?.div(density.density), top / density.density, frame.compactHeight / density.density).dp
-                    Box(Modifier.fillMaxSize().alpha(expand).padding(start = 18.dp, end = 18.dp, top = contentTop, bottom = 14.dp)) {
-                        ExpandedContent(primary, frame.ui)
-                    }
+                    val contentTop = IslandGeometry.contentTop(frame.camera?.bottom?.div(density.density), top / density.density, frame.compactHeight / density.density).dp
+                    val inset = if (primary.kind == IslandKind.Music) Modifier else Modifier.padding(start = 18.dp, end = 18.dp, top = contentTop, bottom = 14.dp)
+                    Box(Modifier.fillMaxSize().alpha(expand).then(inset)) { ExpandedContent(primary, frame.ui) }
                 }
             }
             if (frame.ui.cameraInUse || frame.ui.micInUse) PrivacyDots(frame.ui, frame.compactHeight, expand)
@@ -253,11 +253,12 @@ private fun CompactRow(a: IslandActivity, ui: IslandUi, compactHeightPx: Float, 
     val density = LocalDensity.current.density
     val h = (compactHeightPx / density).dp
     BoxWithConstraints(modifier.fillMaxWidth().height(h)) {
-        val glyphLane = h * 1.05f
+        val music = a.kind == IslandKind.Music
+        val glyphLane = h * if (music) 1.11f else 1.05f
         val start = IslandGeometry.trailingStart(camera?.right?.div(density), pillLeft / density, maxWidth.value, glyphLane.value).dp
         val leftRoom = camera?.let { ((it.left - pillLeft) / density - 8f).dp } ?: glyphLane
         if (leftRoom >= 16.dp) Box(Modifier.width(minOf(leftRoom, glyphLane)).height(h), contentAlignment = Alignment.Center) {
-            Leading(a, ui, minOf(h * 0.58f, leftRoom - 4.dp))
+            Leading(a, ui, minOf(h * if (music) 0.636f else 0.58f, leftRoom - 4.dp))
         }
         Box(Modifier.fillMaxSize().padding(start = start, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
             Trailing(a, ui, h)
@@ -285,7 +286,7 @@ private fun Leading(a: IslandActivity, ui: IslandUi, size: Dp) {
 private fun Trailing(a: IslandActivity, ui: IslandUi, h: Dp) {
     val small = GlassType.Subhead.copy(fontWeight = FontWeight.SemiBold)
     when (val c = a.content) {
-        is IslandContent.Music -> AudioBars(c.playing, Modifier.size(width = h * 0.5f, height = h * 0.36f), ui.media?.art)
+        is IslandContent.Music -> AudioBars(c.playing, Modifier.size(width = h * 0.555f, height = h * 0.38f), ui.media?.art)
         is IslandContent.Charging -> IslandLabel("${c.level}%", style = small, color = Green, maxLines = 1)
         is IslandContent.Call -> if (c.incoming) IslandLabel("Incoming", style = small, color = Green, maxLines = 1) else if (c.since == 0L) IslandLabel("Calling", style = small, color = Green, maxLines = 1) else LiveClock(c.since, false, small, Green)
         is IslandContent.Clock -> if (c.hasChronometer) LiveClock(c.base, c.countDown, small, Orange) else IslandLabel(IslandText.clean(c.stoppedLabel), style = small, color = Orange, maxLines = 1)
@@ -301,24 +302,7 @@ private fun Trailing(a: IslandActivity, ui: IslandUi, h: Dp) {
 private fun ExpandedContent(a: IslandActivity, ui: IslandUi) {
     val white = Color.White
     when (val c = a.content) {
-        is IslandContent.Music -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            // As on iOS: art and waves flank the camera, the song sits below it.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AlbumArt(ui.media, 48.dp)
-                Spacer(Modifier.weight(1f))
-                AudioBars(c.playing, Modifier.size(width = 22.dp, height = 16.dp), ui.media?.art)
-            }
-            Column(Modifier.fillMaxWidth()) {
-                IslandLabel(IslandText.musicTitle(c.title, ui.media?.appLabel), style = GlassType.Headline, color = white, maxLines = 1)
-                IslandLabel(IslandText.musicArtist(c.artist), style = GlassType.Callout, color = white.copy(alpha = 0.6f), maxLines = 1)
-            }
-            MusicProgress(ui.media)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                GlassIconButton(OverlayIcons.Previous, onClick = { com.shivam.glasslauncher.overlay.notifications.MediaHub.previous() }, size = 40.dp, tintGlyph = white)
-                GlassIconButton(if (c.playing) OverlayIcons.Pause else OverlayIcons.Play, onClick = { com.shivam.glasslauncher.overlay.notifications.MediaHub.toggle() }, size = 48.dp, tintGlyph = white)
-                GlassIconButton(OverlayIcons.Next, onClick = { com.shivam.glasslauncher.overlay.notifications.MediaHub.next() }, size = 40.dp, tintGlyph = white)
-            }
-        }
+        is IslandContent.Music -> MusicCard(c, ui.media)
         is IslandContent.Charging -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
                 ProgressRing(c.level / 100f, Green, 64.dp, stroke = 5.dp)
@@ -451,7 +435,7 @@ private fun AlbumArt(media: MediaInfo?, size: Dp) {
  */
 @Composable
 fun AudioBars(playing: Boolean, modifier: Modifier, art: android.graphics.Bitmap? = null) {
-    // HyperOS-style waves: each bar a gradient of the album art's two main vivid colours.
+    // Each bar a gradient of the album art's two main vivid colours.
     val colors = remember(art) { runCatching { waveColors(art) }.getOrElse { listOf(Color.White, Color.White) } }
     // One continuous phase drives every bar (two mixed sines each), so the motion is fluid, not stepped.
     val phase = remember { mutableFloatStateOf(0f) }
@@ -466,13 +450,13 @@ fun AudioBars(playing: Boolean, modifier: Modifier, art: android.graphics.Bitmap
     }
     val calm by animateFloatAsState(if (playing) 1f else 0f, spring(stiffness = 200f), label = "barsCalm")
     Canvas(modifier) {
-        val n = 5
-        val gap = size.width * 0.1f
-        val w = (size.width - gap * (n - 1)) / n
+        // As on iOS: six thin bars, the gaps almost as wide, a dot where it is quiet.
+        val n = 6
+        val w = size.width / (n + (n - 1) * 0.83f)
+        val gap = w * 0.83f
         for (i in 0 until n) {
             val wave = 0.5f + 0.3f * kotlin.math.sin(phase.floatValue * 2 + i * 1.3f) + 0.2f * kotlin.math.sin(phase.floatValue * 3 - i * 0.9f)
-            val v = 0.24f + (wave.coerceIn(0f, 1f) * 0.76f) * calm
-            val bh = size.height * v
+            val bh = (size.height * wave.coerceIn(0f, 1f) * calm).coerceAtLeast(w)
             val top = (size.height - bh) / 2f
             drawRoundRect(
                 androidx.compose.ui.graphics.Brush.verticalGradient(colors, startY = top, endY = top + bh),
@@ -482,13 +466,72 @@ fun AudioBars(playing: Boolean, modifier: Modifier, art: android.graphics.Bitmap
     }
 }
 
+/** Every size measured on an iPhone 15 (iOS 27), whose screen has the same 460 pixels per inch. */
 @Composable
-private fun MusicProgress(media: MediaInfo?) {
-    if (media == null || media.durationMs <= 0) {
-        Spacer(Modifier.height(4.dp))
-        return
+private fun MusicCard(c: IslandContent.Music, media: MediaInfo?) {
+    val hub = com.shivam.glasslauncher.overlay.notifications.MediaHub
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.fillMaxSize().padding(top = 27.5.dp)) {
+        Row(Modifier.fillMaxWidth().height(76.dp).padding(start = 24.5.dp, end = 33.dp)) {
+            AlbumArt(media, 76.dp)
+            Spacer(Modifier.width(22.5.dp))
+            Column(Modifier.weight(1f).align(Alignment.CenterVertically).padding(bottom = 3.5.dp)) {
+                IslandLabel(IslandText.musicTitle(c.title, media?.appLabel), style = GlassType.Headline.copy(fontSize = 17.5.sp), maxLines = 1)
+                val artist = IslandText.musicArtist(c.artist)
+                if (artist.isNotEmpty()) IslandLabel(artist, Modifier.padding(top = 4.5.dp), style = GlassType.Body.copy(fontSize = 17.5.sp), color = QuietGrey, maxLines = 1)
+            }
+            Spacer(Modifier.width(14.dp))
+            AudioBars(c.playing, Modifier.padding(top = 17.dp).size(width = 30.dp, height = 23.dp), media?.art)
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 29.dp)) {
+            if (media != null && media.durationMs > 0) SeekBar(media, Color.White, quiet = true)
+        }
+        Spacer(Modifier.height(11.dp))
+        Box(Modifier.fillMaxWidth().height(52.dp)) {
+            CardButton("Previous", Modifier.align(Alignment.Center).offset(x = (-81).dp), { hub.previous() }) { SkipGlyph(forward = false) }
+            CardButton(if (c.playing) "Pause" else "Play", Modifier.align(Alignment.Center), { hub.toggle() }) { PlayPauseGlyph(c.playing) }
+            CardButton("Next", Modifier.align(Alignment.Center).offset(x = 81.dp), { hub.next() }) { SkipGlyph(forward = true) }
+            CardButton("Speakers and headphones", Modifier.align(Alignment.CenterEnd).padding(end = 27.dp), { hub.pickOutput(context) }) {
+                GlassIcon(OverlayIcons.Output, size = 28.8.dp, tint = Color(0xFF808080))
+            }
+        }
     }
-    SeekBar(media, Color.White)
+}
+
+private val QuietGrey = Color(0xFF8D8D92)
+
+@Composable
+private fun CardButton(label: String, modifier: Modifier, onClick: () -> Unit, glyph: @Composable () -> Unit) {
+    Box(
+        modifier.size(52.dp).semantics { contentDescription = label }.glassPressable(onClick, shape = GlassShape.Circle),
+        contentAlignment = Alignment.Center,
+    ) { glyph() }
+}
+
+/** A filled triangle with round corners whose outer edges touch [left], [right] and the full height. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.triangle(left: Float, right: Float, pointsRight: Boolean) {
+    val r = 2.dp.toPx()
+    val base = if (pointsRight) left + r else right - r
+    val tip = if (pointsRight) right - r else left + r
+    val path = Path().apply { moveTo(base, r); lineTo(tip, size.height / 2f); lineTo(base, size.height - r); close() }
+    drawPath(path, Color.White)
+    drawPath(path, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(2 * r, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+}
+
+@Composable
+private fun SkipGlyph(forward: Boolean) = Canvas(Modifier.size(width = 41.dp, height = 24.dp)) {
+    triangle(0f, size.width / 2f, forward)
+    triangle(size.width / 2f, size.width, forward)
+}
+
+@Composable
+private fun PlayPauseGlyph(playing: Boolean) = Canvas(Modifier.size(width = if (playing) 29.dp else 35.dp, height = 39.dp)) {
+    if (!playing) return@Canvas triangle(0f, size.width, pointsRight = true)
+    val bar = androidx.compose.ui.geometry.Size(12.dp.toPx(), size.height)
+    val r = CornerRadius(2.7.dp.toPx())
+    drawRoundRect(Color.White, size = bar, cornerRadius = r)
+    drawRoundRect(Color.White, topLeft = Offset(size.width - bar.width, 0f), size = bar, cornerRadius = r)
 }
 
 /**
@@ -496,7 +539,7 @@ private fun MusicProgress(media: MediaInfo?) {
  * times follow the finger), the player jumps on release. Shared by the island and Notification Center.
  */
 @Composable
-fun SeekBar(media: MediaInfo, color: Color, showTimes: Boolean = true) {
+fun SeekBar(media: MediaInfo, color: Color, showTimes: Boolean = true, /** The island's: thicker, and grey until touched. */ quiet: Boolean = false) {
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(media.playing, media.positionMs) {
         while (media.playing) { now = android.os.SystemClock.elapsedRealtime(); delay(250) }
@@ -510,8 +553,9 @@ fun SeekBar(media: MediaInfo, color: Color, showTimes: Boolean = true) {
     val shown = (fraction * media.durationMs).toLong()
     val thick by animateFloatAsState(if (dragging != null) 1f else 0f, spring(stiffness = 700f), label = "seekThick")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val time = GlassType.Caption.copy(fontWeight = FontWeight.Medium)
-        if (showTimes) IslandLabel(mmss(shown), style = time, color = color.copy(alpha = 0.6f + 0.4f * thick), maxLines = 1)
+        val time = if (quiet) GlassType.Caption.copy(fontSize = 14.sp).numbers else GlassType.Caption.copy(fontWeight = FontWeight.Medium)
+        val timeColor = if (quiet) androidx.compose.ui.graphics.lerp(QuietGrey, color, thick) else color.copy(alpha = 0.6f + 0.4f * thick)
+        if (showTimes) IslandLabel(mmss(shown), style = time, color = timeColor, maxLines = 1)
         Box(
             Modifier.weight(1f).height(28.dp).padding(horizontal = if (showTimes) 10.dp else 0.dp)
                 .semantics(mergeDescendants = true) {
@@ -537,13 +581,16 @@ fun SeekBar(media: MediaInfo, color: Color, showTimes: Boolean = true) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height((5 + 5 * thick).dp)) {
+            if (quiet) Canvas(Modifier.fillMaxWidth().height((8 + 4 * thick).dp).clip(GlassShape.Circle)) {
+                drawRect(color.copy(alpha = 0.145f))
+                drawRect(androidx.compose.ui.graphics.lerp(Color(0xFF9B9BA2), color, thick), size = androidx.compose.ui.geometry.Size(size.width * fraction, size.height))
+            } else Canvas(Modifier.fillMaxWidth().height((5 + 5 * thick).dp)) {
                 val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
                 drawRoundRect(color.copy(alpha = 0.25f), cornerRadius = r)
                 drawRoundRect(color, size = androidx.compose.ui.geometry.Size(size.width * fraction, size.height), cornerRadius = r)
             }
         }
-        if (showTimes) IslandLabel("-" + mmss(media.durationMs - shown), style = time, color = color.copy(alpha = 0.6f + 0.4f * thick), maxLines = 1)
+        if (showTimes) IslandLabel("\u2212" + mmss(media.durationMs - shown), style = time, color = timeColor, maxLines = 1)
     }
 }
 
@@ -616,7 +663,7 @@ private fun ringerLabel(mode: RingerMode) = when (mode) {
 
 /**
  * Two vivid colours from [art] (the most common saturated hues), brightened for the black island;
- * white without art or with a greyscale cover.
+ * white without art, grey with a greyscale cover, as on iOS.
  */
 internal fun waveColors(art: android.graphics.Bitmap?): List<Color> {
     if (art == null) return listOf(Color.White, Color.White)
@@ -638,7 +685,7 @@ internal fun waveColors(art: android.graphics.Bitmap?): List<Color> {
     }
     val top = buckets.filter { it[0] > 0f }.sortedByDescending { it[0] }
     return when {
-        top.isEmpty() -> listOf(Color.White, Color.White)
+        top.isEmpty() -> listOf(Color(0xFFA4A4A4), Color(0xFF8A8A8A))
         top.size == 1 -> listOf(vivid(top[0]), androidx.compose.ui.graphics.lerp(vivid(top[0]), Color.White, 0.45f))
         else -> listOf(vivid(top[0]), vivid(top[1]))
     }

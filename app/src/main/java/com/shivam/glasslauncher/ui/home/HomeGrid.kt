@@ -126,7 +126,7 @@ fun HomeGridPage(
         val cellW = maxWidth / GRID_COLUMNS
         val cellH = maxHeight / GRID_ROWS
         val scale = ctx.appearance.iconScale.coerceIn(0.7f, 1.3f)
-        val iconSize = minOf(64.dp * scale, cellW * 0.82f, cellH * 0.72f)
+        val iconSize = minOf(68.5.dp * scale, cellW * 0.82f, cellH * 0.72f)
         val cell = with(LocalDensity.current) { Size(cellW.toPx(), cellH.toPx()) }
         Column(Modifier.fillMaxSize()) {
             for (r in 0 until GRID_ROWS) {

@@ -245,7 +245,7 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         val overridden = overrides[entry.key]?.let { renderOverride(canvas, it, size, density) } ?: false
         val mapped = if (overridden || p == null) null else fromPack(p, entry, density)
         if (overridden) {
-            // drawn above
+            drawPackRim(canvas, out, size)
         } else if (mapped != null) {
             drawPack(canvas, mapped, size)
             drawPackRim(canvas, out, size)

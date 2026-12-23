@@ -522,7 +522,7 @@ private const val NightMs = 140
 /**
  * Notification Centre's clock on the lock screen. HyperOS's own clock can't be moved or resized, so the same
  * [wallpaper] is drawn over it, fading out below the status bar and behind the cards. Like iOS's it is bright
- * while it is alone, and leaves upwards when the cards need its place; the time then stands in the status bar.
+ * until the list is opened, and leaves upwards when the cards need its place; the time then stands in the status bar.
  * [shade] is how much black the row of widgets needs behind it to be read on this wallpaper.
  */
 @Composable
@@ -548,6 +548,7 @@ fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.
             night.animateTo(1f, androidx.compose.animation.core.tween(NightMs))
         }
     }
+    com.shivam.glasslauncher.ui.glass.GlassHdr.Keep(awake, com.shivam.glasslauncher.ui.glass.GlassHdr.CLOCK)
     Box(Modifier.fillMaxSize()) {
         androidx.compose.foundation.Canvas(
             Modifier.fillMaxWidth().height(end).graphicsLayer { clip = true; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen },
@@ -559,6 +560,7 @@ fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.
         val prefs by com.shivam.glasslauncher.overlay.OverlayPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState()
         val corner = if (prefs.compactClock) 1f else 0f
         val state = reveal.list
+        val open = reveal.opened()
         val stretch = reveal.stretch.toFloat()
         val compact = with(androidx.compose.ui.platform.LocalDensity.current) { ClockCompact.toPx() }
         val away = { state.away(reveal.springs, stretch, compact) }
@@ -572,7 +574,7 @@ fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.
             if (a > 0f && night.value < 1f) drawImage(wallpaper, dstSize = androidx.compose.ui.unit.IntSize(screen.width(), screen.height()), alpha = a)
             if (a > 0f) drawRect(Color.Black, alpha = night.value * a)
         }
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = centreDim(reveal.shown, squeezed(away(), stretch) / stretch)) }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = centreDim(reveal.shown, squeezed(away(), stretch) / stretch, open.value)) }
         ClockFace(
             away,
             Modifier.height(full).graphicsLayer {
@@ -581,7 +583,7 @@ fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.
                 alpha = (1f - gone) * (1f - night.value)
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             },
-            awake, bright = { 1f - reveal.shown }, small = small, corner = { corner },
+            awake, bright = { 1f - reveal.shown * open.value }, small = small, corner = { corner },
         ) { ControlsHandle() }
         // It comes and goes over a long way, so that no edge of it is seen.
         if (prefs.lockWidgets && shade > 0f) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {

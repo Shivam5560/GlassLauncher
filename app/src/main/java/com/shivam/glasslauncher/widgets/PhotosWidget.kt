@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +77,7 @@ fun PhotosWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier = Mo
     }) {
         val innerShape = GlassShape.rounded((LocalGlassStyle.current.widgetCornerRadius - 3f).coerceAtLeast(0f).dp)
         Crossfade(targetState = bitmap, animationSpec = tween(if (reduced) 0 else 650), label = "photo", modifier = Modifier.fillMaxSize().clip(innerShape)) { img ->
+            com.shivam.glasslauncher.ui.glass.GlassHdr.Photo(img?.asAndroidBitmap())
             if (img != null) Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }

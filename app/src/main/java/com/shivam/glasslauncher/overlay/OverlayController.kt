@@ -39,6 +39,7 @@ import com.shivam.glasslauncher.overlay.notifications.LockSleepMs
 import com.shivam.glasslauncher.overlay.notifications.LockScreenClock
 import com.shivam.glasslauncher.overlay.notifications.LockScreenNotifications
 import com.shivam.glasslauncher.overlay.notifications.LockWidgetsBottom
+import com.shivam.glasslauncher.overlay.notifications.opened
 import com.shivam.glasslauncher.ui.glass.OverlayWallpaperBackdrop
 import com.shivam.glasslauncher.ui.glass.Contrast
 import com.shivam.glasslauncher.overlay.notifications.NotificationCenterPanel
@@ -411,7 +412,7 @@ class OverlayController(
             OverlayTheme {
                 val snap by wallpaper.collectAsState()
                 val awake by engine.signals.interactive.collectAsState()
-                snap.image?.let { LockScreenClock(lockReveal, it, awake, shade = remember(snap) { Contrast.legibilityScrim(snap.brightest(LockListBottom, LockWidgetsBottom)) }) }
+                snap.image?.let { LockScreenClock(lockReveal, it, awake, shade = remember(snap) { Contrast.legibilityScrim(snap.brightest(LockListBottom, LockWidgetsBottom), Contrast.IOS) }) }
             }
         }.also { it.root.onOutsideTouch = touched; it.fade(false, now = true); it.show() }
         val params = ComposeOverlayWindow.params(
@@ -426,8 +427,9 @@ class OverlayController(
                 val snap by wallpaper.collectAsState()
                 val awake by engine.signals.interactive.collectAsState()
                 val reveal = lockReveal
-                val dim = { if (clock) centreDim(reveal.shown, if (reveal.list.firstVisibleItemIndex > 0) 1f else (reveal.list.firstVisibleItemScrollOffset / reveal.stretch.toFloat()).coerceAtMost(1f)) else 0f }
-                OverlayWallpaperBackdrop(snap, dimAlpha = dim, evenDim = if (clock) centreDim(1f, 0f) else null) {
+                val open = reveal.opened()
+                val dim = { if (clock) centreDim(reveal.shown, if (reveal.list.firstVisibleItemIndex > 0) 1f else (reveal.list.firstVisibleItemScrollOffset / reveal.stretch.toFloat()).coerceAtMost(1f), open.value) else 0f }
+                OverlayWallpaperBackdrop(snap, dimAlpha = dim, evenDim = if (clock) centreDim(1f, 0f, open = 0f) else null) {
                     LockScreenNotifications(
                         lockHost, maxHeight, reveal, clock, awake,
                         onSleep = { accessibility?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) },
