@@ -60,7 +60,7 @@ class IslandWindow(
     ) {
         // The True Tone veil fills the whole window, including the transparent margin, so over a dark app
         // it reads as a square around the pill. The island draws its own black pill and needs no veil.
-        OverlayTheme(trueTone = false) { IslandSurface(frame, centerX, origin.y, this) }
+        OverlayTheme { IslandSurface(frame, centerX, origin.y, this) }
     }
 
     init {
@@ -176,11 +176,12 @@ class IslandWindow(
         val compactW = min(desiredCompactW, screenW - 2 * margin)
         val pill = when (pres) {
             IslandPresentation.Expanded -> {
-                val w = min(screenW - 2 * margin, dp(420f))
+                val w = min(screenW - 2 * margin, dp(427f))
                 val cameraBand = IslandGeometry.contentTop(c?.safeBottom?.div(density), (cy - h / 2f) / density, h / density)
                 val peek = primary?.content as? IslandContent.Peek
                 val eh = if (peek != null) dp(IslandGeometry.peekHeight(cameraBand, context.resources.configuration.fontScale, IslandText.orFallback(peek.title, peek.appLabel), IslandText.clean(peek.text)))
-                    else max(dp(expandedHeight(primary?.kind)) * s.scale.coerceIn(0.85f, 1.3f), dp(cameraBand + contentBelowCamera(primary?.kind)))
+                    // The music card is laid out to the iPhone's measurements, which do not stretch.
+                    else max(dp(expandedHeight(primary?.kind)) * if (primary?.kind == IslandKind.Music) 1f else s.scale.coerceIn(0.85f, 1.3f), dp(cameraBand + contentBelowCamera(primary?.kind)))
                 val left = (cx - w / 2f).coerceIn(margin, screenW - margin - w)
                 Rect(left, cy - h / 2f, left + w, cy - h / 2f + eh)
             }
@@ -306,7 +307,7 @@ class IslandWindow(
     }
 
     private fun expandedHeight(kind: IslandKind?): Float = when (kind) {
-        IslandKind.Music -> 214f
+        IslandKind.Music -> 234f
         IslandKind.IncomingCall, IslandKind.OngoingCall -> 128f
         IslandKind.Peek -> 96f
         IslandKind.Charging -> 104f
@@ -341,23 +342,24 @@ class IslandWindow(
             engine.dismiss(a.id)
             return
         }
-        if (presentation() == IslandPresentation.Expanded && !secondary) {
-            collapse()
-            return
-        }
-        // Tapping the split bubble brings that activity into the main pill, expanded.
-        if (secondary) promotedId = a.id
-        expandedId = a.id
-        collapsedIds = collapsedIds - a.id
-        expandedAt = SystemClock.elapsedRealtime()
-        render()
+        if (a.kind.tapOpens(expanded = !secondary && presentation() == IslandPresentation.Expanded)) openSource(a) else expand(a, secondary)
     }
 
     override fun onLongPress(secondary: Boolean) {
         val s = slots()
         val a = (if (secondary) s.secondary else s.primary) ?: return
+        if (!secondary && presentation() == IslandPresentation.Expanded) return
         haptic()
-        openSource(a)
+        expand(a, secondary)
+    }
+
+    private fun expand(a: IslandActivity, secondary: Boolean) {
+        // The split bubble's activity moves into the main pill.
+        if (secondary) promotedId = a.id
+        expandedId = a.id
+        collapsedIds = collapsedIds - a.id
+        expandedAt = SystemClock.elapsedRealtime()
+        render()
     }
 
     override fun onTapOutside() { if (presentation() == IslandPresentation.Expanded) collapse() }

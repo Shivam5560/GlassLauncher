@@ -106,7 +106,7 @@ internal class StandByWindow(private val service: Context, private val windowTyp
                     WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 "GlassStandBy",
             ),
-        ) { OverlayTheme(trueTone = false) { StandBy(turn.intValue, dark.value) { left = true; close() } } }
+        ) { OverlayTheme { StandBy(turn.intValue, dark.value) { left = true; close() } } }
         w.fade(false, now = true)
         if (!w.show()) return
         window = w

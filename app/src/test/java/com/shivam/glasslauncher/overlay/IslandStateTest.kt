@@ -136,4 +136,11 @@ class IslandStateTest {
             assertTrue(s.dismissed.isEmpty())
         }
     }
+
+    @Test fun aTapOpensTheAppAsOnIosUnlessThereIsNone() {
+        assertTrue(IslandKind.Music.tapOpens(expanded = false))
+        assertTrue(IslandKind.Timer.tapOpens(expanded = true))
+        assertFalse(IslandKind.Charging.tapOpens(expanded = false))
+        assertTrue(IslandKind.Ringer.tapOpens(expanded = true))
+    }
 }

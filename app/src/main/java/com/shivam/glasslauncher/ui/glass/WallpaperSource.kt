@@ -156,23 +156,33 @@ class WallpaperSource(private val context: Context, private val scope: Coroutine
         return render(drawable, sw, sh, fallbackLum, WallpaperPath.AllFilesAccess)
     }
 
+    /** [drawable] centre-cropped to [w] x [h], matching how the system draws a static wallpaper at offset 0.5. */
+    private fun crop(drawable: android.graphics.drawable.Drawable, w: Int, h: Int): Bitmap {
+        val iw = drawable.intrinsicWidth.takeIf { it > 0 } ?: w
+        val ih = drawable.intrinsicHeight.takeIf { it > 0 } ?: h
+        val s = maxOf(w.toFloat() / iw, h.toFloat() / ih)
+        val l = ((w - iw * s) / 2f).toInt()
+        val t = ((h - ih * s) / 2f).toInt()
+        drawable.setBounds(l, t, l + (iw * s).toInt(), t + (ih * s).toInt())
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { drawable.draw(Canvas(it)) }
+    }
+
+    /** The wallpaper at the screen's own size, for screens that show it sharp; kept on the GPU only. */
+    suspend fun sharp(): ImageBitmap? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val (sw, sh) = screenSize()
+        val drawable = runCatching { wm.drawable }.getOrNull()
+            ?: ownCopy()?.let { android.graphics.drawable.BitmapDrawable(context.resources, it) }
+            ?: return@withContext null
+        val soft = crop(drawable, sw, sh)
+        soft.copy(Bitmap.Config.HARDWARE, false)?.asImageBitmap().also { soft.recycle() }
+    }
+
     private fun render(drawable: android.graphics.drawable.Drawable, sw: Int, sh: Int, fallbackLum: Float, path: WallpaperPath): Snapshot {
 
         val scale = 1f / 3f
         val bw = (sw * scale).toInt().coerceAtLeast(1)
         val bh = (sh * scale).toInt().coerceAtLeast(1)
-        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val iw = drawable.intrinsicWidth.takeIf { it > 0 } ?: bw
-        val ih = drawable.intrinsicHeight.takeIf { it > 0 } ?: bh
-        // centre-crop, matching how the system draws a static wallpaper at offset 0.5
-        val s = maxOf(bw.toFloat() / iw, bh.toFloat() / ih)
-        val dw = iw * s
-        val dh = ih * s
-        val l = ((bw - dw) / 2f).toInt()
-        val t = ((bh - dh) / 2f).toInt()
-        drawable.setBounds(l, t, l + dw.toInt(), t + dh.toInt())
-        drawable.draw(canvas)
+        val bmp = crop(drawable, bw, bh)
 
         val gw = 12
         val gh = 24

@@ -6,6 +6,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource.Companion.UserI
 import androidx.compose.ui.unit.Velocity
 import com.shivam.glasslauncher.overlay.notifications.LockReveal
 import com.shivam.glasslauncher.overlay.notifications.UnlockSwipe
+import com.shivam.glasslauncher.overlay.notifications.centreDim
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +28,12 @@ class LockRevealTest {
         assertEquals(0f, up(30f))
         assertEquals(100f, pulledAtTop(140f), 0.01f)
         assertFalse(reveal.older)
+    }
+
+    @Test fun theWallpaperIsDarkestInTheOpenListAsOnIos() {
+        assertEquals(0f, centreDim(0f, 1f))
+        assertEquals(0.28f, centreDim(1f, 1f, open = 0f), 0.001f)
+        assertEquals(0.48f, centreDim(1f, 1f), 0.001f)
     }
 
     @Test fun whatIsNewStaysInSight() {

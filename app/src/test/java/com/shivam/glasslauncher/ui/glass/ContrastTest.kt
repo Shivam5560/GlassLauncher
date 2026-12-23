@@ -71,6 +71,14 @@ class ContrastTest {
     }
 
     @Test
+    fun glassOverABrightWallpaperIsAsBrightAsOnIos() {
+        val sky = 0.8f
+        assertEquals(149f, 255f * sky * (1f - Contrast.legibilityScrim(sky, Contrast.IOS)), 3f)
+        assertEquals(0f, Contrast.legibilityScrim(0.55f, Contrast.IOS), 0f)
+        assertTrue(Contrast.legibilityScrim(sky) > Contrast.legibilityScrim(sky, Contrast.IOS))
+    }
+
+    @Test
     fun legibilityScrimIsBoundedAndMonotonic() {
         var prev = -1f
         for (i in 0..1000) {

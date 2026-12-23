@@ -17,6 +17,11 @@ class GlassGeometryTest {
         assertTrue(cut(24f, 3.6f) < circle * 0.65f) // what panels used before
     }
 
+    @Test fun dockCornersAreTheIphones() {
+        // 129 of 1268 px on an iPhone 15 is 49.6 dp here; a plain circle of the Redmi's screen corner was 59.
+        assertEquals(cut(49.6f, 2f), cut(59f, 2.45f), 0.3f)
+    }
+
     @Test fun menuNeverCoversItsItem() {
         fun check(top: Float, bottom: Float, menu: Int) {
             val p = placeMenu(top, bottom, menu, top = 100, bottom = 2700, gap = 30)

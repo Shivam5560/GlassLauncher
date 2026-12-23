@@ -164,6 +164,15 @@ object MediaHub {
         if (actions and android.media.session.PlaybackState.ACTION_SEEK_TO != 0L) c.transportControls.seekTo(ms)
     }
 
+    /** Android's own list of speakers and headphones for the player. */
+    fun pickOutput(context: Context) {
+        val c = current ?: return
+        context.sendBroadcast(
+            android.content.Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG")
+                .setPackage("com.android.systemui").putExtra("package_name", c.packageName),
+        )
+    }
+
     /** Opens the player: its session activity if it has one, else its launcher activity. */
     fun openPlayer(context: Context): Boolean {
         val c = current ?: return false

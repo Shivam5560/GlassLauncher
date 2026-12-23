@@ -1,9 +1,12 @@
 package com.shivam.glasslauncher.overlay.notifications
 
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -117,5 +120,13 @@ class LockReveal(private val range: Float, val stretch: Int, private val enabled
     }
 }
 
-/** How much darker the wallpaper is behind the cards (measured on an iPhone): more the shorter the clock ([short] 0..1). */
-internal fun centreDim(shown: Float, short: Float) = shown * (0.34f + 0.18f * short)
+/** 0 while only what is new lies under the clock, 1 with the list open. */
+@Composable
+internal fun LockReveal.opened(): State<Float> =
+    animateFloatAsState(if (news == true && !older) 0f else 1f, spring(stiffness = 200f), label = "opened")
+
+/**
+ * How much darker the wallpaper is behind the cards, measured in an HDR recording of an iPhone 15: a little behind what
+ * is new ([open] 0), more in the open list, and more still the shorter its clock ([short] 0..1).
+ */
+internal fun centreDim(shown: Float, short: Float, open: Float = 1f) = shown * (0.28f + (0.06f + 0.14f * short) * open)

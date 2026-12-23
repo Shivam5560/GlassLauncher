@@ -15,7 +15,13 @@ enum class IslandKind(val priority: Int, val transient: Boolean, val title: Stri
     Timer(60, false, "Timer"),
     Stopwatch(55, false, "Stopwatch"),
     Progress(50, false, "Downloads & uploads"),
-    Music(40, false, "Music"),
+    Music(40, false, "Music");
+
+    /**
+     * As on iOS, a tap opens the app and a hold opens the card. Charging and the ringer switch have no app: there a tap
+     * opens the card, and the settings only from the open card.
+     */
+    fun tapOpens(expanded: Boolean): Boolean = expanded || (this != Charging && this != Ringer)
 }
 
 enum class RingerMode { Normal, Vibrate, Silent }

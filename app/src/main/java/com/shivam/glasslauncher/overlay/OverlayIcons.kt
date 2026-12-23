@@ -62,6 +62,8 @@ object OverlayIcons {
     val Pause = icon("pause", "M6.5,5h3.6v14h-3.6z", "M13.9,5h3.6v14h-3.6z", fill = true)
     val Next = icon("next", "M4,6L12,12L4,18Z", "M12,6L20,12L12,18Z", fill = true)
     val Previous = icon("previous", "M20,6L12,12L20,18Z", "M12,6L4,12L12,18Z", fill = true)
+    /** Where the sound goes: waves over a speaker. */
+    val Output = icon("output", "M6.4,18.6A9.4,9.4 0 1,1 17.6,18.6", "M8,15.4A5.9,5.9 0 1,1 16,15.4", "M10.1,12.9A2.6,2.6 0 1,1 13.9,12.9", "M12,15.8L16.4,20.9H7.6Z", "M12,18L13.6,19.6H10.4Z")
     val Note = icon("note", "M9,17.5V6L19,4V15.5", "M9,17.5a2.5,2.5 0 1,1 -5,0a2.5,2.5 0 1,1 5,0z", "M19,15.5a2.5,2.5 0 1,1 -5,0a2.5,2.5 0 1,1 5,0z")
     val Bolt = icon("bolt", "M13.5,2.5L5.5,13.5H11.5L10.5,21.5L18.5,10.5H12.5Z", fill = true)
     val ArrowDown = icon("arrowDown", "M12,4V19", "M6,13L12,19L18,13")

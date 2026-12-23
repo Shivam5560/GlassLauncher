@@ -115,6 +115,7 @@ class Polish(private val app: GlassApp) {
                 GlassRuntimeTheme.still = s.reduceMotion
                 GlassRuntimeTheme.solid = s.reduceTransparency
                 GlassRuntimeTheme.strong = s.increaseContrast
+                GlassRuntimeTheme.hdr = s.hdr
             }
         }
 

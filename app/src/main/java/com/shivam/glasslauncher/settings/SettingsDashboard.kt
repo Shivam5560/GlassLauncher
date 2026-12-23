@@ -225,6 +225,7 @@ internal fun HomePreferencesScreen(nav: SettingsNav, settings: LauncherSettings,
     val context = LocalContext.current
     val app = GlassApp.from(context)
     val gesturesOn = remember(resumeTick) { GlassGestureService.isEnabled(context) }
+    val trueToneNow by TrueTone.kelvin.collectAsState()
     ScreenScaffold("Home screen", nav, subtitle = "Keep the things you love within reach.") {
         item {
             GlassListGroup(title = "Apps & notifications", footer = "Badges count notifications and need notification access. They may differ from an app’s unread count.") {
@@ -238,8 +239,9 @@ internal fun HomePreferencesScreen(nav: SettingsNav, settings: LauncherSettings,
                 GlassRow("Your wallpaper", subtitle = "Choose a photo or manage wallpaper access", icon = GlassIcons.Home, onClick = { nav.push("wallpaper") })
                 GlassSwitchRow("Soft wallpaper blur", settings.homeBlur, { app.settings.setHomeBlur(it) }, subtitle = if (wallpaper.image != null) "Let your icons and widgets stand out" else "Set your wallpaper through Glass to enable the effect")
                 GlassSwitchRow("Consistent dimming", settings.darkerPages, { app.settings.setDarkerPages(it) }, subtitle = "Keep every home page equally calm")
-                GlassSwitchRow("True Tone", settings.trueTone, { app.settings.setTrueTone(it) }, subtitle = "Gently warm the screen in indoor light")
-                if (settings.trueTone) GlassSliderRow("Warmth", settings.trueToneStrength, 0.2f..1f, { "${(it * 100).toInt()}%" }) { app.settings.setTrueToneStrength(it) }
+                GlassSwitchRow("True Tone", settings.trueTone, { app.settings.setTrueTone(it) }, subtitle = trueToneNow?.let { "The whole screen matches the light around you · $it K" } ?: if (settings.trueTone) "Needs the Glass True Tone companion app" else "Match the whole screen to the light around you")
+                if (settings.trueTone) GlassSliderRow("True Tone strength", settings.trueToneStrength, 0.2f..1f, { "${(it * 100).toInt()}%" }) { app.settings.setTrueToneStrength(it) }
+                GlassSwitchRow("HDR highlights", settings.hdr, { app.settings.setHdr(it) }, subtitle = "Glass you touch and HDR photos shine brighter than white")
                 GlassSwitchRow("Icons with depth", settings.appearance.iconDepth, { app.settings.setAppearance(settings.appearance.copy(iconDepth = it)) }, subtitle = "Light runs across your icons as you tilt the phone, and their layers shift")
                 GlassSwitchRow("Wallpaper depth", settings.wallpaperParallax, { app.settings.setWallpaperParallax(it) }, subtitle = if (wallpaper.image != null) "A subtle shift as you tilt your phone" else "Set your wallpaper through Glass to enable the effect")
             }

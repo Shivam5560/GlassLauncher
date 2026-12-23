@@ -66,12 +66,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.shivam.glasslauncher.gestures.GlassGestureService.atHome = true
         // Picks up newly granted wallpaper access (Path B) or a wallpaper changed elsewhere.
         vm.refreshWallpaper()
         window.decorView.removeCallbacks(resumeGestures)
         window.decorView.postDelayed(resumeGestures, com.shivam.glasslauncher.gestures.GlassGestureService.resumeDelay())
         // Give a normal (re)bind a moment before treating the service as dead.
         window.decorView.postDelayed({ com.shivam.glasslauncher.gestures.GestureGuard.ensureRunning(this) }, com.shivam.glasslauncher.gestures.GestureGuard.NORMAL_BIND_MS)
+    }
+
+    override fun onPause() {
+        com.shivam.glasslauncher.gestures.GlassGestureService.atHome = false
+        super.onPause()
     }
 
     override fun onStart() {

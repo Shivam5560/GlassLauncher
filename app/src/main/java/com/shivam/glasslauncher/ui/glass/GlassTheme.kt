@@ -70,6 +70,8 @@ object GlassRuntimeTheme {
     var still by mutableStateOf(false)
     var solid by mutableStateOf(false)
     var strong by mutableStateOf(false)
+    /** Touches and HDR photos may be brighter than white ([GlassHdr]). */
+    var hdr by mutableStateOf(true)
 }
 
 object GlassColors {
@@ -180,8 +182,6 @@ fun GlassTheme(
     fallbackLuminance: Float,
     backdrop: Backdrop?,
     darkMode: Boolean = isSystemInDarkTheme(),
-    /** The True Tone veil paints the whole window; windows whose transparent margin must stay clear turn it off. */
-    trueTone: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val typography = Typography(
@@ -210,7 +210,7 @@ fun GlassTheme(
             LocalBackdrop provides backdrop,
             LocalGlassContentColor provides Color.White,
         ) {
-            if (trueTone) TrueToneVeil(content) else content()
+            content()
         }
     }
 }
