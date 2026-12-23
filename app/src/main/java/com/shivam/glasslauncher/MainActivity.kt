@@ -79,6 +79,11 @@ class MainActivity : ComponentActivity() {
         window.decorView.removeCallbacks(freeGraphics)
     }
 
+    override fun onDestroy() {
+        if (isFinishing) com.shivam.glasslauncher.gestures.GestureGuard.comeBackIfKilled(this)
+        super.onDestroy()
+    }
+
     override fun onStop() {
         super.onStop()
         window.decorView.postDelayed(freeGraphics, 32_000)
