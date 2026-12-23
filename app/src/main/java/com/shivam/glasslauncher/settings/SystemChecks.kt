@@ -153,6 +153,7 @@ object SystemChecks {
         val contacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         val calls = context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val shortcuts = GlassApp.from(context).actions.hasShortcutAccess()
+        val messages = context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
 
         return listOf(
             CheckResult(
@@ -181,6 +182,11 @@ object SystemChecks {
                 "badges", "Notification access", "Red badges on icons. Counts are per notification, not each app's own unread number.",
                 if (badges) CheckStatus.Ok else CheckStatus.Warning, if (badges) "On" else "Off — no badges",
                 if (badges) null else "Turn on", CheckFix.OpenIntents(notificationIntents(context)),
+            ),
+            CheckResult(
+                "messages", "Messages from Glass", "Tells you when gestures pause because another app opened a payment app.",
+                if (messages) CheckStatus.Ok else CheckStatus.Warning, if (messages) "On" else "Off — gestures pause without a word",
+                if (messages) null else "Allow", CheckFix.RequestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)),
             ),
             CheckResult(
                 "autostart", "Autostart", "HyperOS kills the gesture overlay and badge listener without it.",
