@@ -65,6 +65,9 @@ class WallpaperSource(private val context: Context, private val scope: Coroutine
             return if (n == 0) globalLuminance else sum / n
         }
 
+        /** Luminance of the wallpaper's brightest quarter, from top to bottom: for glass that is to look the same wherever it is scrolled. */
+        fun brightestQuarter(): Float = (0..3).maxOf { luminance(0f, screenHeight / 4f * it, screenWidth.toFloat(), screenHeight / 4f * (it + 1)) }
+
         /** Luminance where the wallpaper is brightest between [top] and [bottom], as shares of the screen's height. */
         fun brightest(top: Float, bottom: Float): Float = (0 until gridW).maxOfOrNull {
             val x = (it + 0.5f) * screenWidth / gridW

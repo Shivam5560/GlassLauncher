@@ -87,4 +87,28 @@ class LayoutOpsTest {
         assertEquals(2, HomeLayout.fromJson(r.toJson()).version)
         assertTrue("b1" !in LayoutOps.reconcile(r, apps + "b1", emptySet(), autoAdd = false).placedKeys())
     }
+
+    /** What the icons show while one is held over them is what they do when it is dropped. */
+    @Test fun makingWayIsWhatTheDropDoes() {
+        val gaps = LayoutOps.initial(apps.take(14), listOf("a13", "a14"), emptySet()).let { l -> l.copy(pages = listOf(l.pages[0].mapIndexed { i, it -> it.takeUnless { i == 6 } })) }
+        for (layout in listOf(gaps, LayoutOps.initial(apps.take(PAGE_SIZE + 1), emptyList(), emptySet())))
+            for (from in listOf(Slot.Page(0, 1), Slot.Page(0, 9))) for (to in 0 until PAGE_SIZE) {
+                val target = DropTarget.Cell(0, to, merge = false)
+                val way = LayoutOps.makeWay(layout, from, target)
+                val after = LayoutOps.move(layout, from, target).pages[0]
+                layout.pages[0].forEachIndexed { i, item ->
+                    if (item == null || i == from.index) return@forEachIndexed
+                    assertEquals(item, after.getOrNull(way[item.id]?.second ?: i))
+                }
+            }
+        assertTrue(LayoutOps.makeWay(gaps, Slot.Page(0, 0), DropTarget.Cell(0, 6, merge = false)).isEmpty())
+        assertEquals(Slot.Dock(0) to 1, LayoutOps.makeWay(gaps, Slot.Page(0, 0), DropTarget.DockCell(0, merge = false))["app:a13"])
+    }
+
+    @Test fun fullPageFillsTheGapTheIconLeft() {
+        val l = LayoutOps.initial(apps.take(PAGE_SIZE), emptyList(), emptySet())
+        val moved = LayoutOps.move(l, Slot.Page(0, 0), DropTarget.Cell(0, 3, merge = false))
+        assertEquals(listOf("a2", "a3", "a4", "a1", "a5"), moved.pages[0].take(5).map { (it as AppItem).appKey })
+        assertEquals(1, moved.pages.size)
+    }
 }

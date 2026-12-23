@@ -60,6 +60,8 @@ data class OverlaySettings(
     val homeClock: ClockLook? = null,
     /** Battery, weather and the next event above the fingerprint sensor. */
     val lockWidgets: Boolean = true,
+    /** The lock screen's clock stands small in the corner until it is tapped. */
+    val compactClock: Boolean = false,
     /** The bedside clock over a locked phone that charges on its side. */
     val standBy: Boolean = true,
     val island: IslandSettings = IslandSettings(),
@@ -82,6 +84,7 @@ object OverlayPrefs {
         val lockCards = booleanPreferencesKey("lock_cards")
         val lockWidgets = booleanPreferencesKey("lock_widgets")
         val standBy = booleanPreferencesKey("stand_by")
+        val compactClock = booleanPreferencesKey("clock_compact")
         val clockShape = stringPreferencesKey("clock_shape")
         val clockWeight = floatPreferencesKey("clock_weight")
         val clockColor = stringPreferencesKey("clock_color")
@@ -120,6 +123,7 @@ object OverlayPrefs {
                     lockScreenCards = p[K.lockCards] ?: d.lockScreenCards,
                     lockWidgets = p[K.lockWidgets] ?: d.lockWidgets,
                     standBy = p[K.standBy] ?: d.standBy,
+                    compactClock = p[K.compactClock] ?: d.compactClock,
                     clock = clockLook(p[K.clockShape], p[K.clockWeight], p[K.clockColor]),
                     homeClock = p[K.homeClockShape]?.let { clockLook(it, p[K.homeClockWeight], p[K.homeClockColor]) },
                     island = IslandSettings(
@@ -173,6 +177,7 @@ object OverlayPrefs {
     }
 
     fun setLockWidgets(context: Context, on: Boolean) = edit(context) { it[K.lockWidgets] = on }
+    fun setCompactClock(context: Context, on: Boolean) = edit(context) { it[K.compactClock] = on }
     fun setStandBy(context: Context, on: Boolean) = edit(context) { it[K.standBy] = on }
     fun setClock(context: Context, look: ClockLook) = edit(context) {
         it[K.clockShape] = look.shape.name

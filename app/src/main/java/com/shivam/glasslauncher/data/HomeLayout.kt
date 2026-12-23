@@ -264,6 +264,19 @@ object LayoutOps {
             }
         }
 
+        /**
+         * [insertShifting] for a dropped item: with no gap further on, the page's last icon would have to leave it,
+         * so the icons move left instead, into the nearest gap before (mostly the one the item itself left).
+         */
+        fun insertMakingWay(page: Int, index: Int, item: HomeItem) {
+            val row = pages[page]
+            val open = openCells(page)
+            val gap = open.lastOrNull { it < index && row[it] == null }
+            if (gap == null || index !in open || open.any { it > index && row[it] == null }) return insertShifting(page, index, item)
+            open.filter { it in gap..index }.zipWithNext { a, b -> row[a] = row[b] }
+            row[index] = item
+        }
+
         fun removeAt(slot: Slot): HomeItem? = when (slot) {
             is Slot.Page -> pages.getOrNull(slot.page)?.let { row -> row[slot.index].also { row[slot.index] = null } }
             is Slot.Dock -> dock[slot.index].also { dock[slot.index] = null }
@@ -345,6 +358,28 @@ object LayoutOps {
     }
 
     /** Moves the item at [from] to [target]; merging creates or extends folders. */
+    /**
+     * How the icons at [target] make way for the one held over it: each one that would move, by its id, with the cell
+     * it is in now and the one it would get. It is asked of [move] itself, so letting go never brings a surprise.
+     * [PAGE_SIZE] stands for the next page.
+     */
+    fun makeWay(layout: HomeLayout, from: Slot, target: DropTarget): Map<String, Pair<Slot, Int>> {
+        val moving = layout.itemAt(from) ?: return emptyMap()
+        val next = move(layout, from, target)
+        val (before, after) = when (target) {
+            is DropTarget.Cell -> layout.pages.getOrNull(target.page).orEmpty() to next.pages.firstOrNull { p -> p.any { it?.id == moving.id } }.orEmpty()
+            is DropTarget.DockCell -> layout.dock to next.dock
+        }
+        return buildMap {
+            before.forEachIndexed { i, item ->
+                if (item == null || item.id == moving.id) return@forEachIndexed
+                val to = after.indexOfFirst { it?.id == item.id }
+                if (to == i || to < 0 && target is DropTarget.DockCell) return@forEachIndexed
+                put(item.id, (if (target is DropTarget.Cell) Slot.Page(target.page, i) else Slot.Dock(i)) to if (to < 0) PAGE_SIZE else to)
+            }
+        }
+    }
+
     fun move(layout: HomeLayout, from: Slot, target: DropTarget, folderName: String = "Folder"): HomeLayout {
         val moving = layout.itemAt(from) ?: return layout
         // Dropping onto itself is a no-op.
@@ -388,7 +423,7 @@ object LayoutOps {
                 if (w.pages[target.page][target.index] == null) {
                     w.pages[target.page][target.index] = moving
                 } else {
-                    w.insertShifting(target.page, target.index, moving)
+                    w.insertMakingWay(target.page, target.index, moving)
                 }
             }
             is DropTarget.DockCell -> {

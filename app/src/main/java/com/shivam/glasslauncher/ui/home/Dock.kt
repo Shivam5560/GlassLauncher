@@ -25,7 +25,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -59,10 +61,11 @@ fun Dock(
     val screenRadius = remember(view) {
         view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius?.let { with(density) { it.toDp() } } ?: 0.dp
     }
+    val barWidth = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val barModifier = modifier
         .fillMaxWidth()
         .padding(start = DockMargin, end = DockMargin, bottom = DockBottom)
-        .onGloballyPositioned { onBounds(it.boundsInWindow()) }
+        .onGloballyPositioned { barWidth.floatValue = it.size.width - with(density) { 16.dp.toPx() }; onBounds(it.boundsInWindow()) }
     val iconSize = 60.dp * (ctx.appearance.iconScale * ctx.appearance.dockScale).coerceIn(0.7f, 1.3f)
     val icons: @Composable () -> Unit = {
         Row(
@@ -82,20 +85,25 @@ fun Dock(
                         showLabel = false,
                         register = { drag.dockCells[i] = it },
                         hoverMatches = { t -> t is DropTarget.DockCell && t.index == i },
+                        cell = Size(barWidth.floatValue / DOCK_SIZE, 0f),
                     )
                 }
             }
         }
     }
     if (ctx.appearance.dockGlass) {
+        val shape = GlassShape.rounded(maxOf(34.dp, screenRadius - DockMargin))
         GlassSurface(
             modifier = barModifier,
-            shape = GlassShape.rounded(maxOf(34.dp, screenRadius - DockMargin)),
+            shape = shape,
             // The dock barely brightens the wallpaper on iOS; cards and widgets do.
             variant = GlassVariant.Clear,
             kind = com.shivam.glasslauncher.ui.glass.SurfaceKind.Panel,
             role = null,
-        ) { icons() }
+        ) {
+            Box(Modifier.matchParentSize().clip(shape)) { SongTint() }
+            icons()
+        }
     } else {
         Box(barModifier) { icons() }
     }

@@ -5,13 +5,24 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.view.View
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -85,6 +96,40 @@ fun rememberDeviceTilt(enabled: Boolean): State<Offset> {
         }
     }
     return state
+}
+
+/** One press on glass: the light under the finger. All glass of the same window can see it ([GlassSurface]). */
+@Stable
+internal class GlassTouch private constructor(val view: View, val source: InteractionSource, val at: Offset) {
+    /** 0..1; read it while drawing only. */
+    val glow = Animatable(0f)
+
+    companion object {
+        /** How far the light gets: a third of its strength is left there. */
+        val Reach = 62.dp
+        var current by mutableStateOf<GlassTouch?>(null)
+            private set
+
+        /** Lights up at every press on [source]; [inWindow] turns its position into one in the window. */
+        suspend fun follow(source: InteractionSource, view: View, inWindow: (Offset) -> Offset) {
+            var mine: GlassTouch? = null
+            try {
+                // One after the other: a quick tap is seen, too.
+                source.interactions.collect {
+                    when (it) {
+                        is PressInteraction.Press -> {
+                            mine = GlassTouch(view, source, inWindow(it.pressPosition)).also { t -> current = t }
+                            mine?.glow?.animateTo(1f, tween(110, easing = LinearOutSlowInEasing))
+                        }
+                        is PressInteraction.Release, is PressInteraction.Cancel -> {
+                            mine?.glow?.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 260f, visibilityThreshold = 0.01f))
+                            if (current === mine) current = null
+                        }
+                    }
+                }
+            } finally { if (mine != null && current === mine) current = null }
+        }
+    }
 }
 
 private class TiltTracker(

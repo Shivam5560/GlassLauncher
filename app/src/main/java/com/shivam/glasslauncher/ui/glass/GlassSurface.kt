@@ -8,7 +8,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -66,7 +66,8 @@ import kotlinx.coroutines.flow.collectLatest
  * Global appearance editor (tint, opacity, blur, text colour, stroke, accent).
  *
  * @param variant Regular (frosted) for large panels, Clear (transparent, stronger lensing) for small controls.
- * @param onClick makes the glass pressable: pressed glass brightens and swells slightly.
+ * @param onClick makes the glass pressable: light spreads from the finger, also into the glass around it ([GlassTouch]),
+ *   and the glass swells and leans towards it.
  * @param highlighted brightens and swells the glass without a press (drop targets, selection).
  * @param tintOverride replaces the tint colour (e.g. a green "on" switch track).
  */
@@ -101,17 +102,31 @@ fun GlassSurface(
     val density = LocalDensity.current
 
     val interactions = interactionSource ?: remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val press by animateFloatAsState(
-        targetValue = if ((pressed && onClick != null) || highlighted) 1f else 0f,
+    val lit by animateFloatAsState(
+        targetValue = if (highlighted) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-        label = "glassPress",
+        label = "glassLit",
     )
+    val view = LocalView.current
 
     val windowPos = remember { mutableStateOf(Offset.Zero) }
     val sizePx = remember { mutableStateOf(IntSize.Zero) }
     /** Size on screen over laid-out size: cards shrink in the notification pile. */
     val windowScale = remember { mutableStateOf(1f) }
+
+    if (onClick != null) LaunchedEffect(interactions) { GlassTouch.follow(interactions, view) { windowPos.value + it * windowScale.value } }
+    // The light of a finger on this glass or close to it; only glass it reaches is drawn again.
+    val touch = remember(view) {
+        derivedStateOf {
+            val t = GlassTouch.current?.takeIf { it.view === view } ?: return@derivedStateOf null
+            val p = windowPos.value
+            val s = sizePx.value
+            val dx = maxOf(p.x - t.at.x, t.at.x - p.x - s.width, 0f)
+            val dy = maxOf(p.y - t.at.y, t.at.y - p.y - s.height, 0f)
+            val far = with(density) { GlassTouch.Reach.toPx() } * 2f
+            t.takeIf { dx * dx + dy * dy < far * far }
+        }
+    }
 
     // Adaptive tone follows where the panel settles, not every frame of a swipe: measuring while
     // moving recomposed each panel (and its content) almost every frame of paging (Turbo 5 trace).
@@ -183,9 +198,18 @@ fun GlassSurface(
     Box(
         modifier = modifier
             .graphicsLayer {
-                val s = 1f + 0.015f * press
+                val t = touch.value?.takeIf { it.source === interactions }
+                val held = t?.glow?.value ?: 0f
+                // A button swells by a few dp whatever its size, and leans a little towards the finger.
+                val swell = (5.dp.toPx() / maxOf(size.width, size.height, 1f)).coerceAtMost(0.07f)
+                val s = 1f + 0.015f * lit + swell * held
                 scaleX = s
                 scaleY = s
+                if (t != null) {
+                    val lean = 2.5f.dp.toPx() * held
+                    translationX = lean * ((t.at.x - windowPos.value.x) / size.width * 2f - 1f).coerceIn(-1f, 1f)
+                    translationY = lean * ((t.at.y - windowPos.value.y) / size.height * 2f - 1f).coerceIn(-1f, 1f)
+                }
             }
             .then(if (roleStyle.shadow > 0f) Modifier.shadow(roleStyle.shadow.dp, shape, clip = false) else Modifier)
             .onGloballyPositioned {
@@ -218,6 +242,7 @@ fun GlassSurface(
                     if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         val l = light.value
                         val c = Color(tint.toArgb())
+                        val t = touch.value
                         shader.setGlassUniforms(
                             width = size.width,
                             height = size.height,
@@ -233,7 +258,11 @@ fun GlassSurface(
                             tintG = c.green,
                             tintB = c.blue,
                             tintAmount = tintAmount,
-                            brighten = press,
+                            brighten = lit,
+                            touch = if (t == null) Offset.Zero else (t.at - windowPos.value) / windowScale.value.coerceAtLeast(0.05f),
+                            glow = t?.glow?.value ?: 0f,
+                            // It spreads as it comes on.
+                            reach = GlassTouch.Reach.toPx() * (0.5f + 0.5f * (t?.glow?.value ?: 0f)),
                         )
                         val lens = RenderEffect.createRuntimeShaderEffect(shader, "content")
                         renderEffect = if (nativeBlur != null) {
@@ -264,7 +293,7 @@ fun GlassSurface(
                     .drawBehind {
                         val outline = shape.createOutline(size, layoutDirection, this)
                         drawOutline(outline, tint.copy(alpha = (tintAmount + 0.06f).coerceAtMost(0.9f)))
-                        drawOutline(outline, Color.White.copy(alpha = 0.08f * press))
+                        drawOutline(outline, Color.White.copy(alpha = 0.08f * maxOf(lit, touch.value?.takeIf { it.source === interactions }?.glow?.value ?: 0f)))
                         val e = res.specular
                         drawOutline(
                             outline,

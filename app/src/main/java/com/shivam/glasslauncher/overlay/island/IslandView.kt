@@ -44,6 +44,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -72,6 +74,7 @@ import com.shivam.glasslauncher.ui.glass.GlassShape
 import com.shivam.glasslauncher.ui.glass.GlassType
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 enum class IslandPresentation { Hidden, Idle, Compact, Expanded }
@@ -129,6 +132,40 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
         // Screen x -> window x through the window's own (synchronously laid out) width, not a state.
         val windowLeft = centerX - constraints.maxWidth / 2
         val primary = frame.ui.slots.primary
+        // A second activity comes out of the pill like a drop. It stays until the pill has swallowed it again.
+        val out by animateFloatAsState(if (frame.bubble != null && frame.ui.slots.secondary != null && visible) 1f else 0f, IslandSpring, label = "bubble")
+        val held = remember { arrayOfNulls<Pair<Rect, IslandActivity>>(1) }
+        frame.bubble?.let { b -> frame.ui.slots.secondary?.let { held[0] = b to it } }
+        val drop = held[0]
+        if (drop != null && out > 0.005f) {
+            val (bubble, activity) = drop
+            val r = bubble.width / 2f
+            // The middle of the pill's round end, wherever its own spring has it right now.
+            val from = Offset(left + width - r, top + r)
+            val at = Offset(from.x + (bubble.center.x - from.x) * out, from.y + (bubble.center.y - from.y) * out)
+            val size = r * (0.7f + 0.3f * out.coerceIn(0f, 1f))
+            Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = shown }) {
+                translate(-windowLeft.toFloat(), -windowTop) {
+                    val gap = bubble.center.x - (frame.pill.right - r)
+                    bridge(at.x - from.x, r, gap * 0.95f)?.let { (angle, waist) -> drawPath(bridgePath(from, r, at, size, angle, waist), Color.Black) }
+                    drawCircle(Color.Black, size, at)
+                }
+            }
+            val bubbleSize = with(density) { bubble.width.toDp() }
+            Box(
+                Modifier
+                    .offset { IntOffset((at.x - r - windowLeft).roundToInt(), (at.y - r - windowTop).roundToInt()) }
+                    .size(bubbleSize)
+                    .graphicsLayer { alpha = ((out - 0.35f) / 0.4f).coerceIn(0f, 1f) * shown; scaleX = size / r; scaleY = size / r }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { callbacks.onTap(secondary = true) },
+                            onLongPress = { callbacks.onLongPress(secondary = true) },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Leading(activity, frame.ui, bubbleSize * 0.56f) }
+        }
         Box(
             Modifier
                 .offset { IntOffset((left - windowLeft + drag * 0.35f).roundToInt(), (top - windowTop).roundToInt()) }
@@ -179,36 +216,28 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
             }
             if (frame.ui.cameraInUse || frame.ui.micInUse) PrivacyDots(frame.ui, frame.compactHeight, expand)
         }
-
-        val bubble = frame.bubble
-        val secondary = frame.ui.slots.secondary
-        val bubbleIn by animateFloatAsState(if (bubble != null && secondary != null && visible) 1f else 0f, IslandSpring, label = "bubble")
-        if (bubble != null && secondary != null && bubbleIn > 0.01f) {
-            val bubbleSize = with(density) { bubble.width.toDp() }
-            Box(
-                Modifier
-                    .offset { IntOffset((bubble.left - windowLeft).roundToInt(), (bubble.top - windowTop).roundToInt()) }
-                    .size(bubbleSize)
-                    .graphicsLayer {
-                        // Splits out of the main pill: starts squeezed against it, springs out.
-                        scaleX = bubbleIn
-                        scaleY = 0.7f + 0.3f * bubbleIn
-                        translationX = -(1f - bubbleIn) * size.width
-                    }
-                    .clip(GlassShape.Circle)
-                    .background(Color.Black, GlassShape.Circle)
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = { callbacks.onTap(secondary = true) },
-                            onLongPress = { callbacks.onLongPress(secondary = true) },
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Leading(secondary, frame.ui, bubbleSize * 0.56f)
-            }
-        }
     }
+}
+
+/**
+ * The bridge between the pill and a drop [apart] px from the middle of its end, both [r] in radius: the angle at which
+ * it leaves them and half its waist. The further apart, the thinner, until it tears at [tears]; then null.
+ */
+internal fun bridge(apart: Float, r: Float, tears: Float): Pair<Float, Float>? {
+    val t = (apart / tears).coerceAtLeast(0f)
+    if (t >= 1f) return null
+    return (1.35f - 1.03f * t) to r * 0.95f * (1f - t).pow(0.7f)
+}
+
+private fun bridgePath(a: Offset, ra: Float, b: Offset, rb: Float, angle: Float, waist: Float) = Path().apply {
+    val c = kotlin.math.cos(angle)
+    val s = kotlin.math.sin(angle)
+    val mid = (a + b) / 2f
+    moveTo(a.x + ra * c, a.y - ra * s)
+    quadraticTo(mid.x, mid.y - waist, b.x - rb * c, b.y - rb * s)
+    lineTo(b.x - rb * c, b.y + rb * s)
+    quadraticTo(mid.x, mid.y + waist, a.x + ra * c, a.y + ra * s)
+    close()
 }
 
 @Composable

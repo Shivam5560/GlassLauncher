@@ -149,10 +149,7 @@ fun OverlayWallpaperBackdrop(
     val view = androidx.compose.ui.platform.LocalView.current
     val blurred = rememberBlurredCopy(image, LocalGlassStyle.current.blurRadius)
     val backdrop = androidx.compose.runtime.remember(snapshot, blurred, evenDim) {
-        val even = evenDim?.let { dim ->
-            val band = snapshot.screenHeight / 4f
-            (0..3).maxOf { snapshot.luminance(0f, band * it, snapshot.screenWidth.toFloat(), band * (it + 1)) } * (1f - dim)
-        }
+        val even = evenDim?.let { dim -> snapshot.brightestQuarter() * (1f - dim) }
         Backdrop(listOf(layer), snapshot, preBlurred = blurred != null, even = even)
     }
     // The window's share of [img] (any resolution), dimmed like the visible copy. The image is

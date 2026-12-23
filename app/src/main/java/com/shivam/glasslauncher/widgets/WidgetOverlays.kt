@@ -163,6 +163,11 @@ private fun WidgetEditSheet(widgets: WidgetUiState, layout: HomeLayout) {
                 WidgetKind.CLOCK -> clockSettings(widgets, inst)
                 WidgetKind.WEATHER -> {
                     item("weatherStyle") { StyleChoice(widgets, inst, WidgetKeys.WEATHER_STYLE, listOf("wave" to "Hourly wave", "classic" to "Classic")) }
+                    item("weatherSky") {
+                        GlassListGroup(footer = "The sky at the widget's place in the colours of the hour, with sun, rain or stars. It moves for a few seconds, then rests.") {
+                            GlassSwitchRow("Real sky", inst[WidgetKeys.WEATHER_SKY] == "1", { widgets.repo.setConfig(inst.id, WidgetKeys.WEATHER_SKY, if (it) "1" else "0") })
+                        }
+                    }
                     item("weather") { WeatherLocationSettings() }
                 }
                 WidgetKind.PHOTOS -> item("photos") { PhotoSettings(widgets, inst) }

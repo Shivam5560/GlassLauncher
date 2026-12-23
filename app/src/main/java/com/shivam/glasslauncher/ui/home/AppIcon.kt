@@ -55,9 +55,9 @@ import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.glass.GlassVariant
 import kotlin.random.Random
 
-/** The rendered (squircle or icon-pack) icon of [entry]. */
+/** The rendered (squircle or icon-pack) icon of [entry]; with [depth] it follows the phone's tilt ([IconDepth]). */
 @Composable
-fun AppIconImage(entry: AppEntry, size: Dp, modifier: Modifier = Modifier) {
+fun AppIconImage(entry: AppEntry, size: Dp, modifier: Modifier = Modifier, depth: Boolean = false) {
     val renderer = LocalIconRenderer.current
     val generation = LocalIconGeneration.current
     if (remember(entry.key, generation) { renderer.isLiveClock(entry) }) {
@@ -69,7 +69,8 @@ fun AppIconImage(entry: AppEntry, size: Dp, modifier: Modifier = Modifier) {
         value = renderer.icon(entry, px)
     }
     val b = bitmap
-    if (b != null) Image(b, contentDescription = entry.label, modifier = modifier.size(size)) else Spacer(modifier.size(size))
+    if (b != null && depth) DeepIcon(entry, b, px, modifier.size(size))
+    else if (b != null) Image(b, contentDescription = entry.label, modifier = modifier.size(size)) else Spacer(modifier.size(size))
 }
 
 /** iOS folder icon: a Clear glass squircle with a 3x3 preview of the folder's apps. */
@@ -217,8 +218,10 @@ fun Modifier.iconGestures(
                         break
                     }
                     if (ch.changedToUpIgnoreConsumed()) {
+                        // Compose reports an aborted touch as an up that is consumed already: that is not letting go.
+                        val aborted = ch.isConsumed
                         ch.consume()
-                        if (dragging) onDragEnd()
+                        if (dragging) { if (aborted) onDragCancel() else onDragEnd() }
                         break
                     }
                     // Long-press fired: this gesture is ours until release, so the pager never grabs the first sideways move.

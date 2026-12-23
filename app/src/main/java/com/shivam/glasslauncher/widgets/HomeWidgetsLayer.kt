@@ -49,6 +49,7 @@ import com.shivam.glasslauncher.ui.home.LabelGap
 import com.shivam.glasslauncher.ui.home.RemoveBadge
 import com.shivam.glasslauncher.ui.home.WidgetInsets
 import com.shivam.glasslauncher.ui.home.LocalPieces
+import com.shivam.glasslauncher.ui.home.PageString
 import com.shivam.glasslauncher.ui.home.arrive
 import com.shivam.glasslauncher.ui.home.jiggleRotation
 
@@ -160,6 +161,7 @@ private fun HomeWidgetFrame(
                     alpha = 0.92f
                 }
                 rotationZ = rotation * 0.5f
+                translationX += PageString.behind(rect.col, rect.col + rect.w - 1)
                 arrive((rect.col * 2f + rect.w) / GRID_COLUMNS - 1f, (rect.row * 2f + rect.h) / GRID_ROWS - 1f)
             }
             .padding(insets.side, insets.top, insets.side, bottomInset)

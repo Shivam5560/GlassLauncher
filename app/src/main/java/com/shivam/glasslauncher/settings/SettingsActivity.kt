@@ -130,7 +130,8 @@ private fun SettingsRoot(start: String, resumeTick: Int, onFinish: () -> Unit) {
     val crossBlur = rememberCrossWindowBlur(bgRole.blur ?: settings.glass.sceneBlur)
     val wallpaperLayer = rememberGraphicsLayer()
     val hasWallpaper = settings.glass.wallpaperBackdrop && snapshot.image != null
-    val backdrop = remember(hasWallpaper, snapshot) { Backdrop(if (hasWallpaper) listOf(wallpaperLayer) else emptyList(), snapshot) }
+    // The same dimming for every group: it used to follow what is behind each one and changed while scrolling.
+    val backdrop = remember(hasWallpaper, snapshot) { Backdrop(if (hasWallpaper) listOf(wallpaperLayer) else emptyList(), snapshot, even = snapshot.brightestQuarter()) }
 
     BackHandler { nav.pop() }
 

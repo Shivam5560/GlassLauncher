@@ -87,6 +87,8 @@ class ComposeOverlayWindow(
         private set
 
     init {
+        // Android slides a window that moves, and with it what is drawn at a fixed place of the screen: the island came from the side.
+        if (android.os.Build.VERSION.SDK_INT >= 34) params.setCanPlayMoveAnimation(false)
         val compose = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent(content)
