@@ -301,13 +301,19 @@ private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, 
         item {
             GlassListGroup(title = "Lock screen", footer = "Off by default. Glass's clock takes the place of HyperOS's and gets shorter as cards need room, while both screens share one wallpaper. Previews follow Android: with no screen lock everything shows; with a lock, \"Show sensitive content\" in system settings decides, and apps can still hide or shorten theirs. Replies and buttons always wait for unlock.") {
                 GlassSwitchRow("Private glass cards", s.lockScreenCards, { OverlayPrefs.setLockScreenCards(context, it) }, subtitle = "Glass clock and notification cards on the lock screen")
-                if (s.lockScreenCards) GlassSwitchRow("Compact clock", s.compactClock, { OverlayPrefs.setCompactClock(context, it) }, subtitle = "Small in the corner, so your photo has the screen. Tap it for the large one")
                 GlassSwitchRow("Lock screen widgets", s.lockWidgets, { OverlayPrefs.setLockWidgets(context, it) }, subtitle = "Battery, weather and your next event above the fingerprint sensor")
                 GlassRow("Preview a live ride", subtitle = "Rides and orders on their way sit above everything else", icon = OverlayIcons.Navigate, onClick = {
                     com.shivam.glasslauncher.overlay.notifications.NotificationHub.previewTrip(context)
                     if (!OverlayRuntime.openPanel(PanelKind.NotificationCenter)) toast.show("Turn on Glass Gestures first")
                 })
                 GlassRow("System notification settings", icon = GlassIcons.Bell, onClick = opener(activity, listOf(android.content.Intent(Settings.ACTION_SETTINGS))))
+            }
+        }
+        if (s.lockScreenCards) item {
+            GlassListGroup(title = "Clock on the lock screen", footer = "Long stands in the middle and gets shorter when your cards need room. Compact stays small in the corner, so your photo has the whole screen.") {
+                androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) {
+                    com.shivam.glasslauncher.ui.glass.GlassSegmented(listOf("Long", "Compact"), if (s.compactClock) 1 else 0, { OverlayPrefs.setCompactClock(context, it == 1) })
+                }
             }
         }
         item {

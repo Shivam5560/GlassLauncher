@@ -95,8 +95,6 @@ data class Appearance(
     val homeAnimation: HomeAnimation = HomeAnimation.Slide,
     /** Tilting the phone moves an icon's layers against each other and light across it. */
     val iconDepth: Boolean = true,
-    /** The music widget and the dock take a breath of the playing cover's colours. */
-    val songTint: Boolean = true,
 )
 
 data class LauncherSettings(
@@ -195,7 +193,6 @@ class SettingsRepository(private val context: Context, private val scope: Corout
         val folderLabels = booleanPreferencesKey("ap_folder_labels")
         val homeAnim = stringPreferencesKey("ap_home_anim")
         val iconDepth = booleanPreferencesKey("ap_icon_depth")
-        val songTint = booleanPreferencesKey("ap_song_tint")
         val drawerLaunch = stringPreferencesKey("drawer_launch_view")
         val drawerTransition = stringPreferencesKey("drawer_transition")
         val drawerSwipe = stringPreferencesKey("drawer_swipe")
@@ -288,7 +285,6 @@ class SettingsRepository(private val context: Context, private val scope: Corout
                 folderLabels = p[K.folderLabels] ?: d.appearance.folderLabels,
                 homeAnimation = p[K.homeAnim]?.let { v -> HomeAnimation.entries.firstOrNull { it.name == v } } ?: d.appearance.homeAnimation,
                 iconDepth = p[K.iconDepth] ?: d.appearance.iconDepth,
-                songTint = p[K.songTint] ?: d.appearance.songTint,
             ),
             drawerLaunchView = p[K.drawerLaunch]?.let { v -> DrawerLaunchView.entries.firstOrNull { it.name == v } } ?: d.drawerLaunchView,
             drawerSwipe = p[K.drawerSwipe]?.let { v -> DrawerSwipe.entries.firstOrNull { it.name == v } } ?: d.drawerSwipe,
@@ -378,7 +374,6 @@ class SettingsRepository(private val context: Context, private val scope: Corout
         it[K.folderLabels] = a.folderLabels
         it[K.homeAnim] = a.homeAnimation.name
         it[K.iconDepth] = a.iconDepth
-        it[K.songTint] = a.songTint
     }
     fun setDrawerLaunchView(v: DrawerLaunchView) = edit { it[K.drawerLaunch] = v.name }
     fun setDrawerSwipe(v: DrawerSwipe) = edit { it[K.drawerSwipe] = v.name }

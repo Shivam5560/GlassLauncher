@@ -29,8 +29,6 @@ class LockReveal(private val range: Float, val stretch: Int, private val enabled
     /** The older cards are on screen, too. */
     var older by mutableStateOf(!enabled)
         private set
-    /** The compact clock was tapped: it is large until the next wake or the next tap. */
-    var large by mutableStateOf(false)
     /** Something is new; null until that is known. */
     var news by mutableStateOf<Boolean?>(null)
         private set
@@ -59,7 +57,6 @@ class LockReveal(private val range: Float, val stretch: Int, private val enabled
     /** How every wake starts: the clock as short as what is new needs it, or alone. */
     fun rest() {
         job?.cancel()
-        large = false
         if (enabled) { older = false; shown = if (news == true) 1f else 0f }
         list.requestScrollToItem(0, if (news == true) stretch else 0)
     }

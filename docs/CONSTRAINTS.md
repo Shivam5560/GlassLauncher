@@ -137,8 +137,7 @@ See [verification record](WIDGET_NOTIFICATION_VERIFICATION.md) for tested paths 
 | Island drops | ✅ | The second activity leaves and rejoins the pill as a drop with a bridge that tears. The island's window already has room for it. |
 | Icons with depth | ⚠️ | Only an app's own adaptive icon has layers that can move apart; icon packs, picked icons and old icons are flat pictures and get the light alone. The sensor runs only while Home is in front, and nothing is drawn while the phone is held still. |
 | Weather with a real sky | ✅ | Off by default, per widget. The colours follow the sun at the widget's place (`DayPart.sun`), dark enough for white text at every hour; it moves for 7.5 s when it comes into view. |
-| Music on the glass | ✅ | A breath of the cover's two main colours over the dock and the music widget while a session plays. Needs notification access and a player that exposes its cover. The glass material itself doesn't change. |
-| Compact clock | ⚠️ | Off by default, and only with Glass's own lock screen clock. Without cards Glass takes no touches on the lock screen, so the small clock gets a window of its own to be tapped; a swipe up that begins on it unlocks. |
+| Long or compact lock screen clock | ✅ | A fixed choice in the settings, long by default, and only with Glass's own lock screen clock. Compact stands small in the corner. |
 | Charging wave | ⚠️ | Only while Home is in front. On the lock screen HyperOS plays a full-screen charging animation of its own that has no setting and can't be switched off by an app (read in OS3.0's `MiuiChargeController`, not yet seen on the device); unlocked it only shows its pill, which the island covers (checked with a real charger). |
 | Clock numerals that turn over | ✅ | Lock screen, Notification Center, StandBy and the clock widget: one 0.9 s movement at the full minute, only when the clock is on screen at that moment. |
 

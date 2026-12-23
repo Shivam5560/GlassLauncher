@@ -482,17 +482,6 @@ internal fun lockPrivacy(context: android.content.Context) = LockPrivacy(
 /** The compact clock's date stands here, its numerals below. */
 internal val CornerTop = 58.dp
 
-/** A tap at [x], [y] on a screen [width] px wide is on the clock: the small one in the corner or the [large] one. */
-internal fun onClock(x: Float, y: Float, width: Float, density: Float, large: Boolean): Boolean {
-    val r = clockTouch(width, density, large)
-    return x in r.left..r.right && y in r.top..r.bottom
-}
-
-/** Where a compact clock is tapped to change its size, in px. */
-internal fun clockTouch(width: Float, density: Float, large: Boolean) =
-    if (large) androidx.compose.ui.geometry.Rect(30 * density, 90 * density, width - 30 * density, 400 * density)
-    else androidx.compose.ui.geometry.Rect(8 * density, 46 * density, 180 * density, 136 * density)
-
 /** The lock screen's list starts right below the status bar; the clock is in its way only until it is scrolled. */
 internal val LockListTop = 60.dp
 /** The empty space the list begins with: room for the clock at its tallest. */
@@ -542,7 +531,7 @@ fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.
             drawRect(mask, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }
         val prefs by com.shivam.glasslauncher.overlay.OverlayPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState()
-        val corner = animateFloatAsState(if (prefs.compactClock && !reveal.large) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 230f), label = "clockCorner")
+        val corner = if (prefs.compactClock) 1f else 0f
         val state = reveal.list
         val stretch = reveal.stretch.toFloat()
         val compact = with(androidx.compose.ui.platform.LocalDensity.current) { ClockCompact.toPx() }
@@ -565,7 +554,7 @@ fun LockScreenClock(reveal: LockReveal, wallpaper: androidx.compose.ui.graphics.
                 alpha = (1f - gone) * (1f - night.value)
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             },
-            awake, bright = { 1f - reveal.shown }, small = small, corner = { corner.value },
+            awake, bright = { 1f - reveal.shown }, small = small, corner = { corner },
         ) { ControlsHandle() }
         // It comes and goes over a long way, so that no edge of it is seen.
         if (prefs.lockWidgets && shade > 0f) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -663,11 +652,7 @@ fun LockScreenNotifications(
         verticalArrangement = Arrangement.spacedBy(11.dp, Alignment.Bottom),
     ) {
         // The list covers HyperOS's double tap that switches the screen off.
-        if (clock) item("clock") {
-            Spacer(Modifier.fillMaxWidth().height(LockClockRoom).pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { onSleep() }, onTap = { at -> if (onClock(at.x + 18.dp.toPx(), at.y + LockListTop.toPx() - listState.firstVisibleItemScrollOffset, size.width + 36.dp.toPx(), density, reveal.large)) reveal.large = !reveal.large })
-            })
-        }
+        if (clock) item("clock") { Spacer(Modifier.fillMaxWidth().height(LockClockRoom).pointerInput(Unit) { detectTapGestures(onDoubleTap = { onSleep() }) }) }
         tripCards(trips, listState, springs, host, locked = true) { rising(0) }
         if (song != null) item("media") {
             PileItem(listState, "media", springs, then = rising(0)) {

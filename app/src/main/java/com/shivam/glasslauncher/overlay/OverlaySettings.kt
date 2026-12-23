@@ -60,7 +60,7 @@ data class OverlaySettings(
     val homeClock: ClockLook? = null,
     /** Battery, weather and the next event above the fingerprint sensor. */
     val lockWidgets: Boolean = true,
-    /** The lock screen's clock stands small in the corner until it is tapped. */
+    /** The lock screen's clock stands small in the corner instead of long in the middle. */
     val compactClock: Boolean = false,
     /** The bedside clock over a locked phone that charges on its side. */
     val standBy: Boolean = true,
