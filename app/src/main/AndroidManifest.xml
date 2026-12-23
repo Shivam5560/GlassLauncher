@@ -181,6 +181,9 @@
         <receiver
             android:name=".polish.DayReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".gestures.WakeReceiver"
+            android:exported="false" />
         <service
             android:name=".gestures.GlassGestureService"
             android:exported="false"

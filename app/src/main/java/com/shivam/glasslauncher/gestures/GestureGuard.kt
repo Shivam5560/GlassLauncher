@@ -80,6 +80,20 @@ object GestureGuard {
         }
     }
 
+    /**
+     * "Clear all" ends Glass about 0.1 s after it takes Home down. With little memory free Android then waits
+     * 40-90 s before it starts our services again, and until then there are no gestures; an alarm isn't held back.
+     */
+    fun comeBackIfKilled(context: Context) {
+        val alarms = context.getSystemService(android.app.AlarmManager::class.java) ?: return
+        val wake = android.app.PendingIntent.getBroadcast(context, 0, Intent(context, WakeReceiver::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
+        // The shortest Android allows an app.
+        val at = android.os.SystemClock.elapsedRealtime() + 5_000
+        // Exact without its own permission, because Glass is exempt from battery optimisation.
+        if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wake)
+        else alarms.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wake)
+    }
+
     private fun isMissing(context: Context) = GlassGestureService.instance == null && !isPaused(context) &&
         (GlassGestureService.isEnabled(context) || prefs(context).getBoolean("wanted", false)) &&
         context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
@@ -145,4 +159,9 @@ object GestureGuard {
         }
         return last
     }
+}
+
+/** Starting the process is all it is for: [GestureGuard.register] does the rest. */
+class WakeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = Unit
 }

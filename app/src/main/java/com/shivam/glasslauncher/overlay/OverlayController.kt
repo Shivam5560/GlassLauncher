@@ -262,8 +262,30 @@ class OverlayController(
         cornerDown = null
         if (android.os.SystemClock.uptimeMillis() - at > 800) return
         // Our panel may already be up (the corner fired too): the shade under it would be left behind on close.
-        accessibility?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        dismissShade()
         if (panelKind == null) openPanel(kind)
+        clearShadeBehind()
+    }
+
+    private fun dismissShade() { accessibility?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
+
+    /** HyperOS took the finger of this pull: its shade follows it behind our panel, where [onSystemShade] can't see it. */
+    private var shadeBehind = false
+    private var clearShade: Job? = null
+
+    /**
+     * Until the finger lifts, a dismissed shade is pulled open again, and nobody tells us when that is.
+     * So it is dismissed a few times while our panel covers it, and once more in [closePanel] for a long pull.
+     */
+    private fun clearShadeBehind() {
+        shadeBehind = true
+        clearShade?.cancel()
+        clearShade = scope.launch {
+            for (ms in longArrayOf(300, 500, 900)) {
+                kotlinx.coroutines.delay(ms)
+                if (panelKind != null) dismissShade()
+            }
+        }
     }
 
     /** From the accessibility service on window changes: HyperOS doesn't always send USER_PRESENT on a swipe unlock. */
@@ -552,6 +574,7 @@ class OverlayController(
                         openPanel(kind)
                     }
                 }
+                MotionEvent.ACTION_CANCEL -> clearShadeBehind()
             }
             true
         }
@@ -671,6 +694,8 @@ class OverlayController(
 
     fun closePanel(immediate: Boolean = false) {
         if (panelWindow == null || panelKind == null) return
+        clearShade?.cancel()
+        if (shadeBehind) { shadeBehind = false; dismissShade() }
         if (immediate) {
             panelJob?.cancel()
             hidePanel()
