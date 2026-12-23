@@ -448,6 +448,7 @@ class OverlayController(
         // HyperOS fades its own clock out under an opening panel: Glass keeps covering it for as long.
         lockClock?.fade(on || dark, now = !screenInteractive || clockNow, if (on) ms else 220)
         lockWindow?.fade(on && !lockEmpty, now = !screenInteractive, ms)
+        updateClockTouch(on && lockEmpty)
     }
 
     /** Back was swiped: what covers the lock screen is closing. Glass's clock returns with it, before HyperOS's shows. */
@@ -466,6 +467,48 @@ class OverlayController(
         lockWindow = null
         lockClock?.destroy()
         lockClock = null
+        updateClockTouch(false)
+    }
+
+    private var clockTouch: View? = null
+
+    /**
+     * Without cards nothing of Glass takes touches on the lock screen. A compact clock then needs a small window of its
+     * own to be tapped; a swipe up that begins there unlocks, like anywhere else.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun updateClockTouch(on: Boolean) {
+        clockTouch?.let { try { wm.removeViewImmediate(it) } catch (_: Exception) { } }
+        clockTouch = null
+        if (!on || lockClock == null || !settingsFlow.value.compactClock) return
+        val r = com.shivam.glasslauncher.overlay.notifications.clockTouch(wm.currentWindowMetrics.bounds.width().toFloat(), density, lockReveal.large)
+        val v = View(service)
+        var down = 0f
+        val taps = android.view.GestureDetector(service, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent): Boolean { down = e.rawY; return true }
+            override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
+                lockReveal.large = !lockReveal.large
+                updateClockTouch(true)
+                return true
+            }
+            override fun onDoubleTap(e: android.view.MotionEvent) = accessibility?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) == true
+        })
+        v.setOnTouchListener { _, e ->
+            if (e.actionMasked == android.view.MotionEvent.ACTION_UP && down - e.rawY > dp(56f)) com.shivam.glasslauncher.overlay.notifications.UnlockAndOpenActivity.start(service, null)
+            taps.onTouchEvent(e)
+        }
+        val p = WindowManager.LayoutParams(
+            r.width.toInt(), r.height.toInt(), windowType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSPARENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = r.left.toInt()
+            y = r.top.toInt()
+            fitInsetsTypes = 0
+            title = "GlassLockClockTouch"
+        }
+        try { wm.addView(v, p); clockTouch = v } catch (_: Exception) { }
     }
 
     /**

@@ -4,6 +4,7 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.geometry.Offset
 
 /**
  * AGSL source for the liquid-glass lens. One body is compiled twice:
@@ -35,6 +36,7 @@ uniform float specular;
 uniform half4 tint;
 uniform float tintAmount;
 uniform float brighten;
+uniform float4 touch; // where a finger presses (px), how strongly, and how far its light reaches
 
 half4 sampleAt(float2 c) { return $sample; }
 
@@ -91,6 +93,12 @@ half4 main(float2 p) {
     float3 rgb = col.rgb * (1.0 - t) + float3(tint.rgb) * t;
     float a = col.a * (1.0 - t) + t;
     rgb += brighten * 0.10 * a;
+    if (touch.z > 0.0) {
+        float2 away = (p - touch.xy) / touch.w;
+        float d2 = dot(away, away);
+        // A bright core at the fingertip in a wide, soft light.
+        rgb += touch.z * (0.18 * exp(-d2) + 0.24 * exp(-7.0 * d2)) * a;
+    }
 
     // Light, measured from iOS 27's Default glass: a hairline on the top and bottom edges that doubles
     // what is behind it and fades out round the corners, where a thin dark line takes over on the sides.
@@ -156,6 +164,9 @@ half4 main(float2 p) {
         tintB: Float,
         tintAmount: Float,
         brighten: Float,
+        touch: Offset = Offset.Zero,
+        glow: Float = 0f,
+        reach: Float = 1f,
     ) {
         setFloatUniform("size", width, height)
         setFloatUniform("radius", radius)
@@ -168,5 +179,6 @@ half4 main(float2 p) {
         setFloatUniform("tint", tintR, tintG, tintB, 1f)
         setFloatUniform("tintAmount", tintAmount)
         setFloatUniform("brighten", brighten)
+        setFloatUniform("touch", touch.x, touch.y, glow, reach)
     }
 }

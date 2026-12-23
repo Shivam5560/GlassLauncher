@@ -243,13 +243,7 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val overridden = overrides[entry.key]?.let { renderOverride(canvas, it, size, density) } ?: false
-        val mapped = when {
-            overridden -> null
-            p != null -> (if (p.packageName == ONEPRO) PREFERRED[entry.component.packageName]?.let { p.named(it, density, variant) } else null)
-                ?: p.iconFor(entry.component, density, variant)
-                ?: BEST_MATCH[entry.component.packageName]?.let { p.named(it, density, variant) }
-            else -> null
-        }
+        val mapped = if (overridden || p == null) null else fromPack(p, entry, density)
         if (overridden) {
             // drawn above
         } else if (mapped != null) {
@@ -277,6 +271,51 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
             return grey(b)
         }
         return grey(out)
+    }
+
+    private fun fromPack(p: IconPack, entry: AppEntry, density: Int): PackDrawable? =
+        (if (p.packageName == ONEPRO) PREFERRED[entry.component.packageName]?.let { p.named(it, density, variant) } else null)
+            ?: p.iconFor(entry.component, density, variant)
+            ?: BEST_MATCH[entry.component.packageName]?.let { p.named(it, density, variant) }
+
+    /** An app's own icon as the two layers it is made of, each [LAYER_ROOM] times its size so it can be moved. No [back]: a dark tile. */
+    class Layers(val key: String, val back: Bitmap?, val front: Bitmap)
+
+    // Few icons need it: pictures (icon packs, old icons, picked ones) have no layers.
+    private val layered = LruCache<String, Any>(24)
+
+    /** The layers of [entry]'s icon, or null if it is one flat picture. */
+    suspend fun layers(entry: AppEntry, sizePx: Int): Layers? {
+        val key = cacheKey(entry, sizePx)
+        layered.get(key)?.let { return it as? Layers }
+        ready.await()
+        return withContext(Dispatchers.Default) {
+            val made = try { makeLayers(key, entry, sizePx) } catch (_: Exception) { null }
+            layered.put(key, made ?: Unit)
+            made
+        }
+    }
+
+    private fun makeLayers(key: String, entry: AppEntry, size: Int): Layers? {
+        if (shape != IconShape.Squircle || greyscale || entry.isWorkProfile || overrides[entry.key] != null) return null
+        if (variant != IconVariant.Light && variant != IconVariant.Dark) return null
+        val density = context.resources.displayMetrics.densityDpi
+        if (currentPackName.ifEmpty { null }?.let(::loadPack)?.let { fromPack(it, entry, density) } != null) return null
+        val icon = entry.info.getIcon(density) as? AdaptiveIconDrawable ?: return null
+        val room = (size * (LAYER_ROOM - 1f) / 2f).toInt()
+        fun onGpu(b: Bitmap) = b.copy(Bitmap.Config.HARDWARE, false).also { b.recycle() }
+        if (variant == IconVariant.Dark) darkLogo(icon, size, room)?.let { return Layers(key, null, onGpu(it)) }
+        val front = icon.foreground ?: return null
+        val back = icon.background?.let { layer(it, size, room) } ?: Bitmap.createBitmap(size + 2 * room, size + 2 * room, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        return Layers(key, onGpu(back), onGpu(layer(front, size, room)))
+    }
+
+    /** A layer of an adaptive icon as a [size]-px icon shows it, with [room] px more on every side. */
+    private fun layer(d: Drawable, size: Int, room: Int): Bitmap {
+        val inset = (size * 0.25f).toInt()
+        return Bitmap.createBitmap(size + 2 * room, size + 2 * room, Bitmap.Config.ARGB_8888).also {
+            drawDrawable(Canvas(it), d, room - inset, room - inset, room + size + inset, room + size + inset)
+        }
     }
 
     private fun grey(src: Bitmap): Bitmap {
@@ -417,23 +456,27 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
      * already dark are left alone (returns false).
      */
     private fun renderDarkAdaptive(canvas: Canvas, icon: AdaptiveIconDrawable, size: Int): Boolean {
-        val bgLayer = icon.background ?: return false
-        val fgLayer = icon.foreground ?: return false
-        val inset = (size * 0.25f).toInt()
-        fun layer(d: Drawable) = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
-            drawDrawable(Canvas(it), d, -inset, -inset, size + inset, size + inset)
-        }
-        val bg = layer(bgLayer)
-        val fg = layer(fgLayer)
-        val bgStats = ColourStats.of(bg)
-        if (bgStats.luminance < 0.18f) return false
-        val fgStats = ColourStats.of(fg)
+        val glyph = darkLogo(icon, size, 0) ?: return false
+        canvas.drawPaint(Paint().apply { shader = darkTile(size.toFloat()) })
+        canvas.drawBitmap(glyph, 0f, 0f, null)
+        return true
+    }
+
+    fun darkTile(size: Float): android.graphics.Shader =
+        android.graphics.LinearGradient(0f, 0f, 0f, size, 0xFF2B2C31.toInt(), 0xFF0B0B0D.toInt(), android.graphics.Shader.TileMode.CLAMP)
+
+    /** The logo for the dark tile, with [room] px around the icon; null if the icon stays as it is. */
+    private fun darkLogo(icon: AdaptiveIconDrawable, size: Int, room: Int): Bitmap? {
+        val bgLayer = icon.background ?: return null
+        val fgLayer = icon.foreground ?: return null
+        val bgStats = ColourStats.of(layer(bgLayer, size, 0))
+        if (bgStats.luminance < 0.18f) return null
+        val fgStats = ColourStats.of(layer(fgLayer, size, 0))
         // A foreground covering most of the icon is a tile of its own (Tumbledry), not a logo.
-        if (fgStats.coverage > 0.6f) return false
-        canvas.drawPaint(Paint().apply {
-            shader = android.graphics.LinearGradient(0f, 0f, 0f, size.toFloat(), 0xFF2B2C31.toInt(), 0xFF0B0B0D.toInt(), android.graphics.Shader.TileMode.CLAMP)
-        })
-        val glyph = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        if (fgStats.coverage > 0.6f) return null
+        val bg = layer(bgLayer, size, room)
+        val fg = layer(fgLayer, size, room)
+        val glyph = Bitmap.createBitmap(fg.width, fg.height, Bitmap.Config.ARGB_8888)
         val gc = Canvas(glyph)
         gc.drawBitmap(fg, 0f, 0f, null)
         when {
@@ -444,8 +487,7 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
             fgStats.luminance < 0.3f && fgStats.saturation < 0.25f ->
                 gc.drawColor(Color.WHITE, PorterDuff.Mode.SRC_IN)
         }
-        canvas.drawBitmap(glyph, 0f, 0f, null)
-        return true
+        return glyph
     }
 
     /** Average saturation and luminance of the visible pixels of a layer, and how much of it they cover (sampled). */
@@ -542,16 +584,19 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
      * faint along the sides and glints again at the bottom-right.
      */
     /** iOS lights only the top and bottom edges of an icon, with a hairline; its face stays flat. */
-    private fun drawGlassFinish(canvas: Canvas, size: Int) {
+    private fun drawGlassFinish(canvas: Canvas, size: Int) = glassFinish(size).let { (rim, paint) -> canvas.drawPath(rim, paint) }
+
+    fun glassFinish(size: Int): Pair<Path, Paint> {
         val s = size.toFloat()
         val w = rimWidth(s)
-        val rim = shapePath(s - w).apply { offset(w / 2f, w / 2f) }
-        canvas.drawPath(rim, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        return shapePath(s - w).apply { offset(w / 2f, w / 2f) } to Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = w
             shader = rimLight(s)
-        })
+        }
     }
+
+    fun outline(size: Int): Path = shapePath(size.toFloat())
 
     private fun rimWidth(s: Float) = (s * 0.0085f).coerceAtLeast(1f)
 
@@ -657,18 +702,19 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
         return Bitmap.createBitmap(white, s, s, Bitmap.Config.ARGB_8888)
     }
 
-    private companion object {
-        const val TILE_GROW = 0.1f
+    companion object {
+        const val LAYER_ROOM = 1.16f
+        private const val TILE_GROW = 0.1f
         /** Where the outline's corner (7.3% in, on the diagonal) falls on the tile before it is grown. */
-        const val TILE_CORNER = 0.5f - (0.5f - 0.073f) / (1f + 2 * TILE_GROW)
+        private const val TILE_CORNER = 0.5f - (0.5f - 0.073f) / (1f + 2 * TILE_GROW)
 
         /** Apps the selected pack doesn't map, matched by hand to the closest drawable in OnePro Dark. */
-        const val ONEPRO = "com.eatos.onedarkpro"
+        private const val ONEPRO = "com.eatos.onedarkpro"
         /**
          * OnePro Dark ships several recolours per app; these are the ones that read best on liquid glass
          * (silver gear, true-colour Drive, blue Files, orange Calculator, crisp Amazon smile, blue-hand Clock).
          */
-        val PREFERRED = mapOf(
+        private val PREFERRED = mapOf(
             "com.android.settings" to "settings_alt_07",
             "com.google.android.apps.docs" to "drive_alt_01",
             "com.mi.android.globalFileexplorer" to "my_files_alt_01",
@@ -676,6 +722,6 @@ class IconRenderer(private val context: Context, private val scope: CoroutineSco
             "in.amazon.mShop.android.shopping" to "amazon_alt_01",
             "com.android.deskclock" to "clock_alt_01",
         )
-        val BEST_MATCH = mapOf("in.swiggy.android.toing" to "swiggy")
+        private val BEST_MATCH = mapOf("in.swiggy.android.toing" to "swiggy")
     }
 }

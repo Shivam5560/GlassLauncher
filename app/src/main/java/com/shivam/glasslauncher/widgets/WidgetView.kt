@@ -22,6 +22,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -67,6 +68,8 @@ fun WidgetFrame(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     padding: androidx.compose.ui.unit.Dp = 16.dp,
+    /** Lies on the glass, under the content. */
+    behind: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     GlassSurface(
@@ -77,6 +80,7 @@ fun WidgetFrame(
         role = if (onClick != null) androidx.compose.ui.semantics.Role.Button else null,
         kind = com.shivam.glasslauncher.ui.glass.SurfaceKind.Widget,
     ) {
+        if (behind != null) Box(Modifier.matchParentSize().clip(WidgetShape), content = behind)
         Box(Modifier.fillMaxSize().padding(padding), content = content)
     }
 }

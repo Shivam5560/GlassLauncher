@@ -3,6 +3,7 @@ package com.shivam.glasslauncher.ui.home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +53,15 @@ class DragController {
     var pointer by mutableStateOf(Offset.Zero)
     var hover by mutableStateOf<DropTarget?>(null)
 
+    /** Who makes way for the held icon, and where to: see [com.shivam.glasslauncher.data.LayoutOps.makeWay]. */
+    var way by mutableStateOf<Map<String, Pair<Slot, Int>>>(emptyMap())
+    /** The cell held open; over it the icon is dropped in, never made into a folder. */
+    var gap by mutableStateOf<DropTarget?>(null)
+    /** 0: the icon lies on the screen, 1: it is held. Read it while drawing only. */
+    var lift by mutableFloatStateOf(0f)
+    /** Let go of, on its way into its cell. */
+    var landing = false
+
     /** (page, index) -> icon bounds in window coordinates. */
     val pageCells = HashMap<Pair<Int, Int>, Rect>()
     val dockCells = HashMap<Int, Rect>()
@@ -60,6 +70,9 @@ class DragController {
         this.info = info
         pointer = at
         hover = null
+        way = emptyMap()
+        gap = null
+        landing = false
     }
 
     fun end(): Pair<DragInfo, DropTarget?>? {
@@ -67,10 +80,14 @@ class DragController {
         val h = hover
         info = null
         hover = null
+        gap = null
+        landing = false
         return i to h
     }
 
     fun isDragging(slot: Slot) = info?.from == slot
+    /** The held icon isn't drawn in its cell, neither the one it left nor the one it was just dropped into. */
+    fun holds(item: HomeItem?) = item != null && info?.item?.id == item.id
 }
 
 @Stable

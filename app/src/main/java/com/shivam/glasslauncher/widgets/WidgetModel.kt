@@ -61,6 +61,8 @@ object WidgetKeys {
     const val CLOCK_ZONES = "zones" // comma-separated ZoneIds
     const val CALENDAR_STYLE = "calendarStyle" // stream (default) | list
     const val WEATHER_STYLE = "weatherStyle" // wave (default) | classic
+    /** "1": the sky outside instead of plain glass behind the weather. */
+    const val WEATHER_SKY = "weatherSky"
     const val CHECKLIST = "checklist"
     const val QUOTE_TEXT = "quoteText"
     const val QUOTE_AUTHOR = "quoteAuthor"

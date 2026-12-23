@@ -220,6 +220,8 @@ internal fun HomePreferencesScreen(nav: SettingsNav, settings: LauncherSettings,
                 GlassSwitchRow("Consistent dimming", settings.darkerPages, { app.settings.setDarkerPages(it) }, subtitle = "Keep every home page equally calm")
                 GlassSwitchRow("True Tone", settings.trueTone, { app.settings.setTrueTone(it) }, subtitle = "Gently warm the screen in indoor light")
                 if (settings.trueTone) GlassSliderRow("Warmth", settings.trueToneStrength, 0.2f..1f, { "${(it * 100).toInt()}%" }) { app.settings.setTrueToneStrength(it) }
+                GlassSwitchRow("Icons with depth", settings.appearance.iconDepth, { app.settings.setAppearance(settings.appearance.copy(iconDepth = it)) }, subtitle = "Light runs across your icons as you tilt the phone, and their layers shift")
+                GlassSwitchRow("Music colours the glass", settings.appearance.songTint, { app.settings.setAppearance(settings.appearance.copy(songTint = it)) }, subtitle = "A hint of the cover on the dock and the music widget while a song plays")
                 GlassSwitchRow("Wallpaper depth", settings.wallpaperParallax, { app.settings.setWallpaperParallax(it) }, subtitle = if (wallpaper.image != null) "A subtle shift as you tilt your phone" else "Set your wallpaper through Glass to enable the effect")
             }
         }

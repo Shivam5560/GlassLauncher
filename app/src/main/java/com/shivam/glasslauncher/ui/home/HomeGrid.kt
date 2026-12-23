@@ -1,6 +1,7 @@
 package com.shivam.glasslauncher.ui.home
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -21,17 +22,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
@@ -45,6 +49,7 @@ import com.shivam.glasslauncher.data.FolderItem
 import com.shivam.glasslauncher.data.GRID_COLUMNS
 import com.shivam.glasslauncher.data.GRID_ROWS
 import com.shivam.glasslauncher.data.HomeItem
+import com.shivam.glasslauncher.data.PAGE_SIZE
 import com.shivam.glasslauncher.data.Slot
 import com.shivam.glasslauncher.ui.glass.GlassShape
 import com.shivam.glasslauncher.ui.glass.GlassSurface
@@ -121,6 +126,7 @@ fun HomeGridPage(
         val cellH = maxHeight / GRID_ROWS
         val scale = ctx.appearance.iconScale.coerceIn(0.7f, 1.3f)
         val iconSize = minOf(64.dp * scale, cellW * 0.82f, cellH * 0.72f)
+        val cell = with(LocalDensity.current) { Size(cellW.toPx(), cellH.toPx()) }
         Column(Modifier.fillMaxSize()) {
             for (r in 0 until GRID_ROWS) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -140,6 +146,7 @@ fun HomeGridPage(
                                 showLabel = ctx.showLabels,
                                 register = { rect -> drag.pageCells[page to index] = rect },
                                 hoverMatches = { t -> t is DropTarget.Cell && t.page == page && t.index == index },
+                                cell = cell,
                             )
                         }
                     }
@@ -149,6 +156,14 @@ fun HomeGridPage(
         val labelH = if (ctx.showLabels) with(LocalDensity.current) { (ctx.appearance.labelSize * 1.2f).sp.toDp() } + LabelGap else 0.dp
         widgetLayer?.invoke(this, cellW, cellH, widgetInsets(cellW, cellH, iconSize, labelH))
     }
+}
+
+/** From [slot] to the cell [to] of the same page or dock, in columns and rows; the next page is one column further. */
+internal fun cellsAway(slot: Slot, to: Int): Offset = when {
+    slot is Slot.Dock -> Offset((to - slot.index).toFloat(), 0f)
+    slot !is Slot.Page -> Offset.Zero
+    to >= PAGE_SIZE -> Offset(1f, 0f)
+    else -> Offset((to % GRID_COLUMNS - slot.index % GRID_COLUMNS).toFloat(), (to / GRID_COLUMNS - slot.index / GRID_COLUMNS).toFloat())
 }
 
 /** Space at the sides of a home page, as on iPhone (5% of the width). */
@@ -182,20 +197,25 @@ fun HomeCell(
     showLabel: Boolean,
     register: (Rect) -> Unit,
     hoverMatches: (DropTarget?) -> Boolean,
+    /** What a step to the next cell is, in px. */
+    cell: Size,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val hover = drag.hover
     val hovered = drag.info != null && hoverMatches(hover)
+    // The cell this icon moves to while another one is held over the page.
+    val giving = item?.let { drag.way[it.id] }?.takeIf { it.first == slot }?.second
     val merge = hovered && when (hover) {
         is DropTarget.Cell -> hover.merge
         is DropTarget.DockCell -> hover.merge
         null -> false
     }
-    val isSource = drag.isDragging(slot)
+    val isSource = drag.holds(item)
     val mergeScale by animateFloatAsState(if (merge) 1.14f else 1f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "merge")
-    val nudge by animateFloatAsState(if (hovered && !merge && item != null && !isSource) 1f else 0f, spring(dampingRatio = 0.7f), label = "nudge")
+    // An icon that comes to this cell stands where it had moved already.
+    val aside = key(item?.id) { animateOffsetAsState(giving?.let { cellsAway(slot, it) } ?: Offset.Zero, spring(dampingRatio = 0.76f, stiffness = 320f), label = "aside") }
     val rotation = jiggleRotation(ctx.editMode && item != null && !isSource)
 
     fun bounds(): Rect? = coords[0]?.boundsInWindow()
@@ -204,8 +224,16 @@ fun HomeCell(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.graphicsLayer {
-            translationX = nudge * 10.dp.toPx()
+        modifier = Modifier.onGloballyPositioned {
+            // Where the cell is, whatever its icon does.
+            val p = it.positionInWindow()
+            val icon = with(density) { iconSize.toPx() }
+            val left = p.x + (it.size.width - icon) / 2f
+            register(Rect(left, p.y, left + icon, p.y + icon))
+        }.graphicsLayer {
+            translationX = aside.value.x * cell.width
+            translationY = aside.value.y * cell.height
+            if (slot is Slot.Page) translationX += PageString.behind(slot.index % GRID_COLUMNS, slot.index % GRID_COLUMNS)
             // The dock's icons come with the dock.
             if (slot is Slot.Page) arrive((slot.index % GRID_COLUMNS + 0.5f) * 2f / GRID_COLUMNS - 1f, (slot.index / GRID_COLUMNS + 0.5f) * 2f / GRID_ROWS - 1f)
         },
@@ -213,10 +241,7 @@ fun HomeCell(
         Box(
             Modifier
                 .size(iconSize)
-                .onGloballyPositioned {
-                    coords[0] = it
-                    register(it.boundsInWindow())
-                }
+                .onGloballyPositioned { coords[0] = it }
                 .then(
                     if (item == null) Modifier else Modifier.iconGestures(
                         key = item.id,
@@ -280,7 +305,7 @@ fun HomeCell(
                         modifier = Modifier.graphicsLayer { scaleX = mergeScale; scaleY = mergeScale },
                     ) {
                         when (item) {
-                            is AppItem -> ctx.apps[item.appKey]?.let { AppIconImage(it, iconSize) }
+                            is AppItem -> ctx.apps[item.appKey]?.let { AppIconImage(it, iconSize, depth = ctx.appearance.iconDepth) }
                             is FolderItem -> FolderIcon(item, ctx.apps, iconSize)
                         }
                     }

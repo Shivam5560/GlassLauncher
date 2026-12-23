@@ -94,8 +94,9 @@ fun WeatherWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier = M
     val today = data.daily.firstOrNull()
     val place = state.place ?: "Weather"
 
-    WidgetFrame(modifier, onClick = onTap, padding = 0.dp) {
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
+    val sky = inst[WidgetKeys.WEATHER_SKY] == "1"
+    WidgetFrame(modifier, onClick = onTap, padding = 0.dp, behind = if (sky) ({ WeatherSky(data, prefs?.latitude, prefs?.longitude) }) else null) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalGlassContentColor provides if (sky) Color.White else LocalGlassContentColor.current) { Column(Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +142,7 @@ fun WeatherWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier = M
             if (state.error != null && size != WidgetSize.SMALL) {
                 GlassText(state.error ?: "", style = GlassType.Caption, secondary = true, maxLines = 1)
             }
-        }
+        } }
     }
 }
 

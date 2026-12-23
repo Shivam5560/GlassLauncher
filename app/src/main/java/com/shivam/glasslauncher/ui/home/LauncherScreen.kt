@@ -58,6 +58,7 @@ import com.shivam.glasslauncher.data.AppItem
 import com.shivam.glasslauncher.data.DropTarget
 import com.shivam.glasslauncher.data.FolderItem
 import com.shivam.glasslauncher.data.HomeLayout
+import com.shivam.glasslauncher.data.LayoutOps
 import com.shivam.glasslauncher.data.Slot
 import com.shivam.glasslauncher.ui.LauncherViewModel
 import com.shivam.glasslauncher.ui.glass.PremiumDim
@@ -395,7 +396,7 @@ fun LauncherScreen(
             is DropTarget.DockCell -> info.from == Slot.Dock(b.index)
             null -> false
         }
-        val canMerge = bestItem != null && !isSelf && info.item is AppItem && bestDist < rect.width * 0.36f
+        val canMerge = bestItem != null && !isSelf && info.item is AppItem && bestDist < rect.width * 0.36f && best != ui.drag.gap
         return when (val b = best) {
             is DropTarget.Cell -> b.copy(merge = canMerge)
             is DropTarget.DockCell -> b.copy(merge = canMerge)
@@ -405,6 +406,10 @@ fun LauncherScreen(
 
     val callbacks = remember(vm, ui) {
         object : HomeCallbacks {
+            /** Opens the gap, or lifts and lands the held icon. */
+            var making: kotlinx.coroutines.Job? = null
+            var lifting: kotlinx.coroutines.Job? = null
+
             override fun launch(entry: com.shivam.glasslauncher.data.AppEntry, bounds: android.graphics.Rect?) {
                 if (vm.isLocked(entry)) {
                     ui.lockPrompt = LockPrompt(entry, bounds)
@@ -426,7 +431,10 @@ fun LauncherScreen(
             override fun showMenu(target: MenuTarget) { ui.menu = target }
             override fun startDrag(info: DragInfo, at: Offset) {
                 ui.menu = null
+                making?.cancel()
                 ui.drag.start(info, at)
+                lifting?.cancel()
+                lifting = scope.launch { androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.spring(0.6f, 500f)) { v, _ -> ui.drag.lift = v } }
                 // Dragged out of the App Library: show the last Home page to drop on, as on iOS.
                 val page = ringState.value.of(pagerState.currentPage) - TODAY_PAGES
                 if (info.from is Slot.Outside && page !in 0 until homeCountState.value) {
@@ -434,19 +442,57 @@ fun LauncherScreen(
                 }
             }
             override fun drag(at: Offset) {
+                if (ui.drag.landing) return
                 ui.drag.pointer = at
                 val h = computeHover(at)
                 if (h != ui.drag.hover) {
                     val merge = (h as? DropTarget.Cell)?.merge == true || (h as? DropTarget.DockCell)?.merge == true
                     if (merge) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     ui.drag.hover = h
+                    making?.cancel()
+                    val drag = ui.drag.info
+                    if (drag == null || h == null || merge) { ui.drag.way = emptyMap(); ui.drag.gap = null }
+                    // Only once the finger rests: icons it just passes stay, and going straight to the middle of one makes a folder.
+                    else making = scope.launch {
+                        delay(if (ui.drag.gap == null) 170 else 90)
+                        val way = LayoutOps.makeWay(layoutState.value, drag.from, h)
+                        if (way.isNotEmpty()) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        ui.drag.way = way
+                        ui.drag.gap = h.takeIf { way.isNotEmpty() }
+                    }
                 }
             }
             override fun endDrag() {
-                val (info, target) = ui.drag.end() ?: return
+                val info = ui.drag.info?.takeUnless { ui.drag.landing } ?: return
+                making?.cancel()
+                val target = ui.drag.hover
                 if (target != null) vm.move(info.from, target)
+                // It flies from the finger into its cell (or shrinks into the folder), and is drawn by the cell from then on.
+                val merge = (target as? DropTarget.Cell)?.merge == true || (target as? DropTarget.DockCell)?.merge == true
+                val cell = when (target) {
+                    is DropTarget.Cell -> ui.drag.pageCells[target.page to target.index]
+                    is DropTarget.DockCell -> ui.drag.dockCells[target.index]
+                    null -> (info.from as? Slot.Page)?.takeIf { it.page == ringState.value.of(pagerState.currentPage) - TODAY_PAGES }?.let { ui.drag.pageCells[it.page to it.index] }
+                        ?: (info.from as? Slot.Dock)?.let { ui.drag.dockCells[it.index] }
+                }
+                if (cell == null || reduced) { ui.drag.end(); return }
+                ui.drag.hover = null
+                ui.drag.landing = true
+                lifting?.cancel()
+                lifting = scope.launch {
+                    val start = ui.drag.pointer
+                    val lift = ui.drag.lift
+                    val end = cell.topLeft + info.touchOffset + Offset((cell.width - info.iconSizePx) / 2f, (cell.height - info.iconSizePx) / 2f)
+                    try {
+                        androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.spring(0.86f, 520f, 0.004f)) { v, _ ->
+                            ui.drag.pointer = androidx.compose.ui.geometry.lerp(start, end, v)
+                            ui.drag.lift = lift + ((if (merge) -5f else 0f) - lift) * v.coerceIn(0f, 1f)
+                        }
+                    } finally { if (ui.drag.info === info) ui.drag.end() }
+                    ui.drag.way = emptyMap()
+                }
             }
-            override fun cancelDrag() { ui.drag.end() }
+            override fun cancelDrag() { making?.cancel(); lifting?.cancel(); ui.drag.end(); ui.drag.way = emptyMap() }
             override fun remove(slot: Slot) { vm.removeFromHome(slot) }
             override fun lockScreen() {
                 if (!vm.lockScreen()) {
@@ -488,11 +534,18 @@ fun LauncherScreen(
     val doubleTapBound = HomeGestureMap.of(gestureMap, HomeGesture.DoubleTap).action != HomeAction.None
     val tilt = rememberDeviceTilt(settings.wallpaperParallax && hasWallpaper && !reduced)
 
+    val onString = settings.appearance.homeAnimation == com.shivam.glasslauncher.data.HomeAnimation.String && !reduced
+    if (onString) LaunchedEffect(pagerState) {
+        // Icons 47 dp apart may come 20 dp closer to each other.
+        PageString.follow({ pagerState.isScrollInProgress }, { (pagerState.currentPage + pagerState.currentPageOffsetFraction) * pagerState.layoutInfo.pageSize }, with(density) { 20.dp.toPx() })
+    }
+
     // While dragging, dwell near a screen edge to flip pages.
     LaunchedEffect(dragging) {
         var dwell = 0
         while (ui.drag.info != null) {
             delay(50)
+            if (ui.drag.landing) continue
             val x = ui.drag.pointer.x
             val w = screenWidthPx
             val edge = with(density) { 28.dp.toPx() }
@@ -515,7 +568,7 @@ fun LauncherScreen(
     }
 
     GlassTheme(style = glass, light = light, fallbackLuminance = snapshot.globalLuminance, backdrop = homeBackdrop) {
-        CompositionLocalProvider(LocalIconRenderer provides vm.icons, LocalIconGeneration provides generation, LocalWidgetEnv provides widgetEnv) {
+        CompositionLocalProvider(LocalIconRenderer provides vm.icons, LocalIconGeneration provides generation, LocalWidgetEnv provides widgetEnv, LocalSongTint provides settings.appearance.songTint) {
             WidgetHostLifecycle()
             Box(Modifier.fillMaxSize().then(homeReveal(vm)).outsideDragTracker(ui.drag, callbacks)) {
                 SnapshotBackdropLayer(frozenHome, frozenHomeLayer)
@@ -619,6 +672,7 @@ fun LauncherScreen(
                             Modifier
                                 .fillMaxSize()
                                 .recordBackdrop(pagesLayer)
+                                .then(if (onString) PageString.touches() else Modifier)
                                 .homeGestures(
                                     enabled = !dragging && !ui.editMode && ringPage in TODAY_PAGES until homePageCount + TODAY_PAGES,
                                     isBound = { g -> HomeGestureMap.of(gestureMapState.value, g).action != HomeAction.None },
@@ -767,6 +821,9 @@ fun LauncherScreen(
                     }
                 }
 
+                if (!reduced) ChargeWave()
+                IconDepth.Follow(settings.appearance.iconDepth && !reduced) { pagerState.isScrollInProgress || ui.overlayOpen || ui.drag.info != null }
+
                 CustomiseSheet(visible = ui.customise && ui.editMode, settings = settings, say = { ui.toast.show(it) }, onDismiss = { ui.customise = false })
 
                 // Icon following the finger while dragging.
@@ -777,7 +834,7 @@ fun LauncherScreen(
                         Modifier
                             .offset { IntOffset(p.x.roundToInt(), p.y.roundToInt()) }
                             .size(size)
-                            .graphicsLayer { scaleX = 1.12f; scaleY = 1.12f; alpha = 0.96f },
+                            .graphicsLayer { val s = 1f + 0.12f * ui.drag.lift; scaleX = s; scaleY = s; alpha = 1f - 0.04f * abs(ui.drag.lift) },
                     ) {
                         when (val item = info.item) {
                             is AppItem -> info.entry?.let { AppIconImage(it, size) }
@@ -866,7 +923,8 @@ internal data class PagerRing(val size: Int, val infinite: Boolean) {
 private fun androidx.compose.ui.graphics.GraphicsLayerScope.homePageTransition(anim: com.shivam.glasslauncher.data.HomeAnimation, o: Float) {
     val a = abs(o).coerceIn(0f, 1f)
     when (anim) {
-        com.shivam.glasslauncher.data.HomeAnimation.Slide -> Unit
+        // Its columns move one by one, see PageString.
+        com.shivam.glasslauncher.data.HomeAnimation.Slide, com.shivam.glasslauncher.data.HomeAnimation.String -> Unit
         com.shivam.glasslauncher.data.HomeAnimation.Fade -> {
             // Cancel the pager's slide so pages cross-fade in place, but only for the page being shown or
             // entered: fully faded pages stay off-screen, or they sit invisibly on top and steal every touch.

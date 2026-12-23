@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -96,7 +97,9 @@ fun Modifier.homeGestures(
     enabled: Boolean,
     isBound: (HomeGesture) -> Boolean,
     onGesture: (HomeGesture, Offset) -> Unit,
-): Modifier = if (!enabled) this else composed {
+): Modifier = composed {
+    // Never taken out of the chain: that aborts the touch of everything inside it, such as an icon just picked up.
+    val on by rememberUpdatedState(enabled)
     var origin by remember { mutableStateOf(Offset.Zero) }
     onGloballyPositioned { origin = it.positionInWindow() }.pointerInput(Unit) {
     val swipe = 56.dp.toPx()
@@ -104,6 +107,7 @@ fun Modifier.homeGestures(
     val slop = viewConfiguration.touchSlop
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
+        if (!on) return@awaitEachGesture
         // A list inside a widget (calendar) keeps its own vertical scrolling.
         val inScroller = ScrollRegions.contains(down.position + origin)
         var total = Offset.Zero
@@ -114,6 +118,7 @@ fun Modifier.homeGestures(
         var pan = Offset.Zero
         while (true) {
             val ev = awaitPointerEvent(PointerEventPass.Initial)
+            if (!on) return@awaitEachGesture
             val pressed = ev.changes.count { it.pressed }
             if (pressed == 0) break
             if (pressed >= 2) {
