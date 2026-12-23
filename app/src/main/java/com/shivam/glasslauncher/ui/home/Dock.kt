@@ -25,7 +25,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -92,18 +91,14 @@ fun Dock(
         }
     }
     if (ctx.appearance.dockGlass) {
-        val shape = GlassShape.rounded(maxOf(34.dp, screenRadius - DockMargin))
         GlassSurface(
             modifier = barModifier,
-            shape = shape,
+            shape = GlassShape.rounded(maxOf(34.dp, screenRadius - DockMargin)),
             // The dock barely brightens the wallpaper on iOS; cards and widgets do.
             variant = GlassVariant.Clear,
             kind = com.shivam.glasslauncher.ui.glass.SurfaceKind.Panel,
             role = null,
-        ) {
-            Box(Modifier.matchParentSize().clip(shape)) { SongTint() }
-            icons()
-        }
+        ) { icons() }
     } else {
         Box(barModifier) { icons() }
     }

@@ -48,7 +48,6 @@ import com.shivam.glasslauncher.ui.glass.GlassText
 import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.glass.LocalGlassContentColor
 import com.shivam.glasslauncher.ui.glass.ResumedLoop
-import com.shivam.glasslauncher.ui.home.SongTint
 import kotlinx.coroutines.delay
 
 /**
@@ -76,7 +75,7 @@ fun MusicWidget(size: WidgetSize, modifier: Modifier = Modifier) {
             size = size,
             modifier = modifier,
         )
-        MusicState.Idle -> WidgetFrame(modifier, behind = { SongTint() }) {
+        MusicState.Idle -> WidgetFrame(modifier) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 ArtTile(null, if (size == WidgetSize.LARGE) 96.dp else 52.dp)
                 Spacer(Modifier.height(12.dp))
@@ -102,7 +101,7 @@ private fun PlayingContent(np: NowPlaying, size: WidgetSize, repo: MediaReposito
     val open = { repo.openPlayer(); Unit }
 
     when (size) {
-        WidgetSize.SMALL, WidgetSize.BAR -> WidgetFrame(modifier, onClick = open, behind = { SongTint() }) {
+        WidgetSize.SMALL, WidgetSize.BAR -> WidgetFrame(modifier, onClick = open) {
             Column(Modifier.fillMaxSize()) {
                 Row(verticalAlignment = Alignment.Top) {
                     ArtTile(np.art, 56.dp)
@@ -116,7 +115,7 @@ private fun PlayingContent(np: NowPlaying, size: WidgetSize, repo: MediaReposito
                 ProgressLine(np, position)
             }
         }
-        WidgetSize.MEDIUM -> WidgetFrame(modifier, onClick = open, behind = { SongTint() }) {
+        WidgetSize.MEDIUM -> WidgetFrame(modifier, onClick = open) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 BoxWithConstraints(Modifier.fillMaxHeight().aspectRatio(1f)) { ArtTile(np.art, maxHeight) }
                 Spacer(Modifier.width(14.dp))
@@ -130,7 +129,7 @@ private fun PlayingContent(np: NowPlaying, size: WidgetSize, repo: MediaReposito
                 }
             }
         }
-        WidgetSize.LARGE -> WidgetFrame(modifier, onClick = open, padding = 18.dp, behind = { SongTint() }) {
+        WidgetSize.LARGE -> WidgetFrame(modifier, onClick = open, padding = 18.dp) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.weight(1f).aspectRatio(1f, matchHeightConstraintsFirst = true)) { ArtTile(np.art, maxHeight) }
                 Spacer(Modifier.height(12.dp))

@@ -568,7 +568,7 @@ fun LauncherScreen(
     }
 
     GlassTheme(style = glass, light = light, fallbackLuminance = snapshot.globalLuminance, backdrop = homeBackdrop) {
-        CompositionLocalProvider(LocalIconRenderer provides vm.icons, LocalIconGeneration provides generation, LocalWidgetEnv provides widgetEnv, LocalSongTint provides settings.appearance.songTint) {
+        CompositionLocalProvider(LocalIconRenderer provides vm.icons, LocalIconGeneration provides generation, LocalWidgetEnv provides widgetEnv) {
             WidgetHostLifecycle()
             Box(Modifier.fillMaxSize().then(homeReveal(vm)).outsideDragTracker(ui.drag, callbacks)) {
                 SnapshotBackdropLayer(frozenHome, frozenHomeLayer)
