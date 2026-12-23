@@ -499,7 +499,10 @@ class GlassGestureService : AccessibilityService() {
                 // Else navObserver sees the 0 below and hides the buttons again: no navigation at all.
                 service.contentResolver.unregisterContentObserver(service.navObserver)
                 service.disableSelf()
-                if (!floatingBall(context, show = true)) {
+                if (floatingBall(context, show = true)) {
+                    // The ball sits half hidden at the edge: unannounced, the pause looks like Glass has crashed.
+                    android.widget.Toast.makeText(context, "Gestures paused for this app. Use the floating button for Back and Home.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
                     try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
                 }
             }
