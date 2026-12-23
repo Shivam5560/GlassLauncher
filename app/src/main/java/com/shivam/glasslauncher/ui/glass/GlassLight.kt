@@ -6,6 +6,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.view.View
+import android.view.ViewTreeObserver
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -14,6 +15,8 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.DisposableEffectResult
+import androidx.compose.runtime.DisposableEffectScope
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -22,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -42,26 +46,16 @@ val DefaultLight = Offset(-0.5f, -0.866f)
 fun rememberGlassLight(enabled: Boolean): State<Offset> {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view = LocalView.current
     val state = remember { mutableStateOf(DefaultLight) }
-    DisposableEffect(enabled, lifecycle) {
-        if (!enabled) {
+    val on = enabled && !GlassRuntimeTheme.still
+    DisposableEffect(on, lifecycle) {
+        if (!on) {
             state.value = DefaultLight
             return@DisposableEffect onDispose { }
         }
         val tracker = TiltTracker(context, onLight = { state.value = it })
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> tracker.start()
-                Lifecycle.Event.ON_PAUSE -> tracker.stop()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) tracker.start()
-        onDispose {
-            lifecycle.removeObserver(observer)
-            tracker.stop()
-        }
+        listen(tracker, lifecycle, view)
     }
     return state
 }
@@ -74,6 +68,7 @@ fun rememberGlassLight(enabled: Boolean): State<Offset> {
 fun rememberDeviceTilt(enabled: Boolean): State<Offset> {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view = LocalView.current
     val state = remember { mutableStateOf(Offset.Zero) }
     DisposableEffect(enabled, lifecycle) {
         if (!enabled) {
@@ -81,21 +76,30 @@ fun rememberDeviceTilt(enabled: Boolean): State<Offset> {
             return@DisposableEffect onDispose { }
         }
         val tracker = TiltTracker(context, onLight = { }, onTilt = { state.value = it })
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> tracker.start()
-                Lifecycle.Event.ON_PAUSE -> tracker.stop()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) tracker.start()
-        onDispose {
-            lifecycle.removeObserver(observer)
-            tracker.stop()
-        }
+        listen(tracker, lifecycle, view)
     }
     return state
+}
+
+/** While resumed, except under a panel that took the focus: Home drew all its icons and glass along behind the open Notification Center. */
+private fun DisposableEffectScope.listen(tracker: TiltTracker, lifecycle: Lifecycle, view: View): DisposableEffectResult {
+    val observer = LifecycleEventObserver { _, event ->
+        when (event) {
+            Lifecycle.Event.ON_RESUME -> tracker.start()
+            Lifecycle.Event.ON_PAUSE -> tracker.stop()
+            else -> Unit
+        }
+    }
+    // Windows that never have the focus (the island, lock screen cards) get no such call.
+    val focus = ViewTreeObserver.OnWindowFocusChangeListener { on -> if (on && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) tracker.start() else tracker.stop() }
+    lifecycle.addObserver(observer)
+    view.viewTreeObserver.addOnWindowFocusChangeListener(focus)
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) tracker.start()
+    return onDispose {
+        lifecycle.removeObserver(observer)
+        view.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
+        tracker.stop()
+    }
 }
 
 /** One press on glass: the light under the finger. All glass of the same window can see it ([GlassSurface]). */

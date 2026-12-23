@@ -182,7 +182,7 @@ fun FolderOverlay(
                                     ),
                             ) {
                                 BadgedIcon(60.dp, ctx.badges[entry.packageName]?.takeIf { ctx.showBadges } ?: 0, false, {}, 0f) {
-                                    AppIconImage(entry, 60.dp)
+                                    AppIconImage(entry, 60.dp, name = ctx.label(entry).takeIf { !ctx.appearance.folderLabels })
                                 }
                                 if (ctx.appearance.folderLabels) {
                                     Spacer(Modifier.height(5.dp))

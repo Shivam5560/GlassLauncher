@@ -1,6 +1,8 @@
 package com.shivam.glasslauncher.ui.glass
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -45,8 +47,12 @@ class GlassShape(val cornerRadius: Dp?, val exponent: Float?, private val corner
         exponent ?: continuousExponent(nominalPx(size, density), radiusPx(size, density))
 
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val radius = radiusPx(size, density)
+        val n = exponentFor(size, density)
+        // Circular corners are drawn and clipped by the GPU itself. A path is filled on the CPU and uploaded, as a clip in every frame.
+        if (n == 2f) return Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius)))
         val path = Path()
-        addSuperellipseRect(path, size.width, size.height, radiusPx(size, density), exponentFor(size, density))
+        addSuperellipseRect(path, size.width, size.height, radius, n)
         return Outline.Generic(path)
     }
 

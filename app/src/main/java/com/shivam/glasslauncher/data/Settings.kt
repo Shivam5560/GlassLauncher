@@ -130,6 +130,9 @@ data class LauncherSettings(
     val homeBlur: Boolean = true,
     /** Home pages after the first get a darker wallpaper (SL6 "Make extra pages darker"). */
     val darkerPages: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val reduceTransparency: Boolean = false,
+    val increaseContrast: Boolean = false,
     /** Warm veil over Glass's screens that follows the ambient light (see TrueTone). */
     val trueTone: Boolean = false,
     val trueToneStrength: Float = 0.6f,
@@ -204,6 +207,9 @@ class SettingsRepository(private val context: Context, private val scope: Corout
         val parallax = booleanPreferencesKey("wallpaper_parallax")
         val homeBlur = booleanPreferencesKey("home_blur")
         val darkerPages = booleanPreferencesKey("darker_pages")
+        val reduceMotion = booleanPreferencesKey("reduce_motion")
+        val reduceTransparency = booleanPreferencesKey("reduce_transparency")
+        val increaseContrast = booleanPreferencesKey("increase_contrast")
         val trueTone = booleanPreferencesKey("true_tone")
         val trueToneStrength = floatPreferencesKey("true_tone_strength")
         val greyscaleIcons = booleanPreferencesKey("greyscale_icons")
@@ -296,6 +302,9 @@ class SettingsRepository(private val context: Context, private val scope: Corout
             wallpaperParallax = p[K.parallax] ?: d.wallpaperParallax,
             homeBlur = p[K.homeBlur] ?: d.homeBlur,
             darkerPages = p[K.darkerPages] ?: d.darkerPages,
+            reduceMotion = p[K.reduceMotion] ?: d.reduceMotion,
+            reduceTransparency = p[K.reduceTransparency] ?: d.reduceTransparency,
+            increaseContrast = p[K.increaseContrast] ?: d.increaseContrast,
             trueTone = p[K.trueTone] ?: d.trueTone,
             trueToneStrength = p[K.trueToneStrength] ?: d.trueToneStrength,
             greyscaleIcons = p[K.greyscaleIcons] ?: d.greyscaleIcons,
@@ -396,6 +405,9 @@ class SettingsRepository(private val context: Context, private val scope: Corout
     fun setWallpaperParallax(v: Boolean) = edit { it[K.parallax] = v }
     fun setHomeBlur(v: Boolean) = edit { it[K.homeBlur] = v }
     fun setDarkerPages(v: Boolean) = edit { it[K.darkerPages] = v }
+    fun setReduceMotion(v: Boolean) = edit { it[K.reduceMotion] = v }
+    fun setReduceTransparency(v: Boolean) = edit { it[K.reduceTransparency] = v }
+    fun setIncreaseContrast(v: Boolean) = edit { it[K.increaseContrast] = v }
     fun setTrueTone(v: Boolean) = edit { it[K.trueTone] = v }
     fun setTrueToneStrength(v: Float) = edit { it[K.trueToneStrength] = v }
     fun setGreyscaleIcons(v: Boolean) = edit { it[K.greyscaleIcons] = v }

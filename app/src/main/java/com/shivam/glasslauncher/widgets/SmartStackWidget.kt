@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import com.shivam.glasslauncher.ui.glass.tapFor
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /** True for ten minutes after headphones or a car were connected. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -143,7 +145,8 @@ fun SmartStackWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier 
             val child = children.getOrNull(page)
             // Inside a stack a vertical swipe flips widgets, so children don't scroll themselves (as on iOS).
             if (child != null) androidx.compose.runtime.CompositionLocalProvider(LocalInStack provides true) {
-                WidgetContent(child, Modifier.fillMaxSize(), size = if (size in child.kind.sizes) size else child.kind.sizes.first())
+                // A screen reader only finds the widget on top.
+                WidgetContent(child, Modifier.fillMaxSize().then(if (page == pager.currentPage) Modifier else Modifier.clearAndSetSemantics { }), size = if (size in child.kind.sizes) size else child.kind.sizes.first())
             }
         }
         if (children.size > 1) {
@@ -156,6 +159,7 @@ fun SmartStackWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier 
             // The dot bar is a control too: tap a dot or drag along the bar to move through the stack.
             GlassSurface(
                 Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
+                    .tapFor("Widget ${pager.currentPage + 1} of ${children.size}, next") { scope.launch { pager.animateScrollToPage((pager.currentPage + 1) % children.size) } }
                     .pointerInput(children.size) { detectTapGestures { go(it.y, this.size.height) } }
                     .pointerInput(children.size) { detectVerticalDragGestures { change, _ -> change.consume(); go(change.position.y, this.size.height) } },
                 shape = GlassShape.Capsule,

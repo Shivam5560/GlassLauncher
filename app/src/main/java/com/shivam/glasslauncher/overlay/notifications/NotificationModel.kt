@@ -104,12 +104,13 @@ object NotificationGrouping {
     /**
      * What the Notification Center lists: media notifications are dropped (the session is pinned
      * as a live card), and a group summary is dropped whenever any child of its group is present
-     * (a lone summary is kept, since some apps post only the summary).
+     * (a lone summary is kept, since some apps post only the summary). One that says nothing is Android's own,
+     * made for four or more notifications of an app; it was a card with only the app's name on it.
      */
     fun visible(entries: List<NotifEntry>): List<NotifEntry> {
         val groupsWithChildren = entries.filter { !it.isGroupSummary && it.groupKey != null }.mapTo(HashSet()) { it.groupKey }
         return entries.filter { e ->
-            !e.isMedia && !(e.isGroupSummary && e.groupKey in groupsWithChildren)
+            !e.isMedia && !(e.isGroupSummary && (e.groupKey in groupsWithChildren || e.title.isBlank() && e.text.isBlank()))
         }
     }
 

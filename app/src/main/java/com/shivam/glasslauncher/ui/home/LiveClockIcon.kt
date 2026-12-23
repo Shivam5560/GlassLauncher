@@ -30,7 +30,7 @@ import java.time.LocalTime
 
 /** The Clock app's icon with hands that tell the time. They move once a second, and only while this is on screen. */
 @Composable
-fun LiveClockIcon(label: String, size: Dp, modifier: Modifier = Modifier) {
+fun LiveClockIcon(label: String?, size: Dp, modifier: Modifier = Modifier) {
     var now by remember { mutableStateOf(LocalTime.now()) }
     ResumedLoop {
         while (true) {
@@ -39,7 +39,7 @@ fun LiveClockIcon(label: String, size: Dp, modifier: Modifier = Modifier) {
         }
     }
     val measurer = rememberTextMeasurer()
-    Canvas(modifier.size(size).semantics { contentDescription = label }.clip(GlassShape.Squircle)) {
+    Canvas(modifier.size(size).semantics { if (label != null) contentDescription = label }.clip(GlassShape.Squircle)) {
         drawRect(Brush.verticalGradient(listOf(Color(0xFF242426), Color(0xFF0D0D0E))))
         val s = this.size.minDimension
         val numerals = TextStyle(color = Color.White, fontSize = (s * 0.125f).toSp(), fontWeight = FontWeight.SemiBold, fontFamily = GlassType.Body.fontFamily)

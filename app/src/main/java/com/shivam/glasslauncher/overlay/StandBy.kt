@@ -73,6 +73,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import com.shivam.glasslauncher.ui.glass.quietTap
 
 private val NightRed = Color(0xFFE0382B)
 
@@ -113,7 +114,7 @@ fun StandBy(turn: Int, night: Boolean, onLeave: () -> Unit) {
                     p.placeWithLayer((c.maxWidth - p.width) / 2, (c.maxHeight - p.height) / 2) { rotationZ = if (side) turn.toFloat() else 0f }
                 }
             }
-            .pointerInput(Unit) { detectTapGestures { onLeave() } }
+            .quietTap(Unit, "Close StandBy", onLeave)
             .graphicsLayer { alpha = dim }
             .offset(drift.first.dp, drift.second.dp),
     ) {

@@ -61,6 +61,7 @@ import com.shivam.glasslauncher.data.HomeLayout
 import com.shivam.glasslauncher.data.LayoutOps
 import com.shivam.glasslauncher.data.Slot
 import com.shivam.glasslauncher.ui.LauncherViewModel
+import com.shivam.glasslauncher.ui.glass.first
 import com.shivam.glasslauncher.ui.glass.PremiumDim
 import com.shivam.glasslauncher.ui.glass.premiumDim
 import com.shivam.glasslauncher.ui.glass.rememberBlurredCopy
@@ -77,7 +78,9 @@ import com.shivam.glasslauncher.ui.glass.SnapshotBackdropLayer
 import com.shivam.glasslauncher.ui.glass.WallpaperBackdropLayer
 import com.shivam.glasslauncher.ui.glass.recordBackdrop
 import com.shivam.glasslauncher.ui.glass.rememberCrossWindowBlur
+import com.shivam.glasslauncher.ui.glass.Still
 import com.shivam.glasslauncher.ui.glass.rememberDeviceTilt
+import com.shivam.glasslauncher.ui.glass.wallpaperStill
 import com.shivam.glasslauncher.ui.glass.rememberGlassLight
 import com.shivam.glasslauncher.ui.library.AppLibrary
 import com.shivam.glasslauncher.ui.spotlight.SpotlightOverlay
@@ -100,6 +103,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.shivam.glasslauncher.ui.glass.GlassRuntimeTheme
 
 /**
  * The launcher: wallpaper (drawn by the system behind the transparent window), the Today view
@@ -135,7 +139,7 @@ fun LauncherScreen(
     val scope = rememberCoroutineScope()
     val ui = remember { LauncherUiState() }
     val widgetUi = remember(activity) { WidgetUiState(activity, scope, ui.toast) }
-    val reduced = remember { reducedMotion(activity) }
+    val reduced = remember(GlassRuntimeTheme.still) { reducedMotion(activity) }
     // 0 = home at rest, 1 = pushed back behind an opening app (scaled down and blurred).
     val appDepth = remember { androidx.compose.animation.core.Animatable(0f) }
     var appLaunched by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -255,11 +259,30 @@ fun LauncherScreen(
     // Blurred at the real radius (the wallpaper copy is smaller than the screen), so widgets look as before.
     val pagesWallLayer = rememberGraphicsLayer()
     val pagesWall = rememberBlurredCopy(snapshot.image, glass.blurRadius, snapshot.image?.let { it.width.toFloat() / snapshot.screenWidth.coerceAtLeast(1) } ?: 1f)
-    val pagesBackdrop = remember(wallpaperOnly, pagesWall != null) {
-        if (hasWallpaper && pagesWall != null) Backdrop(listOf(pagesWallLayer), snapshot, preBlurred = true) else wallpaperOnly
+    // One balanced dim (see PremiumDim) behind every page; Today always has it, the other pages follow
+    // the "darker pages" switch. It is baked into the wallpaper copy glass refracts, so widgets over it
+    // are not brighter than the dimmed screen around them.
+    val pageDimAlpha = remember(snapshot) {
+        PremiumDim.alphaFor(snapshot.luminance(0f, 0f, snapshot.screenWidth.toFloat(), snapshot.screenHeight.toFloat()))
     }
-    val overlayBackdrop = remember(hasWallpaper, snapshot, frozen, stills) {
-        if (stills) Backdrop(listOf(panelWallLayer, panelHomeLayer), snapshot, preBlurred = true)
+    // Derived: swiping between home pages leaves it unchanged, so the wallpaper copies (and every
+    // panel refracting them) aren't redrawn on each frame of the swipe.
+    val dimState = remember(settings.darkerPages) {
+        androidx.compose.runtime.derivedStateOf {
+            if (settings.darkerPages) 1f
+            else (TODAY_PAGES - (ringState.value.of(pagerState.currentPage) + pagerState.currentPageOffsetFraction)).coerceIn(0f, 1f)
+        }
+    }
+    val dimFraction = { dimState.value }
+    val tilt = rememberDeviceTilt(settings.wallpaperParallax && hasWallpaper && !reduced)
+    val parallaxOn = settings.wallpaperParallax && hasWallpaper && !reduced
+    val parallax = if (parallaxOn) ({ tilt.value }) else null
+    val wallDim = { dimFraction() * pageDimAlpha }
+    val pagesBackdrop = remember(wallpaperOnly, pagesWall, parallaxOn, wallDim) {
+        if (hasWallpaper && pagesWall != null) Backdrop(listOf(pagesWallLayer), snapshot, preBlurred = true, still = wallpaperStill(pagesWall, wallDim, parallax)) else wallpaperOnly
+    }
+    val overlayBackdrop = remember(hasWallpaper, snapshot, frozen, stills, panelWall, panelHome) {
+        if (stills) Backdrop(listOf(panelWallLayer, panelHomeLayer), snapshot, preBlurred = true, still = Still(panelWall!!, over = panelHome))
         else Backdrop(if (frozen) base + frozenHomeLayer else base, snapshot)
     }
 
@@ -532,7 +555,6 @@ fun LauncherScreen(
     val runActionState = rememberUpdatedState(::runAction)
     val doubleTap = remember { { runActionState.value(HomeGestureMap.of(gestureMapState.value, HomeGesture.DoubleTap), Offset.Zero) } }
     val doubleTapBound = HomeGestureMap.of(gestureMap, HomeGesture.DoubleTap).action != HomeAction.None
-    val tilt = rememberDeviceTilt(settings.wallpaperParallax && hasWallpaper && !reduced)
 
     val onString = settings.appearance.homeAnimation == com.shivam.glasslauncher.data.HomeAnimation.String && !reduced
     if (onString) LaunchedEffect(pagerState) {
@@ -574,24 +596,8 @@ fun LauncherScreen(
                 SnapshotBackdropLayer(frozenHome, frozenHomeLayer)
                 SnapshotBackdropLayer(panelWall, panelWallLayer)
                 SnapshotBackdropLayer(panelHome, panelHomeLayer)
-                // One balanced dim (see PremiumDim) behind every page; Today always has it, the other pages follow
-                // the "darker pages" switch. It is baked into the wallpaper copy glass refracts, so widgets over it
-                // are not brighter than the dimmed screen around them.
-                val pageDimAlpha = remember(snapshot) {
-                    PremiumDim.alphaFor(snapshot.luminance(0f, 0f, snapshot.screenWidth.toFloat(), snapshot.screenHeight.toFloat()))
-                }
-                // Derived: swiping between home pages leaves it unchanged, so the wallpaper copies (and every
-                // panel refracting them) aren't redrawn on each frame of the swipe.
-                val dimState = remember(settings.darkerPages) {
-                    androidx.compose.runtime.derivedStateOf {
-                        if (settings.darkerPages) 1f
-                        else (TODAY_PAGES - (ringState.value.of(pagerState.currentPage) + pagerState.currentPageOffsetFraction)).coerceIn(0f, 1f)
-                    }
-                }
-                val dimFraction = { dimState.value }
-                val parallaxOn = settings.wallpaperParallax && hasWallpaper && !reduced
-                WallpaperBackdropLayer(snapshot, wallpaperLayer, hasWallpaper, parallax = if (parallaxOn) ({ tilt.value }) else null, dim = { dimFraction() * pageDimAlpha })
-                if (pagesWall != null) WallpaperBackdropLayer(snapshot, pagesWallLayer, hasWallpaper, parallax = if (parallaxOn) ({ tilt.value }) else null, dim = { dimFraction() * pageDimAlpha }, still = pagesWall)
+                WallpaperBackdropLayer(snapshot, wallpaperLayer, hasWallpaper, parallax = parallax, dim = wallDim)
+                if (pagesWall != null) WallpaperBackdropLayer(snapshot, pagesWallLayer, hasWallpaper, parallax = parallax, dim = wallDim, still = pagesWall)
 
                 // As on iOS the wallpaper blurs behind the App Library and Today view (HyperOS's window blur
                 // skips the system wallpaper, so this is our own blurred copy, faded in with the swipe).
@@ -618,7 +624,7 @@ fun LauncherScreen(
                         sideBlurImg,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = sideFraction(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha },
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = first { sideFraction() }; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha },
                     )
                 }
 
@@ -643,15 +649,15 @@ fun LauncherScreen(
 
                 // On screen the dim covers the system wallpaper and our blurred copies; with parallax the recorded
                 // copy is drawn on screen already (dimmed), so no second layer.
-                if (!parallaxOn) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.premiumDim(pageDimAlpha))
-                else if (showBlurFallback) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dimFraction() * overlayAnimState.value.coerceIn(0f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.premiumDim(pageDimAlpha))
+                if (!parallaxOn) Box(Modifier.fillMaxSize().graphicsLayer { alpha = first { dimFraction() }; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.premiumDim(pageDimAlpha))
+                else if (showBlurFallback) Box(Modifier.fillMaxSize().graphicsLayer { alpha = first { dimFraction() } * overlayAnimState.value.coerceIn(0f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.premiumDim(pageDimAlpha))
 
                 Box(
                     Modifier
                         .fillMaxSize()
                         // Read in the layer block, not in composition: animating it redraws, never recomposes.
                         .graphicsLayer {
-                            alpha = if (showFrozenBlur) 0f else 1f
+                            alpha = if (first { showFrozenBlur }) 0f else 1f
                             val depth = appDepth.value
                             val r = (depth * 14f).dp.toPx()
                             renderEffect = if (r >= 0.5f) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Clamp) else null
@@ -684,13 +690,16 @@ fun LauncherScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 beyondViewportPageCount = ring.beyondViewport,
                                 userScrollEnabled = !dragging,
-                                key = { it },
+                                key = { ring.key(it, pagerState.currentPage) },
                             ) { pagerPage ->
+                                // Asked once: what is composed under a page's key stays that page wherever it moves.
+                                val real = remember { ring.isPage(pagerPage, androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { pagerState.currentPage }) }
+                                if (!real) return@HorizontalPager
                                 val pieces = rememberPagePieces(pagerState, pagerPage, ring.beyondViewport)
                                 val begun by remember(pieces) { androidx.compose.runtime.derivedStateOf { pieces.intValue > 0 } }
                                 if (!begun) return@HorizontalPager
                                 val page = ring.of(pagerPage) - TODAY_PAGES
-                                val homeAnim = settings.appearance.homeAnimation
+                                val homeAnim = if (reduced) com.shivam.glasslauncher.data.HomeAnimation.Slide else settings.appearance.homeAnimation
                                 val isHome = page in 0 until homePageCount
                                 Box(Modifier.fillMaxSize().padding(bottom = if (isHome) chromePad else 0.dp).graphicsLayer {
                                     if (isHome) {
@@ -751,7 +760,7 @@ fun LauncherScreen(
                                 .onSizeChanged { chromeHeight = it.height },
                         ) {
                         Box(
-                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - libraryFraction(); arrive(0f, 1f) },
+                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - first { libraryFraction() }; arrive(0f, 1f) },
                             contentAlignment = Alignment.Center,
                         ) {
                             // Home pages end above the pill and dock, so both refract the wallpaper alone:
@@ -773,7 +782,7 @@ fun LauncherScreen(
                             onBounds = { },
                             modifier = Modifier
                                 .graphicsLayer {
-                                    val f = libraryFraction()
+                                    val f = first { libraryFraction() }
                                     alpha = 1f - f
                                     translationY = f * 140.dp.toPx()
                                     arrive(0f, 1f)
@@ -875,14 +884,14 @@ private val AllPieces = androidx.compose.runtime.mutableIntStateOf(Int.MAX_VALUE
 internal val LocalPieces = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.IntState> { AllPieces }
 
 /**
- * 0 while [pagerPage] is still off screen during a swipe. In a loop each swipe brings in a new neighbour, and
- * building all its widgets at once cost a 45-60 ms frame per page turn (Redmi Turbo 5), which a quick second swipe
+ * 0 while [pagerPage] is still off screen during a swipe. Building all widgets of a page at once cost a 45-60 ms frame per page turn (Redmi Turbo 5), which a quick second swipe
  * ran into. It is built once the pages rest, or as soon as its edge comes into view, a piece per frame. Pages past
  * [beyond] are only prefetched: the pager lays them out in the first frame of the next swipe, so they stay empty.
  */
 @Composable
 private fun rememberPagePieces(pager: androidx.compose.foundation.pager.PagerState, pagerPage: Int, beyond: Int): androidx.compose.runtime.IntState {
-    fun away() = abs(pager.currentPage + pager.currentPageOffsetFraction - pagerPage)
+    val place by rememberUpdatedState(pagerPage)
+    fun away() = abs(pager.currentPage + pager.currentPageOffsetFraction - place)
     val pieces = remember { androidx.compose.runtime.mutableIntStateOf(if (androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { away() < 1f }) Int.MAX_VALUE else 0) }
     LaunchedEffect(Unit) {
         if (pieces.intValue == 0) androidx.compose.runtime.snapshotFlow { (away() < 1f) to (pager.isScrollInProgress || away() > beyond + 0.5f) }.collectLatest { (near, wait) ->
@@ -906,8 +915,15 @@ private fun rememberPagePieces(pager: androidx.compose.foundation.pager.PagerSta
 internal data class PagerRing(val size: Int, val infinite: Boolean) {
     val pagerCount = if (infinite) size * LOOPS else size
     val start = if (infinite) size * (LOOPS / 2) else 0
-    /** Pages kept composed on each side; in a loop, never so many that one page shows up twice. */
-    val beyondViewport = if (infinite) (size - 1) / 2 else size
+    /** Pages kept composed on each side: all there are. */
+    val beyondViewport = if (infinite) size / 2 else size
+    /**
+     * In a loop the page that drops out on one side is the one that comes in on the other. Under one key it moves
+     * there; it used to be thrown away and built again on every swipe, app widgets and all (up to 28 ms in a frame).
+     * The [size] places around [current] hold the pages, any further one a stand-in.
+     */
+    fun key(pager: Int, current: Int): Int = if (!infinite) pager else if (isPage(pager, current)) of(pager) else size + pager
+    fun isPage(pager: Int, current: Int) = !infinite || pager - current in -((size - 1) / 2)..size / 2
     fun of(pager: Int) = if (infinite) Math.floorMod(pager - start, size) else pager
     /** The pager page showing [ringTarget] closest to [from]. */
     fun nearest(from: Int, ringTarget: Int): Int {

@@ -31,7 +31,20 @@ class HomeGesturesTest {
         // From Today (ring 0), the App Library (ring 4) is one page back, not four forward.
         assertEquals(r.start - 1, r.nearest(r.start, 4))
         assertEquals(r.start + 2, r.nearest(r.start, 2))
-        // Never more than half the ring composed on each side, so no page appears twice.
         assertEquals(2, r.beyondViewport)
+    }
+
+    @Test fun loopKeepsEveryPageUnderItsKey() {
+        for (size in 3..8) {
+            val r = PagerRing(size, infinite = true)
+            for (at in r.start - size..r.start + size) for (current in listOf(at, at + 1)) {
+                // Between two pages both are in view, and the pager composes this many more on each side.
+                val keys = (at - r.beyondViewport..at + 1 + r.beyondViewport).map { r.key(it, current) }
+                assertEquals("one key per place", keys.size, keys.toSet().size)
+                // Every page is there at any moment of a swipe, so none is built again.
+                assertEquals((0 until size).toSet(), keys.filter { it < size }.toSet())
+                assertEquals(r.of(current), r.key(current, current))
+            }
+        }
     }
 }

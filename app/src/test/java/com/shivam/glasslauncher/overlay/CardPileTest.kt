@@ -64,4 +64,24 @@ class CardPileTest {
         val rest = settle(listOf(Tucked(2100f, 1f, 1f, false), tucked(2120, 250, 2158, 2.6f, false)), listOf(250, 250), listOf(0, 0), 2158, 2.6f)
         rest[1]!!.let { assertEquals(2126f, it.bottom, 0.5f); assertEquals(0f, it.line, 0f); assertEquals(0f, it.full, 0f) }
     }
+
+    /** A long message, all but its first line in sight, was squeezed into one line and left a hole of 130 dp. */
+    @Test fun aLongCardIsNotSqueezedIntoALineThatLeavesAHole() {
+        val front = Tucked(1600f, 1f, 1f, false)
+        val long = tucked(offset = 1629, size = 520, end = 2158, density = 2.6f, last = false)
+        assertEquals(long, settle(listOf(front, long), listOf(266, 520), listOf(0, 0), 2158, 2.6f)[1])
+    }
+
+    /** Front card, heading, card: either the heading has its room or the cards close up. */
+    @Test fun aHeadingNeverLeavesAHalfEmptyGap() {
+        val end = 2158; val d = 2.6f; val gap = 11 * d; val head = 135
+        for (y in 1400..2100) {
+            val front = tucked(y - 240, 240, end, d, last = true)
+            val top = y + gap.toInt() + head + gap.toInt()
+            val rest = settle(listOf(front, null, tucked(top, 240, end, d, last = true)), listOf(240, head, 240), listOf(0, 0, 0), end, d)
+            val card = rest[2]!!
+            val space = card.bottom - 240 * card.scale - rest[0]!!.bottom
+            assertTrue("$y: $space", card.alpha < 0.05f || space <= gap + 1f || space >= head)
+        }
+    }
 }

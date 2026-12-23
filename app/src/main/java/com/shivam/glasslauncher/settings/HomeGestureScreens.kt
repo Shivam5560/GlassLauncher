@@ -125,7 +125,7 @@ private fun AppPicker(nav: SettingsNav, settings: LauncherSettings, gesture: Hom
                         }.padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIconImage(e, 36.dp)
+                        AppIconImage(e, 36.dp, name = null)
                         Spacer(Modifier.width(12.dp))
                         GlassText(e.label, Modifier.weight(1f), style = GlassType.Body, maxLines = 1)
                     }

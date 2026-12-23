@@ -95,6 +95,13 @@ class NotificationGroupingTest {
         assertEquals(listOf("summary"), stacks.single().items.map { it.key })
     }
 
+    /** Android's own summary for four or more loose notifications; its children don't always carry its group. */
+    @Test
+    fun summaryThatSaysNothingIsLeftOut() {
+        val blank = n("auto", "com.chat", 300, group = "ranker_group", summary = true).copy(title = "", text = "")
+        assertEquals(listOf("msg"), NotificationGrouping.visible(listOf(blank, n("msg", "com.chat", 100))).map { it.key })
+    }
+
     @Test
     fun mediaIsPinnedNotStacked() {
         val stacks = NotificationGrouping.stacks(

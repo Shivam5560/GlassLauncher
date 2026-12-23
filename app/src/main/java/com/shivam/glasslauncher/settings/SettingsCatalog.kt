@@ -25,6 +25,7 @@ internal object SettingsCatalog {
         SettingsDestination("drawer", "App drawer", "Categories, sorting & transitions", "Everyday", "apps alphabetical launch view"),
         SettingsDestination("widgets", "Widgets & Today", "Weather, calendar & widget access", "Everyday", "location units music battery photos"),
         SettingsDestination("homegestures", "Home gestures", "Shortcuts at your fingertips", "Everyday", "swipe double tap pinch rotate two fingers"),
+        SettingsDestination("access", "Accessibility", "Motion, transparency & contrast", "Everyday", "reduce increase readable bold talkback voice access switch screen reader"),
         SettingsDestination("gestures", "System navigation", "Home, back & recent apps", "Everyday", "accessibility gestures exclusions"),
         SettingsDestination("overlays", "Island & Centers", "Music, notifications & quick controls", "Everyday", "dynamic island control center"),
         SettingsDestination("pinned", "Pinned shortcuts", "Manage shortcuts added by apps", "Everyday"),

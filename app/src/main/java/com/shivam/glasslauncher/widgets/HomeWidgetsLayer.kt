@@ -52,6 +52,7 @@ import com.shivam.glasslauncher.ui.home.LocalPieces
 import com.shivam.glasslauncher.ui.home.PageString
 import com.shivam.glasslauncher.ui.home.arrive
 import com.shivam.glasslauncher.ui.home.jiggleRotation
+import com.shivam.glasslauncher.ui.glass.tapFor
 
 /**
  * Widgets on one home page of the free-placement grid. Each widget covers its cells (icons
@@ -131,6 +132,10 @@ private fun HomeWidgetFrame(
     val shown = resize ?: rect
     val rotation = jiggleRotation(editMode && drag == null && resize == null)
 
+    fun options() {
+        ui.menu = WidgetMenu(w.id, coords[0]?.boundsInWindow() ?: Rect.Zero, onHome = true, page = page)
+    }
+
     // Glass placeholder where the widget will land (drag) or its new size (resize).
     val ghost = dragTarget ?: resize
     if (ghost != null) {
@@ -168,8 +173,7 @@ private fun HomeWidgetFrame(
             .onGloballyPositioned { coords[0] = it }
             .widgetLongPress(enabled = !editMode) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                val b = coords[0]?.boundsInWindow() ?: Rect.Zero
-                ui.menu = WidgetMenu(w.id, b, onHome = true, page = page)
+                options()
             },
     ) {
         if (inst != null) {
@@ -179,7 +183,8 @@ private fun HomeWidgetFrame(
         }
         if (name != null) IconLabel(
             name, false, Modifier.align(Alignment.BottomCenter).height(insets.label).offset(y = insets.label).padding(top = LabelGap)
-                .wrapContentHeight(Alignment.Top, unbounded = true), // fonts taller than the line keep their descenders
+                .wrapContentHeight(Alignment.Top, unbounded = true) // fonts taller than the line keep their descenders
+                .tapFor("$name widget, options", act = ::options),
             sizeSp = labelSize,
         )
         if (editMode) {

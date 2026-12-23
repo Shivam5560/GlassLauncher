@@ -54,6 +54,7 @@ import com.shivam.glasslauncher.data.Slot
 import com.shivam.glasslauncher.ui.glass.GlassShape
 import com.shivam.glasslauncher.ui.glass.GlassSurface
 import com.shivam.glasslauncher.ui.glass.GlassVariant
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /** Callbacks from home-screen items up to the launcher root. */
 interface HomeCallbacks {
@@ -305,7 +306,7 @@ fun HomeCell(
                         modifier = Modifier.graphicsLayer { scaleX = mergeScale; scaleY = mergeScale },
                     ) {
                         when (item) {
-                            is AppItem -> ctx.apps[item.appKey]?.let { AppIconImage(it, iconSize, depth = ctx.appearance.iconDepth) }
+                            is AppItem -> ctx.apps[item.appKey]?.let { AppIconImage(it, iconSize, depth = ctx.appearance.iconDepth, name = ctx.label(it)) }
                             is FolderItem -> FolderIcon(item, ctx.apps, iconSize)
                         }
                     }
@@ -322,7 +323,8 @@ fun HomeCell(
             IconLabel(
                 if (isSource) "" else text,
                 false,
-                Modifier.width(iconSize + 18.dp),
+                // The icon above says its name.
+                Modifier.width(iconSize + 18.dp).clearAndSetSemantics { },
                 sizeSp = ctx.appearance.labelSize,
                 twoLines = ctx.appearance.twoLineLabels,
             )

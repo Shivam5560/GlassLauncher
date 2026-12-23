@@ -391,7 +391,7 @@ private fun AppIconsScreen(nav: SettingsNav) {
             GlassListGroup {
                 GlassRow(entry.label, subtitle = if (entry.key in overrides) "Custom icon" else entry.packageName,
                     onClick = { nav.push("editicon:${entry.key}") }) {
-                    AppIconImage(entry, 36.dp)
+                    AppIconImage(entry, 36.dp, name = null)
                 }
             }
         }

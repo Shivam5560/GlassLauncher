@@ -66,6 +66,11 @@ import com.shivam.glasslauncher.ui.home.IconLabel
 import com.shivam.glasslauncher.ui.home.MenuTarget
 import com.shivam.glasslauncher.ui.glass.glassPressable
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 
 /**
  * App Library: the page after the last home page. Auto-categorised glass tiles, a glass search
@@ -189,7 +194,8 @@ private fun MiniGrid(apps: List<AppEntry>, size: Dp, onClick: () -> Unit) {
     val gap = size * 0.1f
     val small = size * 0.41f
     Column(
-        Modifier.size(size).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(size * 0.04f),
+        Modifier.size(size).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = "More apps"; role = Role.Button; onClick { onClick(); true } }.padding(size * 0.04f),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         for (r in 0 until 2) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -286,7 +292,7 @@ private fun AlphabeticalList(
                             .padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIconImage(e, 52.dp, Modifier.onGloballyPositioned { coords[0] = it })
+                        AppIconImage(e, 52.dp, Modifier.onGloballyPositioned { coords[0] = it }, name = null)
                         Spacer(Modifier.width(16.dp))
                         GlassText(label(e), style = GlassType.Headline.copy(fontSize = 18.sp), color = ink, maxLines = 1)
                     }

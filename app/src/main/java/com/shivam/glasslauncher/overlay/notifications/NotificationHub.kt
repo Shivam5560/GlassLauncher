@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -250,7 +252,7 @@ object NotificationHub {
     }
 
     /** When Notification Centre was last closed: what came later is new and sits above its heading, as on iOS. */
-    @Volatile var seenAt: Long = System.currentTimeMillis()
+    var seenAt by androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis())
 
     // --- actions ---
 

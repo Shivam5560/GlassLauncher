@@ -81,7 +81,7 @@ internal fun SettingsDashboard(nav: SettingsNav, settings: LauncherSettings, wal
             }
             item("everyday") {
                 GlassListGroup(title = "Everyday") {
-                    listOf("home", "drawer", "widgets", "homegestures").forEach { route -> DestinationRow(route, ::open) }
+                    listOf("home", "drawer", "widgets", "homegestures", "access").forEach { route -> DestinationRow(route, ::open) }
                 }
             }
             item("personalise") {
@@ -195,6 +195,26 @@ private fun AppearanceFeature(settings: LauncherSettings, wallpaper: WallpaperSo
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.width(30.dp).height(2.dp).background(Color.White.copy(alpha = 0.7f), GlassShape.Capsule))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AccessibilityScreen(nav: SettingsNav, settings: LauncherSettings) {
+    val app = GlassApp.from(LocalContext.current)
+    ScreenScaffold("Accessibility", nav, subtitle = "Easier to see, calmer to use.") {
+        item {
+            GlassListGroup(title = "Seeing") {
+                GlassSwitchRow("Reduce transparency", settings.reduceTransparency, { app.settings.setReduceTransparency(it) }, subtitle = "Nearly solid panels, so nothing shines through text")
+                GlassSwitchRow("Increase contrast", settings.increaseContrast, { app.settings.setIncreaseContrast(it) }, subtitle = "A clear edge around glass and stronger small print")
+                GlassRow("Thicker text", subtitle = "The thickness slider in Fonts", icon = GlassIcons.Pencil, onClick = { nav.push("fonts") })
+                GlassRow("Larger icons and names", subtitle = "Sizes in Appearance", icon = GlassIcons.Grid, onClick = { nav.push("appearance") })
+            }
+        }
+        item {
+            GlassListGroup(title = "Motion", footer = "Glass also follows the phone's own Remove animations and text size.") {
+                GlassSwitchRow("Reduce motion", settings.reduceMotion, { app.settings.setReduceMotion(it) }, subtitle = "No tilting, wobbling or flying icons, and pages simply slide")
             }
         }
     }

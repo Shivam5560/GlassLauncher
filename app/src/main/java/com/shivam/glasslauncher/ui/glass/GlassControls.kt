@@ -88,6 +88,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+
+/** Tells TalkBack, Voice Access and switches what a tap does here: a bare gesture detector is nothing to them. */
+fun Modifier.tapFor(label: String? = null, hold: (() -> Unit)? = null, act: () -> Unit): Modifier = semantics(mergeDescendants = true) {
+    role = Role.Button
+    if (label != null) contentDescription = label
+    onClick { act(); true }
+    if (hold != null) onLongClick("Options") { hold(); true }
+}
+
+/** A tap that shows nothing on the glass. */
+fun Modifier.quietTap(key: Any?, label: String? = null, act: () -> Unit): Modifier =
+    pointerInput(key) { detectTapGestures { act() } }.tapFor(label, act = act)
 
 /** Text that defaults to the colour of the glass it sits on. */
 @Composable
@@ -103,7 +118,8 @@ fun GlassText(
         text = text,
         modifier = modifier,
         style = style,
-        color = if (secondary) color.copy(alpha = 0.6f) else color,
+        // Small print is written in a paler ink here and there; Increase contrast makes all of it strong.
+        color = (if (secondary) color.copy(alpha = 0.6f) else color).let { if (LocalGlassStyle.current.strong && it.alpha in 0.4f..0.9f) it.copy(alpha = 0.92f) else it },
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
@@ -594,7 +610,7 @@ fun GlassIndexScrubber(letters: List<String>, onLetter: (String) -> Unit, modifi
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,
     ) {
-        letters.forEach { GlassText(it, style = GlassType.Caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = LocalScreenContentColor.current, maxLines = 1) }
+        letters.forEach { GlassText(it, Modifier.tapFor { onLetter(it) }, style = GlassType.Caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = LocalScreenContentColor.current, maxLines = 1) }
     }
 }
 

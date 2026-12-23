@@ -66,6 +66,8 @@ import com.shivam.glasslauncher.widgets.GlassSheet
 import com.shivam.glasslauncher.widgets.WidgetGlyphs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 /** Sheets opened from the drawer's ⋮ menu and from long-press → Move to category. */
 @Composable
@@ -172,10 +174,10 @@ private fun AddFolderSheet(state: DrawerUiState, vm: LauncherViewModel, ctx: Hom
                 GlassListGroup {
                     chunk.forEach { e ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AppIconImage(e, 32.dp)
+                            AppIconImage(e, 32.dp, name = null)
                             Spacer(Modifier.width(12.dp))
                             GlassText(ctx.label(e), Modifier.weight(1f), style = GlassType.Body, maxLines = 1)
-                            GlassSwitch(e.key in chosen, { on -> chosen = if (on) chosen + e.key else chosen - e.key })
+                            GlassSwitch(e.key in chosen, { on -> chosen = if (on) chosen + e.key else chosen - e.key }, Modifier.semantics { contentDescription = ctx.label(e) })
                         }
                     }
                 }
@@ -231,7 +233,7 @@ private fun AddShortcutSheet(state: DrawerUiState, vm: LauncherViewModel, ctx: H
                 items(apps, key = { it.key }) { e ->
                     GlassListGroup {
                         GlassRow(ctx.label(e), onClick = { expanded = if (expanded == e.key) null else e.key }, showChevron = false) {
-                            AppIconImage(e, 28.dp)
+                            AppIconImage(e, 28.dp, name = null)
                         }
                         if (expanded == e.key) {
                             val shortcuts by produceState<List<ShortcutInfo>?>(null, e.key) {
@@ -269,7 +271,7 @@ private fun MoveToCategorySheet(state: DrawerUiState, vm: LauncherViewModel, lay
         ) {
             item("app") {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIconImage(e, 40.dp)
+                    AppIconImage(e, 40.dp, name = null)
                     Spacer(Modifier.width(12.dp))
                     GlassText(ctx.label(e), style = GlassType.Headline, color = com.shivam.glasslauncher.ui.glass.LocalScreenContentColor.current)
                 }
