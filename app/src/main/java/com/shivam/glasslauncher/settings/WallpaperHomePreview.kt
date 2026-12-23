@@ -42,11 +42,13 @@ internal fun WallpaperHomePreview(luminance: Float) {
                     HomeGridPage(page, layout.pages.getOrNull(page) ?: HomeLayout.emptyPage(), ctx, drag,
                         PreviewCallbacks, null, blocked = layout.blockedCells(page), widgetLayer = { cellW, cellH, insets ->
                             layout.widgetsOn(page).forEach { placement ->
-                                val inst = widgets?.instances?.get(placement.id)
+                                val placed = widgets?.instances?.get(placement.id)
+                                // A stack shows its first widget.
+                                val inst = if (placed?.kind == WidgetKind.SMART_STACK) placed.list(WidgetKeys.STACK_CHILDREN).firstNotNullOfOrNull { widgets?.instances?.get(it) } else placed
                                 val rect = placement.rect
                                 Box(Modifier.offset(cellW * rect.col, cellH * rect.row).size(cellW * rect.w, cellH * rect.h)
                                     .padding(insets.side, insets.top, insets.side, insets.bottom)) {
-                                    if (inst != null && inst.kind != WidgetKind.APP_WIDGET && inst.kind != WidgetKind.SMART_STACK) {
+                                    if (inst != null && inst.kind != WidgetKind.APP_WIDGET) {
                                         WidgetContent(inst, Modifier.fillMaxSize(), WidgetSize.layoutFor(inst.kind, rect.w, rect.h))
                                     } else {
                                         GlassSurface(Modifier.fillMaxSize(), shape = WidgetShape, role = null,

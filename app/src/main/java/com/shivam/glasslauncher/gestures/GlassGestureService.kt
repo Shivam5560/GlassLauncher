@@ -301,6 +301,12 @@ class GlassGestureService : AccessibilityService() {
         updatePause()
     }
 
+    /**
+     * Android gives back the graphics memory of a screen that has gone (Home: about 60 MB) only when a window of ours
+     * goes too, and then only what nothing has used for 30 s. The other windows always stay, so the empty bubble does it.
+     */
+    fun freeGraphics() { gesture.post { (leftBubble ?: rightBubble)?.blink() } }
+
     /** Gesture thread only. */
     private fun build(c: GestureSettings) {
         removeAll()

@@ -254,6 +254,24 @@ private fun ControlCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, toast
     }
 }
 
+/** The numerals, and what can be changed about them. */
+@Composable
+private fun ClockStyle(saved: ClockLook, save: (ClockLook) -> Unit) {
+    var look by remember(saved) { mutableStateOf(saved) }
+    fun set(next: ClockLook) { look = next; save(next) }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+        val height = with(androidx.compose.ui.platform.LocalDensity.current) { 116.dp.toPx() }
+        com.shivam.glasslauncher.overlay.notifications.StretchClock("9:41", height, look, { height }, Modifier.fillMaxWidth().height(116.dp))
+    }
+    androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 12.dp)) {
+        com.shivam.glasslauncher.ui.glass.GlassSegmented(ClockShape.entries.map { it.title }, look.shape.ordinal, { set(look.copy(shape = ClockShape.entries[it])) })
+    }
+    GlassSliderRow("Thickness", look.weight, 6f..30f, { "${it.toInt()}" }) { set(look.copy(weight = it)) }
+    androidx.compose.foundation.layout.Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+        com.shivam.glasslauncher.ui.glass.GlassSegmented(ClockColor.entries.map { it.title }, look.color.ordinal, { set(look.copy(color = ClockColor.entries[it])) })
+    }
+}
+
 @Composable
 private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: GlassToastState) {
     val context = LocalContext.current
@@ -292,20 +310,10 @@ private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, 
             }
         }
         item {
-            GlassListGroup(title = "Clock", footer = "For Glass's lock screen and Notification Center.") {
-                var look by remember(s.clock) { mutableStateOf(s.clock) }
-                fun set(next: ClockLook) { look = next; OverlayPrefs.setClock(context, next) }
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
-                    val height = with(androidx.compose.ui.platform.LocalDensity.current) { 116.dp.toPx() }
-                    com.shivam.glasslauncher.overlay.notifications.StretchClock("9:41", height, look, { height }, Modifier.fillMaxWidth().height(116.dp))
-                }
-                androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 12.dp)) {
-                    com.shivam.glasslauncher.ui.glass.GlassSegmented(ClockShape.entries.map { it.title }, look.shape.ordinal, { set(look.copy(shape = ClockShape.entries[it])) })
-                }
-                GlassSliderRow("Thickness", look.weight, 6f..30f, { "${it.toInt()}" }) { set(look.copy(weight = it)) }
-                androidx.compose.foundation.layout.Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-                    com.shivam.glasslauncher.ui.glass.GlassSegmented(ClockColor.entries.map { it.title }, look.color.ordinal, { set(look.copy(color = ClockColor.entries[it])) })
-                }
+            GlassListGroup(title = "Clock", footer = "For Glass's lock screen and Notification Center, and for the clock on the Home Screen unless it has its own style.") {
+                ClockStyle(s.clock) { OverlayPrefs.setClock(context, it) }
+                GlassSwitchRow("Home clock looks the same", s.homeClock == null, { OverlayPrefs.setHomeClock(context, if (it) null else s.clock) })
+                s.homeClock?.let { own -> ClockStyle(own) { OverlayPrefs.setHomeClock(context, it) } }
             }
         }
         item {

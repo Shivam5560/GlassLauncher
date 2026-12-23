@@ -201,7 +201,7 @@ private fun TimeFace(now: LocalDateTime, ink: Color, accent: Color) {
     }
 }
 
-private fun Modifier.tinted(color: Color) = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+internal fun Modifier.tinted(color: Color) = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent { drawContent(); drawRect(color, blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop) }
 
 @Composable

@@ -116,6 +116,7 @@ fun AppLibrary(
         if (listMode) {
             AlphabeticalList(allApps, query, label, onLaunch, onMenu)
         } else {
+            val built = groups.take(com.shivam.glasslauncher.ui.home.LocalPieces.current.intValue - 1)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxSize(),
@@ -123,7 +124,7 @@ fun AppLibrary(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(bottom = 40.dp),
             ) {
-                items(groups, key = { it.id }) { group ->
+                items(built, key = { it.id }) { group ->
                     LibraryTile(group, label, lightWallpaper, onLaunch, onOpenGroup, onMenu, callbacks)
                 }
                 item(span = { GridItemSpan(2) }) { Spacer(Modifier.height(24.dp)) }

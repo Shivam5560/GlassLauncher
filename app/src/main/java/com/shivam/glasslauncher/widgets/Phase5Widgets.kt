@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -49,6 +50,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -68,6 +72,10 @@ import com.shivam.glasslauncher.ui.glass.GlassVariant
 import com.shivam.glasslauncher.ui.glass.LocalFallbackLuminance
 import com.shivam.glasslauncher.ui.glass.LocalGlassContentColor
 import com.shivam.glasslauncher.ui.home.AppIconImage
+import com.shivam.glasslauncher.overlay.OverlayPrefs
+import com.shivam.glasslauncher.overlay.notifications.StretchClock
+import com.shivam.glasslauncher.overlay.tinted
+import com.shivam.glasslauncher.ui.glass.screenTextShadow
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -105,71 +113,55 @@ fun GlanceWidget(modifier: Modifier = Modifier) {
         value = if (CalendarRepository.hasPermission(context)) CalendarRepository.upcoming(context, days = 1, limit = 1).firstOrNull() else null
     }
 
-    val lum = LocalFallbackLuminance.current
-    val color = Color(Contrast.pickText(Contrast.gammaToLinear(lum)))
-    val shadow = if (color == Color.White) Shadow(Color(0x66000000), Offset(0f, 2f), 10f) else null
-    val is24 = DateFormat.is24HourFormat(context)
-    val time = now.format(DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm"))
-
+    // White like the lock screen's, which has the same wallpaper; dark only where white would be lost.
+    val color = if (LocalFallbackLuminance.current > 0.8f) Color(Contrast.DARK_TEXT) else Color.White
+    val style = GlassType.Footnote.copy(fontWeight = FontWeight.SemiBold, shadow = screenTextShadow(color))
+    val time = now.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm"))
     val date = now.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())).uppercase()
-    // iOS lock-screen style: a small date line, then tall glass numerals filling the widget.
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val nextLine = next != null && maxHeight > 150.dp
-        val clockBox = maxHeight - 26.dp - (if (nextLine) 22.dp else 0.dp)
-        // Digits are ~0.72 of the font size tall; stretched 1.2x. Width keeps "12:59" inside the widget.
-        val stretch = 1.2f
-        val bySize = (clockBox.value / (0.72f * stretch) * 0.92f)
-        val byWidth = maxWidth.value / 2.75f
-        val fontSize = minOf(bySize, byWidth).coerceAtLeast(40f).sp
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.height(26.dp).pointerInput(Unit) { detectTapGestures { CalendarRepository.openCalendar(context) } },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassText(date, style = GlassType.Footnote.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, shadow = shadow), color = color.copy(alpha = 0.9f), maxLines = 1)
+                GlassText(date, style = style.copy(letterSpacing = 1.2.sp), color = color.copy(alpha = 0.95f), maxLines = 1)
                 val data = weather.data
                 if (data != null) {
                     val g = WeatherCodes.glyph(data.current.code, data.current.isDay)
                     Spacer(Modifier.width(10.dp))
-                    GlassIcon(WidgetGlyphs.weather(g), size = 15.dp, tint = color.copy(alpha = 0.9f))
+                    GlassIcon(WidgetGlyphs.weather(g), size = 15.dp, tint = color.copy(alpha = 0.95f))
                     Spacer(Modifier.width(3.dp))
-                    GlassText("${WeatherCodes.display(data.current.tempC, prefs?.fahrenheit == true)}°", style = GlassType.Footnote.copy(fontWeight = FontWeight.SemiBold, shadow = shadow), color = color.copy(alpha = 0.9f), maxLines = 1)
+                    GlassText("${WeatherCodes.display(data.current.tempC, prefs?.fahrenheit == true)}°", style = style, color = color.copy(alpha = 0.95f), maxLines = 1)
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { openAlarms(context) } }, contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Text(
-                    time,
-                    modifier = Modifier.graphicsLayer { scaleY = stretch },
-                    maxLines = 1,
-                    style = GlassType.LargeTitle.copy(
-                        // Same light glass numerals as Notification Centre, unless a font was picked for numbers.
-                        fontFamily = com.shivam.glasslauncher.ui.glass.GlassRuntimeTheme.numberFamily ?: androidx.compose.ui.text.font.FontFamily.SansSerif,
-                        fontSize = fontSize,
-                        lineHeight = fontSize,
-                        fontWeight = FontWeight.Light,
-                        letterSpacing = (-fontSize.value * 0.02f).sp,
-                        textAlign = TextAlign.Center,
-                        fontFeatureSettings = "tnum",
-                        // Translucent blue-white glass with a bright top (dark glass on light wallpapers).
-                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                            if (color == Color.White) listOf(Color(0xF2FFFFFF), Color(0xB3DCE8FF), Color(0x80C8D8FF))
-                            else listOf(color.copy(alpha = 0.95f), color.copy(alpha = 0.7f), color.copy(alpha = 0.5f)),
-                        ),
-                        shadow = Shadow(if (color == Color.White) Color(0x26000000) else Color(0x22FFFFFF), Offset(0f, 2f), 12f),
-                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
+            HomeClock(time, color, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).pointerInput(Unit) { detectTapGestures { openAlarms(context) } })
             if (nextLine) next?.let { e ->
                 GlassText(
                     "Next · ${e.title}",
                     Modifier.height(22.dp).pointerInput(e) { detectTapGestures { CalendarRepository.openEvent(context, e) } },
-                    style = GlassType.Footnote.copy(shadow = shadow),
-                    color = color.copy(alpha = 0.85f),
+                    style = style.copy(fontWeight = FontWeight.Medium),
+                    color = color.copy(alpha = 0.92f),
                     maxLines = 1,
                 )
             }
         }
+    }
+}
+
+/** The lock screen's numerals in its style or the home clock's own, filling the space there is; [ink] is what can be read there. */
+@Composable
+internal fun HomeClock(time: String, ink: Color, modifier: Modifier) {
+    val s by OverlayPrefs.state(LocalContext.current).collectAsState()
+    BoxWithConstraints(modifier.semantics { contentDescription = time }, contentAlignment = Alignment.Center) {
+        // Drawn at the lock screen's size and made smaller as a whole, so the strokes stay in proportion.
+        val scale = minOf(maxWidth / 330.dp, maxHeight / 116.dp, 1f)
+        val h = with(LocalDensity.current) { (maxHeight / scale).toPx() }
+        StretchClock(
+            time, with(LocalDensity.current) { 116.dp.toPx() }, s.homeClock ?: s.clock, { h },
+            Modifier.requiredSize(maxWidth / scale, maxHeight / scale).graphicsLayer { scaleX = scale; scaleY = scale }.then(if (ink == Color.White) Modifier else Modifier.tinted(ink)),
+            bright = { 1f },
+        )
     }
 }
 

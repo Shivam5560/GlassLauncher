@@ -71,6 +71,9 @@ class GlassWallpapers(private val context: Context) {
         if (byId(id) == null || mode !in setOf("light", "dark")) null
         else decode(id, "${id}_$mode.webp", BitmapFactory.Options().apply { inSampleSize = 4 })
 
+    /** False: its dark version is the same picture. Blocking. */
+    fun hasDark(id: String) = !UserWallpaperNames.isUser(id) || File(userDir, "${id}_dark.webp").exists()
+
     /** Full-size version, software-allocated so WallpaperManager can read it. Blocking. */
     fun loadFull(id: String, mode: String): Bitmap? =
         decode(id, "${id}_$mode.webp", BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
@@ -116,10 +119,10 @@ class GlassWallpapers(private val context: Context) {
         return newId
     }
 
-    /** Adds [picture] as it is and returns its id. Blocking. */
+    /** Adds [picture] as it is and returns its id. It may be the only copy of someone's photo, so nothing is saved on quality. Blocking. */
     fun add(picture: Bitmap): String {
         val id = UserWallpaperNames.newId("My wallpaper", System.currentTimeMillis())
-        save(picture, id, "light")
+        save(picture, id, "light", 100)
         userCache = null
         return id
     }
@@ -140,8 +143,8 @@ class GlassWallpapers(private val context: Context) {
         thumbs.snapshot().keys.filter { it.startsWith("${id}_") }.forEach { thumbs.remove(it) }
     }
 
-    private fun save(bmp: Bitmap, id: String, mode: String) {
-        File(userDir, "${id}_$mode.webp").outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 92, it) }
+    private fun save(bmp: Bitmap, id: String, mode: String, quality: Int = 92) {
+        File(userDir, "${id}_$mode.webp").outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, it) }
         // Thumbnail: centre crop to the bundled 270x600 shape.
         val ratio = THUMB_W.toFloat() / THUMB_H
         val cw = minOf(bmp.width, (bmp.height * ratio).toInt()); val ch = minOf(bmp.height, (bmp.width / ratio).toInt())

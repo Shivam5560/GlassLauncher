@@ -98,15 +98,14 @@ private fun DigitalClockWidget(size: WidgetSize, modifier: Modifier) {
     val now = rememberNow(everySecond = false)
     val is24 = DateFormat.is24HourFormat(context)
     val t = ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault())
-    val time = t.format(DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm"))
+    val time = t.format(DateTimeFormatter.ofPattern(if (is24) "H:mm" else "h:mm"))
     val date = t.format(DateTimeFormatter.ofPattern(if (size == WidgetSize.SMALL) "EEE d MMM" else "EEEE, d MMMM"))
     WidgetFrame(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             GlassText(date, style = GlassType.Subhead, secondary = true, maxLines = 1)
             Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                GlassText(time, style = GlassType.LargeTitle.copy(fontSize = if (size == WidgetSize.SMALL) 44.sp else 64.sp, fontWeight = FontWeight.Normal, letterSpacing = (-2).sp, fontFeatureSettings = "tnum").numbers, maxLines = 1)
-            }
+            HomeClock(time, LocalGlassContentColor.current, Modifier.fillMaxWidth().height(if (size == WidgetSize.SMALL) 46.dp else 70.dp))
+            Spacer(Modifier.height(6.dp))
             GlassText((if (!is24) if (t.hour < 12) "AM · " else "PM · " else "") + ZoneId.systemDefault().id.let { ClockStyles.cityName(it) }, style = GlassType.Footnote, secondary = true, maxLines = 1)
         }
     }

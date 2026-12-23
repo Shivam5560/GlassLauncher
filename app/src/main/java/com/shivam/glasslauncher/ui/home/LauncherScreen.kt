@@ -337,6 +337,9 @@ fun LauncherScreen(
         }
     }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { appLaunched = false }
+    // Home starts again about 30 ms after the lock screen begins to leave.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { scope.launch { HomeArrival.back(still = reduced) } }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { HomeArrival.left(activity) }
     LaunchedEffect(settings.immersive, lifecycleTick.intValue) {
         val gesturesOn = com.shivam.glasslauncher.gestures.GlassGestureService.isEnabled(activity)
         ImmersiveMode.apply(activity.window, settings.immersive, hideNavigation = gesturesOn)
@@ -629,7 +632,9 @@ fun LauncherScreen(
                                 userScrollEnabled = !dragging,
                                 key = { it },
                             ) { pagerPage ->
-                                if (!rememberPageReady(pagerState, pagerPage)) return@HorizontalPager
+                                val pieces = rememberPagePieces(pagerState, pagerPage, ring.beyondViewport)
+                                val begun by remember(pieces) { androidx.compose.runtime.derivedStateOf { pieces.intValue > 0 } }
+                                if (!begun) return@HorizontalPager
                                 val page = ring.of(pagerPage) - TODAY_PAGES
                                 val homeAnim = settings.appearance.homeAnimation
                                 val isHome = page in 0 until homePageCount
@@ -640,7 +645,7 @@ fun LauncherScreen(
                                         translationY += editShift.value
                                     }
                                 }) {
-                                CompositionLocalProvider(LocalBackdrop provides pagesBackdrop) {
+                                CompositionLocalProvider(LocalBackdrop provides pagesBackdrop, LocalPieces provides pieces) {
                                     if (page < 0) {
                                         // The dim keeps white text at AA for any wallpaper, so Today always uses light text.
                                         TodayView(widgetUi, ui.editMode, { ui.editMode = it }, lightWallpaper = false)
@@ -692,7 +697,7 @@ fun LauncherScreen(
                                 .onSizeChanged { chromeHeight = it.height },
                         ) {
                         Box(
-                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - libraryFraction() },
+                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - libraryFraction(); arrive(0f, 1f) },
                             contentAlignment = Alignment.Center,
                         ) {
                             // Home pages end above the pill and dock, so both refract the wallpaper alone:
@@ -717,6 +722,7 @@ fun LauncherScreen(
                                     val f = libraryFraction()
                                     alpha = 1f - f
                                     translationY = f * 140.dp.toPx()
+                                    arrive(0f, 1f)
                                 },
                         ) }
                         }
@@ -806,25 +812,33 @@ private val HomeReturn = androidx.compose.animation.core.tween<Float>(320, easin
 /** Pages before the first home page in the pager (the Today view). */
 private const val TODAY_PAGES = 1
 
+private val AllPieces = androidx.compose.runtime.mutableIntStateOf(Int.MAX_VALUE)
+
+/** How much of its page may be built by now: the page itself, then its widgets, rows or tiles one by one. */
+internal val LocalPieces = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.IntState> { AllPieces }
+
 /**
- * False while [pagerPage] is still off screen during a swipe. In a loop each swipe brings in a new
- * neighbour, and building all its widgets halfway through cost one ~34 ms frame per page turn
- * (Redmi Turbo 5). It is built once the pages rest, or as soon as its edge comes into view.
+ * 0 while [pagerPage] is still off screen during a swipe. In a loop each swipe brings in a new neighbour, and
+ * building all its widgets at once cost a 45-60 ms frame per page turn (Redmi Turbo 5), which a quick second swipe
+ * ran into. It is built once the pages rest, or as soon as its edge comes into view, a piece per frame. Pages past
+ * [beyond] are only prefetched: the pager lays them out in the first frame of the next swipe, so they stay empty.
  */
 @Composable
-private fun rememberPageReady(pager: androidx.compose.foundation.pager.PagerState, pagerPage: Int): Boolean {
-    fun near() = abs(pager.currentPage + pager.currentPageOffsetFraction - pagerPage) < 1f
-    var ready by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { near() }) }
-    if (!ready) LaunchedEffect(Unit) {
-        androidx.compose.runtime.snapshotFlow { near() to pager.isScrollInProgress }.collectLatest { (near, moving) ->
-            if (!near) {
-                if (moving) return@collectLatest
-                delay(150) // The pager also reads as stopped between the finger lifting and the glide.
+private fun rememberPagePieces(pager: androidx.compose.foundation.pager.PagerState, pagerPage: Int, beyond: Int): androidx.compose.runtime.IntState {
+    fun away() = abs(pager.currentPage + pager.currentPageOffsetFraction - pagerPage)
+    val pieces = remember { androidx.compose.runtime.mutableIntStateOf(if (androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { away() < 1f }) Int.MAX_VALUE else 0) }
+    LaunchedEffect(Unit) {
+        if (pieces.intValue == 0) androidx.compose.runtime.snapshotFlow { (away() < 1f) to (pager.isScrollInProgress || away() > beyond + 0.5f) }.collectLatest { (near, wait) ->
+            if (!near && wait) return@collectLatest
+            if (!near) delay(150) // The pager also reads as stopped between the finger lifting and the glide.
+            while (pieces.intValue < 16) {
+                pieces.intValue++
+                androidx.compose.runtime.withFrameNanos { }
             }
-            ready = true
+            pieces.intValue = Int.MAX_VALUE
         }
     }
-    return ready
+    return pieces
 }
 
 /**

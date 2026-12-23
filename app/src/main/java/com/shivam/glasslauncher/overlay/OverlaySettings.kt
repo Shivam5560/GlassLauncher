@@ -56,6 +56,8 @@ data class OverlaySettings(
     val loaded: Boolean = true,
     val lockScreenCards: Boolean = false,
     val clock: ClockLook = ClockLook(),
+    /** The clock widgets' own style; null: the same as [clock]. */
+    val homeClock: ClockLook? = null,
     /** Battery, weather and the next event above the fingerprint sensor. */
     val lockWidgets: Boolean = true,
     /** The bedside clock over a locked phone that charges on its side. */
@@ -83,6 +85,9 @@ object OverlayPrefs {
         val clockShape = stringPreferencesKey("clock_shape")
         val clockWeight = floatPreferencesKey("clock_weight")
         val clockColor = stringPreferencesKey("clock_color")
+        val homeClockShape = stringPreferencesKey("home_clock_shape")
+        val homeClockWeight = floatPreferencesKey("home_clock_weight")
+        val homeClockColor = stringPreferencesKey("home_clock_color")
         val islandOn = booleanPreferencesKey("island_on")
         val islandOff = stringSetPreferencesKey("island_disabled_kinds")
         val dots = booleanPreferencesKey("island_dots")
@@ -115,11 +120,8 @@ object OverlayPrefs {
                     lockScreenCards = p[K.lockCards] ?: d.lockScreenCards,
                     lockWidgets = p[K.lockWidgets] ?: d.lockWidgets,
                     standBy = p[K.standBy] ?: d.standBy,
-                    clock = ClockLook(
-                        ClockShape.entries.firstOrNull { it.name == p[K.clockShape] } ?: d.clock.shape,
-                        (p[K.clockWeight] ?: d.clock.weight).coerceIn(6f, 30f),
-                        ClockColor.entries.firstOrNull { it.name == p[K.clockColor] } ?: d.clock.color,
-                    ),
+                    clock = clockLook(p[K.clockShape], p[K.clockWeight], p[K.clockColor]),
+                    homeClock = p[K.homeClockShape]?.let { clockLook(it, p[K.homeClockWeight], p[K.homeClockColor]) },
                     island = IslandSettings(
                         enabled = p[K.islandOn] ?: d.island.enabled,
                         compatibility = IslandCompatibility.entries.firstOrNull { it.name == p[K.compatibility] } ?: IslandCompatibility.AUTO,
@@ -145,6 +147,14 @@ object OverlayPrefs {
         }
     }
 
+    private fun clockLook(shape: String?, weight: Float?, color: String?) = ClockLook().let { d ->
+        ClockLook(
+            ClockShape.entries.firstOrNull { it.name == shape } ?: d.shape,
+            (weight ?: d.weight).coerceIn(6f, 30f),
+            ClockColor.entries.firstOrNull { it.name == color } ?: d.color,
+        )
+    }
+
     private fun edit(context: Context, block: (MutablePreferences) -> Unit) {
         val c = context.applicationContext
         scope.launch { c.overlayStore.edit { block(it) } }
@@ -168,6 +178,12 @@ object OverlayPrefs {
         it[K.clockShape] = look.shape.name
         it[K.clockWeight] = look.weight
         it[K.clockColor] = look.color.name
+    }
+    fun setHomeClock(context: Context, look: ClockLook?) = edit(context) {
+        if (look == null) { it.remove(K.homeClockShape); it.remove(K.homeClockWeight); it.remove(K.homeClockColor); return@edit }
+        it[K.homeClockShape] = look.shape.name
+        it[K.homeClockWeight] = look.weight
+        it[K.homeClockColor] = look.color.name
     }
     fun setLockScreenCards(context: Context, on: Boolean) = edit(context) { it[K.lockCards] = on }
 

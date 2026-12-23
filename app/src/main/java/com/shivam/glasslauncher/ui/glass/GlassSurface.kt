@@ -167,7 +167,7 @@ fun GlassSurface(
     }
     val fallbackBlur = remember(nativeBlur) { nativeBlur?.asComposeRenderEffect() }
 
-    val shader = remember(style.liquidEffects) { if (style.liquidEffects) LiquidGlassShader.createEffectShader() else null }
+    val shader = if (style.liquidEffects) LiquidGlassShader.effectShader else null
 
     val clickModifier = if (onClick != null || onLongClick != null) {
         Modifier.combinedClickable(

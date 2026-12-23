@@ -146,7 +146,11 @@ internal fun digitPath(c: Char, w: Float, h: Float, end: Float): Path = Path().a
             lineTo(w - q, m); arcTo(box(w - 2 * q, m, w, m + 2 * q), 270f, 90f, false)
             lineTo(w, h - r); arcTo(box(0f, h - 2 * r, w, h), 0f, 170f, false)
         }
-        '4' -> { moveTo(w * 0.78f, h + end); lineTo(w * 0.78f, 0f); lineTo(0f, h * 0.7f); lineTo(w * 1.06f, h * 0.7f) }
+        '4' -> {
+            moveTo(w * 0.78f, h + end); lineTo(w * 0.78f, 0f); lineTo(0f, h * 0.7f)
+            // A thick stem reaches the end of the bar: a bar that sticks out by a hair looks like a mistake.
+            lineTo(if (end * 1.5f > w * 0.28f) w * 0.78f else w * 1.06f, h * 0.7f)
+        }
         '5' -> {
             val b = h * 0.42f
             moveTo(w * 0.94f, 0f); lineTo(w * 0.1f, 0f); lineTo(w * 0.04f, b + r * 0.35f)

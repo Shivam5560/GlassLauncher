@@ -4,6 +4,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -17,11 +18,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,16 +36,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.shivam.glasslauncher.GlassApp
 import com.shivam.glasslauncher.polish.Look
+import com.shivam.glasslauncher.ui.glass.Backdrop
 import com.shivam.glasslauncher.ui.glass.GlassButton
 import com.shivam.glasslauncher.ui.glass.GlassIcon
 import com.shivam.glasslauncher.ui.glass.GlassIcons
@@ -53,7 +66,12 @@ import com.shivam.glasslauncher.ui.glass.GlassTextField
 import com.shivam.glasslauncher.ui.glass.GlassToastState
 import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.glass.GlassVariant
+import com.shivam.glasslauncher.ui.glass.LocalBackdrop
+import com.shivam.glasslauncher.ui.glass.LocalFallbackLuminance
+import com.shivam.glasslauncher.ui.glass.WallpaperSource
+import com.shivam.glasslauncher.ui.glass.recordBackdrop
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -82,6 +100,9 @@ fun LookStrip(say: (String) -> Unit, chosen: Look? = null, onHold: ((Look) -> Un
     val all by looks.all.collectAsState()
     val canUndo by looks.canUndo.collectAsState()
     val work = remember { LookWork(app, say) }
+    val shot = rememberGraphicsLayer()
+    var shooting by remember { mutableStateOf(false) }
+    if (shooting) Box(Modifier.size(0.dp)) { LookShot(shot) }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp).alpha(if (work.busy) 0.5f else 1f),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -89,7 +110,12 @@ fun LookStrip(say: (String) -> Unit, chosen: Look? = null, onHold: ((Look) -> Un
         LookTile("Save this look", icon = GlassIcons.Plus, onClick = {
             work.run(null) {
                 val name = generateSequence(1) { it + 1 }.map { "Look $it" }.first { n -> all.none { it.name == n } }
-                if (looks.save(name)) "Saved as $name" else "Saved as $name, without the wallpaper: Glass can't read it"
+                shooting = true
+                // Its icons take a moment to load. Gone from this page meanwhile, the look gets a simpler picture.
+                delay(700)
+                val picture = runCatching { shot.toImageBitmap().asAndroidBitmap() }.getOrNull()
+                shooting = false
+                if (looks.save(name, picture)) "Saved as $name" else "Saved as $name, without the wallpaper: Glass can't read it"
             }
         })
         if (canUndo) LookTile("Go back", icon = GlassIcons.ChevronLeft, onClick = { work.run("Back to how it was") { looks.undo() } })
@@ -97,6 +123,23 @@ fun LookStrip(say: (String) -> Unit, chosen: Look? = null, onHold: ((Look) -> Un
             val picture by produceState<ImageBitmap?>(null, look) { value = withContext(Dispatchers.IO) { looks.thumbnail(look)?.asImageBitmap() } }
             LookTile(look.name, picture, chosen = look == chosen, onHold = onHold?.let { { it(look) } }, onClick = { work.run("${look.name} is on") { looks.apply(look) } })
         }
+    }
+}
+
+/** The Home Screen with its widgets in small, drawn [into] a layer and not on the screen. */
+@Composable
+private fun LookShot(into: GraphicsLayer) {
+    val snap by GlassApp.from(LocalContext.current).wallpaper.snapshot.collectAsState()
+    val wall = rememberGraphicsLayer()
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    val light = snap.globalLuminance
+    val backdrop = remember(light) { Backdrop(listOf(wall), WallpaperSource.Snapshot(null, 1f, 0, 0, null, 0, 0, light)) { origin.value } }
+    val size = with(LocalDensity.current) { DpSize(270.toDp(), 585.toDp()) }
+    Box(Modifier.requiredSize(size).onGloballyPositioned { origin.value = it.positionInWindow() }.recordBackdrop(into, drawToScreen = false)) {
+        Canvas(Modifier.fillMaxSize().recordBackdrop(wall)) {
+            snap.image?.let { drawImage(it, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt())) } ?: drawRect(Color(0xFF1C2333))
+        }
+        CompositionLocalProvider(LocalBackdrop provides backdrop, LocalFallbackLuminance provides light) { WallpaperHomePreview(light) }
     }
 }
 
