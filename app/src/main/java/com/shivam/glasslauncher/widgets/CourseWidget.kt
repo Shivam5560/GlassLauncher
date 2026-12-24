@@ -77,8 +77,8 @@ object CourseFeed {
     private const val BASE = "https://raw.githubusercontent.com/Shivam5560/one-ai-idea-a-day/main/"
     private const val FEED = "feed.json"
     private const val WORK = "glass-course"
-    private const val MAX_BYTES = 2_000_000
-    private val STALE_MS = TimeUnit.HOURS.toMillis(3)
+    private const val MAX_BYTES = 4_000_000
+    private val STALE_MS = TimeUnit.MINUTES.toMillis(30)
 
     /** One folder deep at the most, and never starting with a dot: a path can't leave the course folder. */
     private val PATH = Regex("(?:[a-z]+/)?[a-z0-9][a-z0-9.-]*\\.(?:html|js|css|woff2)")
