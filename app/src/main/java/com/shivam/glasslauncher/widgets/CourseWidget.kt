@@ -259,7 +259,8 @@ private class CourseHost(context: Context) : FrameLayout(context) {
     fun close() {
         removeCallbacks(open)
         removeCallbacks(shut)
-        web?.let { removeView(it); it.destroy() }
+        // Newer web views keep their process (some 190 MB) after destroy(); Glass has no other use for it.
+        web?.let { removeView(it); it.webViewRenderProcess?.terminate(); it.destroy() }
         web = null
     }
 
