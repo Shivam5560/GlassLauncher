@@ -27,6 +27,9 @@ object ProviderGlass {
     fun backgroundOpacity(inst: WidgetInstance): Float =
         inst[WidgetKeys.PROVIDER_BACKGROUND]?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.25f
 
+    /** Of the pictures a Claude-made widget is drawn from, the lowest is its card; the rest is its content. */
+    internal fun isClaudeCard(piece: String?, parent: String?, index: Int) = index == 0 && piece == "made_widget_box" && parent == "made_widget_picture"
+
     /** Dark text on dark glass, or light on light. */
     internal fun clashes(text: Int, onGlass: Int): Boolean = (Color(text).luminance() > 0.35f) != (Color(onGlass).luminance() > 0.35f)
 
@@ -57,11 +60,32 @@ class GlassAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     private var contentColor = android.graphics.Color.WHITE
     private var blend = false
     private var backgroundOpacity = 0.25f
-    private val refreshPaint = Runnable { applyBackgrounds(); reportTexts() }
+    private val refreshPaint = Runnable { applyBackgrounds(); reportTexts(); reportName() }
 
     /** Receives the widget's visible texts, in layout order, after every update (see [ClaudeUsage]). */
     var onTexts: ((List<String>) -> Unit)? = null
         set(value) { field = value; reportTexts() }
+
+    /** Receives the name Claude gave to a widget made in its app, after every update. */
+    var onName: ((String) -> Unit)? = null
+        set(value) { field = value; reportName() }
+
+    private fun reportName() {
+        val cb = onName ?: return
+        fun find(v: View, depth: Int): String? = when {
+            v.entryName() == "made_widget_ground" -> v.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            v is ViewGroup && depth < 6 -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it), depth + 1) }
+            else -> null
+        }
+        find(this, 0)?.let(cb)
+    }
+
+    private fun View.entryName(): String? = if (id == View.NO_ID) null else try { resources.getResourceEntryName(id) } catch (_: android.content.res.Resources.NotFoundException) { null }
+
+    private fun isClaudeCard(v: ImageView): Boolean {
+        val parent = v.parent as? ViewGroup ?: return false
+        return ProviderGlass.isClaudeCard(v.entryName(), parent.entryName(), parent.indexOfChild(v))
+    }
 
     private fun reportTexts() {
         val cb = onTexts ?: return
@@ -110,6 +134,7 @@ class GlassAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     override fun updateAppWidget(remoteViews: RemoteViews?) {
         restoreBackgrounds()
         super.updateAppWidget(remoteViews)
+        applyBackgrounds() // at once too: views that are only updated would show their card for a frame
         removeCallbacks(refreshPaint)
         post(refreshPaint)
     }
@@ -162,9 +187,10 @@ class GlassAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                     view.background = copy
                 }
             }
-            if (fullSize && captioned && view is ImageView) {
+            val card = fullSize && view is ImageView && isClaudeCard(view)
+            if (fullSize && (captioned || card) && view is ImageView) {
                 // Bitmaps are photos; shapes, gradients and colours are the provider's card and scrims.
-                if (view.drawable is BitmapDrawable) photo = view
+                if (view.drawable is BitmapDrawable && !card) photo = view
                 else if (view !in backdrops) {
                     backdrops[view] = view.imageAlpha
                     view.imageAlpha = (view.imageAlpha * backgroundOpacity).roundToInt().coerceIn(0, 255)

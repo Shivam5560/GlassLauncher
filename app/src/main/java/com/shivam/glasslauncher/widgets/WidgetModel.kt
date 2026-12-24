@@ -80,6 +80,8 @@ object WidgetKeys {
     const val STACK_FLIP_SIDE = "flipSide" // "right" (default) / "left": where a vertical swipe flips the stack
     const val APP_WIDGET_ID = "appWidgetId"
     const val APP_WIDGET_PROVIDER = "provider"
+    /** The name of a widget made in the Claude app; all of them come from one provider. */
+    const val APP_WIDGET_NAME = "name"
     /** Third-party widgets in the Today view: height in grid rows. */
     const val TODAY_ROWS = "rows"
     /** Icon group: comma-separated app keys. */
