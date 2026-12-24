@@ -8,7 +8,8 @@ enum class WidgetSize(val w: Int, val h: Int, val title: String) {
     SMALL(2, 2, "Small"),
     MEDIUM(4, 2, "Medium"),
     LARGE(4, 4, "Large"),
-    BAR(4, 1, "Bar");
+    BAR(4, 1, "Bar"),
+    FULL(4, 6, "Full page");
 
     companion object {
         fun forSpan(w: Int, h: Int): WidgetSize? = entries.firstOrNull { it.w == w && it.h == h }
@@ -47,6 +48,7 @@ enum class WidgetKind(val title: String, val description: String, val sizes: Lis
     SCREEN_TIME("Screen time", "Today's top apps as liquid vials, with your total.", listOf(WidgetSize.SMALL, WidgetSize.MEDIUM)),
     STEPS("Steps", "Today's steps around a ring toward your goal.", listOf(WidgetSize.SMALL)),
     ALARM("Alarm", "Your next alarm, with a sun that rises as it gets close.", listOf(WidgetSize.SMALL, WidgetSize.MEDIUM)),
+    COURSE("One AI idea a day", "A new stack of animated cards every day, from single words to whole AI systems.", listOf(WidgetSize.FULL)),
     APP_WIDGET("App widget", "", emptyList());
 
     companion object {

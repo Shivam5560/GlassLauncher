@@ -142,7 +142,7 @@ private fun PlayingContent(np: NowPlaying, size: WidgetSize, repo: MediaReposito
                 }
             }
         }
-        WidgetSize.LARGE -> WidgetFrame(modifier, onClick = open, padding = 18.dp) {
+        WidgetSize.LARGE, WidgetSize.FULL -> WidgetFrame(modifier, onClick = open, padding = 18.dp) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.weight(1f).aspectRatio(1f, matchHeightConstraintsFirst = true)) { ArtTile(np.art, maxHeight) }
                 Spacer(Modifier.height(12.dp))

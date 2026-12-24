@@ -108,6 +108,7 @@ fun WidgetContent(inst: WidgetInstance, modifier: Modifier = Modifier, size: Wid
         WidgetKind.SCREEN_TIME -> ScreenTimeWidget(size, modifier)
         WidgetKind.STEPS -> StepsWidget(modifier)
         WidgetKind.ALARM -> AlarmWidget(size, modifier)
+        WidgetKind.COURSE -> CourseWidget(inst, modifier)
         WidgetKind.APP_WIDGET -> AppWidgetContent(inst, modifier)
     }
 }

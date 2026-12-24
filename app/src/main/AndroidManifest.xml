@@ -83,6 +83,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Glass.Settings">
 
+        <!-- No analytics: the AI cards' web view sends no usage statistics to Google either. -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:clearTaskOnLaunch="true"
