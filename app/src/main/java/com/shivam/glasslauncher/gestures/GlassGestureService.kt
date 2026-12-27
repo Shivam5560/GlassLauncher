@@ -116,6 +116,7 @@ class GlassGestureService : AccessibilityService() {
 
     private var foregroundPackage: String? = null
     private var activeAppWindow = -1
+    private var pipWindow = -1
     private var keyboardUp = false
     private var paused = false
 
@@ -193,6 +194,14 @@ class GlassGestureService : AccessibilityService() {
             scope.launch {
                 val pkg = withContext(Dispatchers.IO) { runCatching { app.root?.packageName?.toString() }.getOrNull() }
                 if (pkg != null && app.id == activeAppWindow) onForeground(pkg)
+            }
+        }
+        val pip = ws.firstOrNull { it.isInPictureInPictureMode }
+        if ((pip?.id ?: -1) != pipWindow) {
+            pipWindow = pip?.id ?: -1
+            if (pip == null) overlays?.onPictureInPicture(null) else scope.launch {
+                val pkg = withContext(Dispatchers.IO) { runCatching { pip.root?.packageName?.toString() }.getOrNull() }
+                if (pip.id == pipWindow) overlays?.onPictureInPicture(pkg)
             }
         }
         // The status bar is a short TYPE_SYSTEM window at the top (the shade is full height).

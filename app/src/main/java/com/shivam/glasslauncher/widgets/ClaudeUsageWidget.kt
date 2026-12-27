@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shivam.glasslauncher.ui.glass.cutTo
 import com.shivam.glasslauncher.ui.glass.GlassIconButton
 import com.shivam.glasslauncher.ui.glass.currentAccent
 import com.shivam.glasslauncher.ui.glass.GlassText
@@ -171,7 +172,7 @@ fun ClaudeLiquidTank(
     val bubbles = remember { List(24) { i -> Triple(0.08f + (i * 0.618f) % 1f * 0.84f, (i * 0.377f) % 1f, 1.5f + (i % 4)) } }
 
     WidgetFrame(modifier, onClick = onClick, padding = 0.dp) {
-        Canvas(Modifier.fillMaxSize().clip(WidgetShape)) {
+        Canvas(Modifier.fillMaxSize().cutTo(WidgetShape)) {
             // Read here and nowhere above: the whole widget was composed again for each frame of the wave.
             val phase = wave.floatValue
             val w = size.width

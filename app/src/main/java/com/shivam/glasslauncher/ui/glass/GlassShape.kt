@@ -3,11 +3,21 @@ package com.shivam.glasslauncher.ui.glass
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -72,6 +82,19 @@ class GlassShape(val cornerRadius: Dp?, val exponent: Float?, private val corner
         const val ICON_EXPONENT = 2.6f
         val Squircle = GlassShape(null, ICON_EXPONENT, ICON_CORNER)
         val Circle = GlassShape(null, 2f)
+    }
+}
+
+/**
+ * Cuts moving pictures to [shape] without a clip: a clip to an iOS corner is a mask made on the CPU and uploaded for
+ * every frame. Here the GPU fills the shape and keeps the result, so nothing is drawn again while it only slides with its page.
+ */
+fun Modifier.cutTo(shape: GlassShape): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawOutline(shape.createOutline(size, layoutDirection, this), Color.Black)
+    drawIntoCanvas {
+        it.saveLayer(size.toRect(), Paint().apply { blendMode = BlendMode.SrcIn })
+        drawContent()
+        it.restore()
     }
 }
 

@@ -65,6 +65,7 @@ class IslandEngine private constructor(context: Context) {
         jobs = listOf(
             scope.launch { NotificationHub.entries.collect { recompute() } },
             scope.launch { MediaHub.state.collect { recompute() } },
+            scope.launch { pictureInPicture.collect { recompute() } },
             scope.launch { settings.collect { recompute() } },
             scope.launch { signals.batteryInfo.collect { recompute() } },
             scope.launch { signals.pluggedAt.collect { recompute() } },
@@ -126,6 +127,9 @@ class IslandEngine private constructor(context: Context) {
         recompute()
     }
 
+    /** App whose picture-in-picture window is on screen; only the accessibility service can see it. */
+    val pictureInPicture = MutableStateFlow<String?>(null)
+
     private fun chargingVisible(now: Long): Boolean {
         val plugged = signals.pluggedAt.value
         return plugged > 0 && now - plugged < CHARGING_MS && signals.batteryInfo.value.charging
@@ -148,7 +152,7 @@ class IslandEngine private constructor(context: Context) {
         NotificationHub.entries.value.forEach { e: NotifEntry -> IslandClassifier.classify(e)?.let { list.add(it) } }
 
         val media = MediaHub.state.value
-        if (media != null && (media.playing || (media.lastPlayingAt > 0 && now - media.lastPlayingAt < PAUSED_MUSIC_MS))) {
+        if (media != null && showsMedia(media.packageName, media.playing, media.lastPlayingAt, now, pictureInPicture.value)) {
             list.add(
                 IslandActivity(
                     id = "music:${media.packageName}",
@@ -201,6 +205,13 @@ class IslandEngine private constructor(context: Context) {
         const val RINGER_MS = 2200L
         const val CHARGING_MS = 6000L
         const val PAUSED_MUSIC_MS = 60_000L
+
+        /**
+         * A video in a picture-in-picture window is on screen already; its moving bars on the island only took time from it
+         * (up to 30 drawings a second, seen in a Netflix trace on a Turbo 5, 2026-12-28).
+         */
+        fun showsMedia(pkg: String, playing: Boolean, lastPlayingAt: Long, now: Long, pictureInPicture: String?): Boolean =
+            pkg != pictureInPicture && (playing || (lastPlayingAt > 0 && now - lastPlayingAt < PAUSED_MUSIC_MS))
 
         /** Earliest future moment the island must recompute; charging refreshes its watts every second. */
         fun nextDeadline(now: Long, peekExpiries: List<Long>, ringerAt: Long?, chargingVisible: Boolean, pluggedAt: Long, pausedMusicAt: Long?, demoUntil: Long): Long =

@@ -3,6 +3,7 @@ package com.shivam.glasslauncher.overlay
 import com.shivam.glasslauncher.overlay.island.IslandActivity
 import com.shivam.glasslauncher.overlay.island.IslandArbiter
 import com.shivam.glasslauncher.overlay.island.IslandContent
+import com.shivam.glasslauncher.overlay.island.IslandEngine
 import com.shivam.glasslauncher.overlay.island.IslandEvent
 import com.shivam.glasslauncher.overlay.island.IslandKind
 import com.shivam.glasslauncher.overlay.island.IslandReducer
@@ -32,6 +33,15 @@ class IslandStateTest {
     private fun slots(s: IslandState) = IslandArbiter.resolve(s.activities, dismissed = s.dismissed)
     private fun IslandSlots.mainKind() = primary?.kind
     private fun IslandSlots.splitKind() = secondary?.kind
+
+    @Test
+    fun aVideoInPictureInPictureStaysOffTheIslandAndOtherMusicStays() {
+        fun shows(pkg: String, pip: String?) = IslandEngine.showsMedia(pkg, playing = true, lastPlayingAt = 1, now = 2, pictureInPicture = pip)
+        assertFalse(shows("netflix", "netflix"))
+        assertTrue(shows("netflix", null))
+        assertTrue(shows("spotify", "maps"))
+        assertFalse("paused long ago", IslandEngine.showsMedia("spotify", false, 1, 1 + IslandEngine.PAUSED_MUSIC_MS, null))
+    }
 
     @Test
     fun callStartsWhileMusicPlaysThenMusicReturnsWhenItEnds() {

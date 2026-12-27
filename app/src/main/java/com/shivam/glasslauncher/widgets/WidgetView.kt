@@ -22,7 +22,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -30,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.shivam.glasslauncher.ui.glass.cutTo
 import com.shivam.glasslauncher.ui.glass.GlassButton
 import com.shivam.glasslauncher.ui.glass.GlassIcon
 import com.shivam.glasslauncher.ui.glass.GlassShape
@@ -80,7 +80,7 @@ fun WidgetFrame(
         role = if (onClick != null) androidx.compose.ui.semantics.Role.Button else null,
         kind = com.shivam.glasslauncher.ui.glass.SurfaceKind.Widget,
     ) {
-        if (behind != null) Box(Modifier.matchParentSize().clip(WidgetShape), content = behind)
+        if (behind != null) Box(Modifier.matchParentSize().cutTo(WidgetShape), content = behind)
         Box(Modifier.fillMaxSize().padding(padding), content = content)
     }
 }

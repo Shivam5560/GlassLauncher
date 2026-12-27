@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -634,9 +635,9 @@ fun Modifier.glassPressable(
         spring(dampingRatio = 1f, stiffness = 1200f), label = "rowHighlight",
     )
     return this
-        .clip(shape)
         .combinedClickable(interactions, indication = null, enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
-        .drawBehind { drawRect(content.copy(alpha = highlight.value)) }
+        // Only the light has the shape. Clipped to it, everything pressable had a mask made and uploaded for it in every frame.
+        .drawBehind { if (highlight.value > 0f) drawOutline(shape.createOutline(size, layoutDirection, this), content.copy(alpha = highlight.value)) }
 }
 
 /** A row of a glass context menu: text and a trailing glyph, no glass of its own. */

@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.shivam.glasslauncher.ui.glass.cutTo
 import com.shivam.glasslauncher.ui.glass.numbers
 import com.shivam.glasslauncher.ui.glass.GlassText
 import com.shivam.glasslauncher.ui.glass.GlassType
@@ -385,7 +385,7 @@ fun AlarmWidget(widgetSize: WidgetSize, modifier: Modifier = Modifier) {
         val left = alarm?.let { it.triggerTime - now } ?: Long.MAX_VALUE
         val rise = if (alarm == null) 0f else dawnProgress(left)
         // Edge to edge, clipped to the card: inside the padding the glow showed a square edge.
-        Canvas(Modifier.fillMaxSize().clip(WidgetShape)) {
+        Canvas(Modifier.fillMaxSize().cutTo(WidgetShape)) {
             val horizon = size.height * 0.8f
             val sunY = horizon + 18.dp.toPx() - rise * size.height * 0.45f
             val sun = Offset(size.width * (if (size.width > size.height * 1.5f) 0.78f else 0.5f), sunY)

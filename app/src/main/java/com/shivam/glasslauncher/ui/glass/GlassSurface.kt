@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -271,11 +272,28 @@ fun GlassSurface(
                 peak = if (t == null) 1f else GlassHdr.peak,
             )
         }
-        val still = if (shader != null) backdrop?.still else null
+        val still = backdrop?.still
         // Unscaled, the picture behind a smaller card ended before the card's right and bottom edges did.
         fun scaleHere() = windowScale.value.let { if (it < 0.05f || abs(it - 1f) < 0.02f) 1f else it }
         // Glass body: blurred, refracted backdrop.
-        if (still != null) Box(
+        if (still != null && shader == null) {
+            val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG) }
+            Box(
+                // Filled with the picture, not cut out of it: a clip to the shape is a mask made on the CPU and uploaded
+                // for every panel in every frame (five a frame in a swipe, Turbo 5 trace 2026-12-28); a fill is the GPU's.
+                Modifier.matchParentSize().graphicsLayer().drawBehind {
+                    paint.shader = still.shader(view, windowPos.value, scaleHere())
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    drawIntoCanvas {
+                        when (outline) {
+                            is androidx.compose.ui.graphics.Outline.Generic -> it.nativeCanvas.drawPath(outline.path.asAndroidPath(), paint)
+                            else -> outline.bounds.let { b -> val c = shape.radiusPx(size, this); it.nativeCanvas.drawRoundRect(b.left, b.top, b.right, b.bottom, c, c, paint) }
+                        }
+                    }
+                    still.dim().let { if (it > 0f) drawOutline(outline, Color.Black.copy(alpha = it)) }
+                },
+            )
+        } else if (still != null) Box(
             // A layer of its own: as the glass moves over the picture, its text is not drawn again.
             Modifier.matchParentSize().graphicsLayer().drawBehind {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@drawBehind

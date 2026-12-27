@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -161,7 +162,8 @@ private fun HourlyWave(data: WeatherData, fahrenheit: Boolean, modifier: Modifie
     val exact = hours.map { (if (fahrenheit) it.tempC * 9 / 5 + 32 else it.tempC).toFloat() }
     val hi = exact.indices.maxBy { exact[it] }
     val lo = exact.indices.minBy { exact[it] }
-    Canvas(modifier.fillMaxWidth()) {
+    // Drawn once and kept: sliding in with its page, the filled curve left Android three masks for every width it was seen at.
+    Canvas(modifier.fillMaxWidth().graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)) {
         val labelH = 14.dp.toPx()
         val top = labelH + 4.dp.toPx()
         val bottom = size.height - labelH - 2.dp.toPx()
