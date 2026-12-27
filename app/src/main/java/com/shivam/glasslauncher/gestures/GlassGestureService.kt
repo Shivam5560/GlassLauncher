@@ -521,14 +521,33 @@ class GlassGestureService : AccessibilityService() {
                 if (floatingBall(context, show = true)) {
                     // The ball sits half hidden at the edge: unannounced, the pause looks like Glass has crashed.
                     android.widget.Toast.makeText(context, "Gestures paused for this app. Use the floating button for Back and Home.", android.widget.Toast.LENGTH_LONG).show()
-                } else {
-                    try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
-                }
+                } else showButtonsUnlessWaiting(context)
             }
             pauseAdBlocking(context)
             if (service == null) return false
             GestureGuard.watchPaymentExit(context)
             return true
+        }
+
+        fun showSystemButtons(context: Context) {
+            try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
+        }
+
+        /**
+         * HyperOS 4 keeps its ball to itself, and its button bar has every open app built anew, on the way in and again on
+         * the way out. A shop waiting for the payment lost its checkout that way: the order was placed but still in the cart
+         * (Swiggy, 2026-12-27). So with an app waiting the buttons come only when asked for, from the notification.
+         */
+        private fun showButtonsUnlessWaiting(context: Context) {
+            val app = com.shivam.glasslauncher.GlassApp.from(context)
+            app.scope.launch {
+                val payment = app.settings.state.value?.gestures?.pauseForApps.orEmpty()
+                val canTell = app.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+                val waiting = canTell && withContext(Dispatchers.IO) { GestureGuard.isAppWaiting(app, payment) }
+                if (!GestureGuard.isPaused(app)) return@launch
+                if (waiting) android.widget.Toast.makeText(app, "Gestures paused for this payment. For Back and Home, pull down and tap \"Glass Gestures is paused\".", android.widget.Toast.LENGTH_LONG).show()
+                else showSystemButtons(app)
+            }
         }
 
         /**

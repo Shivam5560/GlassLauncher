@@ -98,7 +98,7 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Glass.Launcher"
             android:windowSoftInputMode="adjustNothing"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:configChanges="@integer/home_config_changes"
             tools:ignore="DiscouragedApi">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

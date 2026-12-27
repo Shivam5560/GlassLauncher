@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      What Home takes in its stride instead of being built anew: keyboard, keyboardHidden, navigation, orientation,
+      screenLayout, uiMode, screenSize, smallestScreenSize, density (0x1ff0), and 0x80000000, a changed system overlay.
+      The SDK has no name for the last one, and only takes it from a resource. HyperOS swaps such an overlay each time its
+      button bar comes or goes, which is twice per payment app: Home was destroyed and built twice on the way back.
+    -->
+    <integer name="home_config_changes">0x80001ff0</integer>
+</resources>

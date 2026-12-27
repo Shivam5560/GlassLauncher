@@ -117,19 +117,37 @@ object GestureGuard {
         PauseService.start(app)
         watch = app.scope.launch {
             val payment = app.settings.state.filterNotNull().first().gestures.pauseForApps
-            // ponytail: 2 s poll only while paused; a usage-events callback would need a bound service.
+            fun left(front: String?) = hasLeftPayment(app, front, payment)
+            // The app used before the payment, also with Home or Recents in between. Not the one that shows the OTP.
+            val cameFrom = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { resumedPackages(app, 10 * 60_000L).lastOrNull(::left).takeIf { it != android.provider.Telephony.Sms.getDefaultSmsPackage(app) } }.getOrNull()
+            }
+            // ponytail: polled, but only while paused; a usage-events callback would need a bound service.
             var away = 0
+            // The pause may begin before the payment app is up: until then the app in front is not one gone back to.
+            var opened = false
             while (isPaused(app)) {
-                delay(2_000)
+                delay(500)
                 val front = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { foregroundPackage(app) }
-                val launchable = front != null && app.packageManager.getLaunchIntentForPackage(front) != null
-                away = if (hasLeftPayment(front, launchable, payment, app.packageName)) away + 1 else 0
-                // Three looks in a row: a glance at Messages for the OTP must not switch the service on mid-payment.
-                if (away >= 3) GlassGestureService.resumeAfterPaymentApp(app)
+                if (front in payment) opened = true
+                away = if (left(front)) away + 1 else 0
+                if (away >= looksUntilOver(front, cameFrom.takeIf { opened })) GlassGestureService.resumeAfterPaymentApp(app)
             }
             PauseService.stop(app)
         }
     }
+
+    private fun hasLeftPayment(context: Context, front: String?, payment: Set<String>) =
+        hasLeftPayment(front, front != null && context.packageManager.getLaunchIntentForPackage(front) != null, payment, context.packageName)
+
+    /** Whether an app that opened the payment is waiting behind it. Blocking. */
+    fun isAppWaiting(context: Context, payment: Set<String>): Boolean = runCatching {
+        waitingApp(resumedPackages(context, 60 * 60_000L), context.packageName) { hasLeftPayment(context, it, payment) } != null
+    }.getOrDefault(false)
+
+    /** The app a payment was opened from; none if it was opened from Home ([self]). */
+    internal fun waitingApp(resumed: List<String>, self: String, isApp: (String) -> Boolean): String? =
+        resumed.lastOrNull { it == self || isApp(it) }?.takeIf { it != self }
 
     /**
      * Permission prompts, Play services, the UPI app chooser and the device-PIN screen come up over a
@@ -137,6 +155,12 @@ object GestureGuard {
      */
     internal fun hasLeftPayment(front: String?, launchable: Boolean, payment: Set<String>, self: String): Boolean =
         front != null && launchable && front !in payment && front != self && front != "com.android.settings"
+
+    /**
+     * Half-second looks in a row that make the payment over: one back in the app it started from, 4 s in any other,
+     * because a glance at Messages for the OTP must not switch the service on mid-payment.
+     */
+    internal fun looksUntilOver(front: String?, cameFrom: String?): Int = if (front != null && front == cameFrom) 1 else 8
 
     private fun prefs(context: Context) = context.getSharedPreferences("gesture_pause", Context.MODE_PRIVATE)
     fun isPaused(context: Context) = prefs(context).getBoolean("paused", false)
@@ -147,21 +171,27 @@ object GestureGuard {
     }
 
     /** The app most recently brought to front in the last [windowMs], from usage events. */
-    fun foregroundPackage(context: Context, windowMs: Long = 60_000): String? {
-        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return null
+    fun foregroundPackage(context: Context, windowMs: Long = 60_000): String? = resumedPackages(context, windowMs).lastOrNull()
+
+    private fun resumedPackages(context: Context, windowMs: Long): List<String> {
+        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
         val now = System.currentTimeMillis()
         val events = usm.queryEvents(now - windowMs, now)
         val e = UsageEvents.Event()
-        var last: String? = null
+        val resumed = mutableListOf<String>()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) last = e.packageName
+            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) resumed += e.packageName
         }
-        return last
+        return resumed
     }
 }
 
-/** Starting the process is all it is for: [GestureGuard.register] does the rest. */
+/** Starting the process is all it is for, [GestureGuard.register] does the rest; or the pause notification was tapped. */
 class WakeReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Unit
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == SHOW_BUTTONS && GestureGuard.isPaused(context)) GlassGestureService.showSystemButtons(context)
+    }
+
+    companion object { const val SHOW_BUTTONS = "com.shivam.glasslauncher.SHOW_BUTTONS" }
 }

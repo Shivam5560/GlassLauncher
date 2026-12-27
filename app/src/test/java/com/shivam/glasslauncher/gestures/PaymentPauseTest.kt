@@ -1,5 +1,6 @@
 package com.shivam.glasslauncher.gestures
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,4 +18,19 @@ class PaymentPauseTest {
     }
 
     @Test fun `another app is leaving it`() = assertTrue(left("com.whatsapp"))
+
+    @Test fun `an app waits only if the payment was opened from it`() {
+        val self = "com.shivam.glasslauncher"
+        fun waiting(vararg resumed: String) = GestureGuard.waitingApp(resumed.toList(), self) { it == "com.shop" }
+        assertEquals("com.shop", waiting(self, "com.shop", "com.phonepe.app"))
+        assertEquals("com.shop", waiting(self, "com.shop", "com.android.intentresolver", "com.phonepe.app"))
+        assertEquals(null, waiting("com.shop", self, "com.phonepe.app"))
+        assertEquals(null, waiting("com.phonepe.app"))
+    }
+
+    @Test fun `back where the payment started is over at once, a glance elsewhere is not`() {
+        assertEquals(1, GestureGuard.looksUntilOver("com.shop", cameFrom = "com.shop"))
+        assertEquals(8, GestureGuard.looksUntilOver("com.messages", cameFrom = "com.shop"))
+        assertEquals(8, GestureGuard.looksUntilOver(null, cameFrom = null))
+    }
 }
