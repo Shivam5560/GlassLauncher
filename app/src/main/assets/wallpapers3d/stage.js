@@ -1,4 +1,4 @@
-// One scene on one canvas. The app's moving picture and tools/wallpapers/render_3d.py (stills, clips) both draw through
+// One scene on one canvas. The app's moving picture and tools/wallpapers/render_3d.py (the stills) both draw through
 // this, so that all of them show the same thing. The scene rests on t = 9, o = 1, no tilt: that is the still picture.
 const REST=9,NONE=new THREE.Vector2();
 /** Seconds of the scene when the opening is [e] (0..1) done: it slows down and stops on the still. */

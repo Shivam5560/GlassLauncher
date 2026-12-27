@@ -13,8 +13,6 @@ data class Moving3d(
     val say: String,
     /** The colour shown first. */
     val preferred: Boolean,
-    /** Also there as video: an opening and an endless rest. */
-    val clips: Boolean,
 ) {
     val id = idOf(scene, tint)
 
@@ -29,9 +27,8 @@ data class Moving3d(
         fun parse(json: String): List<GlassWallpaper> {
             val designs = JSONObject(json).getJSONArray("designs")
             return (0 until designs.length()).map { designs.getJSONObject(it) }.flatMap { d ->
-                val clips = d.optJSONArray("clips")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
                 TINTS.map { tint ->
-                    val m = Moving3d(d.getString("scene"), tint, d.getString("say"), tint == d.getString("tint"), tint in clips)
+                    val m = Moving3d(d.getString("scene"), tint, d.getString("say"), tint == d.getString("tint"))
                     GlassWallpaper(m.id, d.getString("name"), CATEGORY, moving = m)
                 }
             }

@@ -63,26 +63,28 @@ picture serves light and dark mode; "Follow the day" and "Auto light/dark" are n
 - "Soft wallpaper blur" would lie on top; the studio offers to turn it off. "Wallpaper depth" pauses for these designs.
 - Below Android 13, without WebGL or after an error on the page: the still picture only.
 
-Two ways of playing it, to be compared on the phone (read each time Home comes to the front):
+The web view is given back 60 s after Home was left. The next time Home opens, the scene needs a moment to load and only
+glides to rest, without its entrance.
+
+Measured on the Turbo 5 (28 Dec 2026, Night island, whole phone's CPU; coming Home three times with twelve page swipes):
+
+| | Still | Live | Video |
+|---|---|---|---|
+| CPU | 25% | 36% | 31% |
+| Late frames | 0.25% | 0.45% | 0.27% |
+| 99% of frames within | 20 ms | 22 ms | 20 ms |
+| Extra memory | – | 175 MB, gone a minute after leaving Home | 34 MB |
+| At rest | 4% | 4–5%, no frames | 4–5%, no frames |
+
+Live stayed: as smooth to the eye, leans with the phone, and every colour works without 3 MB of clips each. "Keep it moving"
+costs 34% CPU for as long as Home is looked at (video: 27%), which is why it is off.
 
 ```sh
-adb shell settings put global glass_wall3d live    # three.js in a web view (what happens without the setting)
-adb shell settings put global glass_wall3d video   # clips; so far Night island in Blue, all others stay live
-adb shell settings put global glass_wall3d off     # still picture
-adb shell settings delete global glass_wall3d
+python3 tools/wallpapers/render_3d.py    # all stills and index.json
 ```
 
-Live gives its web view back 60 s after Home was left. The next time Home opens, the scene needs a moment to load and only
-glides to rest, without its entrance. The clips always play the entrance, but can't lean with the phone.
-
-```sh
-python3 tools/wallpapers/render_3d.py                    # all stills and index.json
-python3 tools/wallpapers/render_3d.py --clips isle Blue  # opening (4 s) and endless loop (39 s, one round of the boat)
-```
-
-Needs Google Chrome, Pillow and, for clips, ffmpeg with libx265. The same scenes and the same page code
-(`assets/wallpapers3d/scenes.js`, `stage.js`) draw the stills, the clips and the live picture. In the loop every speed is
-rounded to one that fits; the clouds stand still there. three.js is r160 (MIT licence, in the file).
+Needs Google Chrome and Pillow. The same scenes and the same page code (`assets/wallpapers3d/scenes.js`, `stage.js`) draw the
+stills and the live picture. three.js is r160 (MIT licence, in the file).
 
 ## Validation commands
 

@@ -615,7 +615,7 @@ fun LauncherScreen(
         CompositionLocalProvider(LocalIconRenderer provides vm.icons, LocalIconGeneration provides generation, LocalWidgetEnv provides widgetEnv) {
             WidgetHostLifecycle()
             // Not while something of Home's own covers the wallpaper: an overlay, the Today view or the App Library.
-            if (moving != null) MovingWallpaper(moving) {
+            if (moving != null) MovingWallpaper(moving, swiping = { pagerState.isScrollInProgress }) {
                 val page = ringState.value.of(pagerState.currentPage)
                 ui.overlayOpen || widgetUi.open || (page !in TODAY_PAGES until homeCountState.value + TODAY_PAGES && !pagerState.isScrollInProgress)
             }

@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><body><script src="three.min.js"></script><script src="scenes.js"></script><script src="stage.js"></script><script>
 // Opened by render_3d.py in headless Chrome: draws what the server asks for and posts the pictures back.
-const post=(p,b)=>fetch(p,{method:'POST',body:b}),png=c=>c.toDataURL();// Chrome runs out of room for blobs after some 500 frames.
+const post=(p,b)=>fetch(p,{method:'POST',body:b}),png=c=>c.toDataURL();
 const open_=(d,colours,exposure,w,h,full)=>{const c=document.createElement('canvas'),s=stage(c,d,colours,exposure,full);s.size(w,h);return{...s,c,end(){s.ren.dispose();s.ren.forceContextLoss()}}};
 // As bright as white labels allow: contrast 4.5 against the brightest tenth of the places where Home has text.
 const measure=(d,colours,full)=>{const W=200,H=Math.round(W*full[1]/full[0]),s=open_(d,colours,1,W,H,full),gl=s.ren.getContext(),px=new Uint8Array(W*H*4),lin=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4;
@@ -12,7 +12,5 @@ const measure=(d,colours,full)=>{const W=200,H=Math.round(W*full[1]/full[0]),s=o
   if(job.stills)for(const d of SCENES){const found={};
     for(const[tint,colours]of Object.entries(job.tints)){const m=found[tint]=measure(d,colours,full),s=open_(d,colours,m.exposure,full[0]*2,full[1]*2,full);s.draw(REST,1);await post(`still?id=${d.id}${tint.toLowerCase()}`,png(s.c));s.end()}
     await post('design',JSON.stringify({scene:d.id,name:d.name,say:d.say,tint:d.tint,found}))}
-  for(const v of job.clips||[]){const d=SCENES.find(x=>x.id===v.scene),s=open_(d,job.tints[v.tint],v.exposure,full[0],full[1],full);
-    for(let i=0;i<v.frames;i++){const e=(i+1)/v.frames;v.loop?s.draw(REST+i/v.fps,1):s.draw(restful(e),placed(e));await post('frame',png(s.c))}s.end();await post('clip','')}
   await post('done','')}catch(x){await post('error',String(x.stack||x))}})();
 </script>

@@ -25,12 +25,7 @@ class Moving3dTest {
             assertTrue("Asset budget exceeded: $file", file.length() < 400_000)
             assertEquals("WEBP", String(file.inputStream().use { it.readNBytes(12) }, 8, 4))
         }
-        for (w in all.filter { it.moving!!.clips }) for (clip in listOf("open", "loop")) {
-            val file = File(dir, "${w.id}_$clip.mp4")
-            assertTrue("$file", file.length() in 10_000..3_000_000)
-            assertEquals("ftyp", String(file.inputStream().use { it.readNBytes(8) }, 4, 4))
-        }
-        assertTrue(dir.listFiles()!!.sumOf { it.length() } < 7_000_000)
+        assertTrue(dir.listFiles()!!.sumOf { it.length() } < 4_000_000)
     }
 
     @Test fun thePageHasEverythingItAsksFor() {

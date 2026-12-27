@@ -8,20 +8,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.ColorMatrixColorFilter
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.SurfaceTexture
-import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.Log
-import android.view.Surface
-import android.view.TextureView
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
@@ -88,7 +82,7 @@ internal fun rememberMovingPicture(snapshot: WallpaperSource.Snapshot, blurred: 
 }
 
 @Composable
-internal fun MovingWallpaper(picture: MovingPicture, covered: () -> Boolean) {
+internal fun MovingWallpaper(picture: MovingPicture, swiping: () -> Boolean, covered: () -> Boolean) {
     val activity = androidx.activity.compose.LocalActivity.current ?: return
     val keep = GlassApp.from(activity).polish.settings.state.collectAsState().value?.wallpaperKeepMoving == true
     val view = LocalView.current
@@ -119,6 +113,8 @@ internal fun MovingWallpaper(picture: MovingPicture, covered: () -> Boolean) {
     LaunchedEffect(host, keep) { host.keep = keep }
     val under by rememberUpdatedState(covered)
     LaunchedEffect(host) { snapshotFlow { under() }.collect { host.covered = it } }
+    val swipe by rememberUpdatedState(swiping)
+    LaunchedEffect(host) { snapshotFlow { swipe() }.collect { host.swiping = it } }
     // The sensor is only on while a live scene moves.
     val tilt = rememberDeviceTilt(host.leaning)
     LaunchedEffect(host) { snapshotFlow { tilt.value }.collect { host.lean(it.x, it.y) } }
@@ -135,25 +131,13 @@ internal enum class Motion {
 
 /**
  * [allowed]: animations are on and the battery saver is off. [opened]: the movement that belongs to coming Home is over;
- * only [keep] goes on after it, and that also stops under a panel that has the [focused] window (notifications, controls).
+ * only [keep] goes on after it, and that also stops under a panel that has the window focus (notifications, controls) and while a page is
+ * swiped: with both, one frame in nine of the swipe came late.
  */
 internal fun motionOf(allowed: Boolean, front: Boolean, covered: Boolean, focused: Boolean, opened: Boolean, keep: Boolean): Motion = when {
     !allowed || (opened && !keep) -> Motion.Off
     !front || covered || (opened && !focused) -> Motion.Hold
     else -> Motion.Run
-}
-
-/** How the scene is played: drawn by three.js in a web view, or a video of it. */
-internal enum class Way { Live, Video, Off }
-
-/**
- * To compare the two on a phone: `adb shell settings put global glass_wall3d live|video|off` (`settings delete global
- * glass_wall3d`: as before). Read each time Home comes to the front. Without clips a scene is always live.
- */
-internal fun wayOf(setting: String?, clips: Boolean): Way = when {
-    setting == "off" -> Way.Off
-    setting == "video" && clips -> Way.Video
-    else -> Way.Live
 }
 
 /** Owns the window behind Home and what plays in it. Main thread only. */
@@ -170,6 +154,8 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
         }
     var focused = false
         set(v) { if (field != v) { field = v; update() } }
+    var swiping = false
+        set(v) { if (field != v) { field = v; update() } }
     var covered = false
         set(v) { if (field != v) { field = v; update() } }
     var keep = false
@@ -182,7 +168,6 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
     private val power = activity.getSystemService(PowerManager::class.java)
     private val saver = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = update() }
 
-    private var way = Way.Live
     /** Home has been off the screen: what comes next is an arrival. */
     private var away = true
     private var cameAt = 0L
@@ -191,7 +176,7 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
     private var lost = false
 
     private var root: FrameLayout? = null
-    private var player: MovingPlayer? = null
+    private var player: WebPlayer? = null
     private var ready = false
     /** Counts the players: a word from one that is closed already is not for the next. */
     private var turn = 0
@@ -204,9 +189,6 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
     private fun came() {
         away = false; opened = false; lost = false
         cameAt = SystemClock.uptimeMillis()
-        val now = wayOf(Settings.Global.getString(activity.contentResolver, "glass_wall3d"), picture.scene.clips)
-        if (now != way) close()
-        way = now
     }
 
     /** Home is off the screen. The next arrival begins with the still, and with the scene's first frame soon after. */
@@ -223,8 +205,8 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
     }
 
     private fun update() {
-        val allowed = way != Way.Off && !broken && !lost && power?.isPowerSaveMode != true && !reducedMotion(activity)
-        when (motionOf(allowed, front, covered, focused, opened, keep)) {
+        val allowed = !broken && !lost && power?.isPowerSaveMode != true && !reducedMotion(activity)
+        when (motionOf(allowed, front, covered, focused && !swiping, opened, keep)) {
             Motion.Run -> run()
             Motion.Hold -> hold()
             Motion.Off -> { hold(); hide(300) }
@@ -237,7 +219,7 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
         if (p == null) {
             // Building a web view takes longer than a frame: not while Home is still arriving.
             main.removeCallbacks(make)
-            main.postDelayed(make, if (way == Way.Live) 600 else 50)
+            main.postDelayed(make, 600)
         } else if (ready) {
             if (!shown) {
                 shown = true
@@ -247,7 +229,7 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
                 val late = SystemClock.uptimeMillis() - cameAt > LATE_MS
                 p.show(if (opened) null else late, keep) { if (shown && player === p) p.view.animate().alpha(1f).setDuration(250) }
             } else p.run(keep)
-            if (way == Way.Live && !leaning) { leaningSince = SystemClock.uptimeMillis(); leaning = true }
+            if (!leaning) { leaningSince = SystemClock.uptimeMillis(); leaning = true }
         }
     }
 
@@ -267,7 +249,7 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
     }
 
     private fun create() {
-        val events = object : MovingPlayer.Events {
+        val events = object : WebPlayer.Events {
             private val mine = turn
             override fun ready() { if (mine == turn) { ready = true; update() } }
             override fun rest() { if (mine == turn) { opened = true; update() } }
@@ -277,7 +259,7 @@ private class MovingHost(private val activity: Activity, private val picture: Mo
         val (w, h) = activity.resources.displayMetrics.let { wallpaperOutputSize(it.widthPixels, it.heightPixels) }
         val part = shownPart(picture.edit, FULL_W, FULL_H, w, h, screen.width(), screen.height())
         try {
-            val p = if (way == Way.Live) WebPlayer(activity, picture.scene, part, screen.width() / 2, screen.height() / 2, events) else ClipPlayer(activity, picture.scene, part, events)
+            val p = WebPlayer(activity, picture.scene, part, screen.width() / 2, screen.height() / 2, events)
             player = p
             p.view.alpha = FAINT
             if (picture.edit.dim != 0f || picture.edit.warmth != 0f) p.view.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = ColorMatrixColorFilter(picture.edit.colorMatrix()) })
@@ -336,7 +318,13 @@ private fun behindHome(activity: Activity) = WindowManager.LayoutParams(
 
 private const val TAG = "GlassMoving"
 
-private abstract class MovingPlayer {
+/** An address that can't exist on the internet; every request to it is answered from the app's own files. */
+private const val HOST = "moving.invalid"
+private val FILE = Regex("/[a-z0-9.]+\\.(html|js|json)")
+
+/** The three.js scene itself. The page gets the app's own files and nothing else: no network, no files of the phone, no way into Glass. */
+@SuppressLint("SetJavaScriptEnabled")
+private class WebPlayer(context: Context, scene: Moving3d, part: FloatArray, w: Int, h: Int, private val events: Events) {
     interface Events {
         fun ready()
         /** The opening is over, the still picture is on the screen. */
@@ -344,26 +332,8 @@ private abstract class MovingPlayer {
         fun failed(forGood: Boolean)
     }
 
-    abstract val view: View
-    /** Starts with the opening ([late]: without its entrance; null: from the still) and calls [then] once there is a frame to see. */
-    abstract fun show(late: Boolean?, keep: Boolean, then: () -> Unit)
-    abstract fun run(keep: Boolean)
-    /** Not a frame and not a timer until the next [run]. */
-    abstract fun halt()
-    open fun sleep() = Unit
-    open fun lean(x: Float, y: Float) = Unit
-    abstract fun close()
-}
-
-/** An address that can't exist on the internet; every request to it is answered from the app's own files. */
-private const val HOST = "moving.invalid"
-private val FILE = Regex("/[a-z0-9.]+\\.(html|js|json)")
-
-/** The three.js scene itself. The page gets the app's own files and nothing else: no network, no files of the phone, no way into Glass. */
-@SuppressLint("SetJavaScriptEnabled")
-private class WebPlayer(context: Context, scene: Moving3d, part: FloatArray, w: Int, h: Int, private val events: Events) : MovingPlayer() {
     private val web = WebView(context)
-    override val view: View get() = web
+    val view: View get() = web
 
     init {
         OpenWebViews.add(web)
@@ -406,100 +376,18 @@ private class WebPlayer(context: Context, scene: Moving3d, part: FloatArray, w: 
         web.loadUrl("https://$HOST/index.html#scene=${scene.scene}&tint=${scene.tint}&crop=${part.joinToString(",")}&size=$w,$h")
     }
 
-    override fun show(late: Boolean?, keep: Boolean, then: () -> Unit) {
+    /** Starts with the opening ([late]: without its entrance; null: from the still) and calls [then] once there is a frame to see. */
+    fun show(late: Boolean?, keep: Boolean, then: () -> Unit) {
         web.onResume()
         web.evaluateJavascript((if (late == null) "" else "arrive($late);") + "run($keep)") {
             web.postVisualStateCallback(0, object : WebView.VisualStateCallback() { override fun onComplete(requestId: Long) = then() })
         }
     }
 
-    override fun run(keep: Boolean) = web.evaluateJavascript("run($keep)", null)
-    override fun halt() = web.evaluateJavascript("halt()", null)
-    override fun sleep() = web.onPause()
-    override fun lean(x: Float, y: Float) = web.evaluateJavascript("lean($x,$y)", null)
-    override fun close() = OpenWebViews.close(web)
-}
-
-/** Videos of the scene: the opening, and an endless one that begins and ends where the opening does. */
-private class ClipPlayer(private val context: Context, private val scene: Moving3d, private val part: FloatArray, private val events: Events) : MovingPlayer() {
-    override val view = FrameLayout(context)
-    private val opening = Clip("open") { atRest = true; events.rest() }
-    private var endless: Clip? = null
-    private var atRest = false
-
-    init { view.post { events.ready() } }
-
-    override fun show(late: Boolean?, keep: Boolean, then: () -> Unit) {
-        if (late != null) {
-            atRest = false
-            endless?.let { it.halt(); it.view.alpha = 0f }
-            opening.rewind()
-            opening.onFrame = then
-        } else then()
-        run(keep)
-    }
-
-    override fun run(keep: Boolean) {
-        // Made in good time: it takes over in the frame in which the opening ends.
-        if (keep && endless == null) endless = Clip("loop", loops = true) { }.also { it.view.alpha = 0f }
-        if (!atRest) opening.run() else if (keep) endless?.let { e ->
-            if (e.view.alpha < 1f) { e.view.alpha = HIDDEN; e.onFrame = { e.view.alpha = 1f } }
-            e.run()
-        }
-    }
-
-    override fun halt() { opening.halt(); endless?.halt() }
-    override fun close() { opening.close(); endless?.close() }
-
-    private inner class Clip(name: String, loops: Boolean = false, private val onEnd: () -> Unit) : TextureView.SurfaceTextureListener {
-        val view = TextureView(context)
-        /** Called once, with the next frame. */
-        var onFrame: (() -> Unit)? = null
-        private val media = MediaPlayer()
-        private var prepared = false
-        private var surface: Surface? = null
-        private var running = false
-
-        init {
-            view.isOpaque = true
-            view.surfaceTextureListener = this
-            this@ClipPlayer.view.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            context.assets.openFd("${Moving3d.DIR}/${scene.id}_$name.mp4").use { media.setDataSource(it) }
-            media.isLooping = loops
-            media.setOnPreparedListener { prepared = true; go() }
-            media.setOnCompletionListener { running = false; onEnd() }
-            media.setOnErrorListener { _, what, extra -> Log.w(TAG, "Clip $name: $what $extra"); events.failed(forGood = false); true }
-            media.prepareAsync()
-        }
-
-        fun run() { running = true; go() }
-        fun halt() { running = false; if (prepared && media.isPlaying) media.pause() }
-        fun rewind() { if (prepared) media.seekTo(0, MediaPlayer.SEEK_CLOSEST_SYNC) }
-        fun close() { prepared = false; view.surfaceTextureListener = null; media.release(); surface?.release() }
-        private fun go() { if (running && prepared && surface != null && !media.isPlaying) media.start() }
-
-        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-            surface = Surface(texture)
-            media.setSurface(surface)
-            onSurfaceTextureSizeChanged(texture, width, height)
-            go()
-        }
-
-        /** The clip shows the whole picture; Home may show a part of it. */
-        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = view.setTransform(Matrix().apply {
-            setTranslate(-part[0] * width, -part[1] * height)
-            postScale(1f / part[2], 1f / part[3])
-        })
-
-        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) { if (running) onFrame?.let { onFrame = null; it() } }
-
-        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-            if (prepared) media.setSurface(null)
-            surface?.release()
-            surface = null
-            return true
-        }
-    }
-
-    private companion object { const val HIDDEN = 0.01f }
+    fun run(keep: Boolean) = web.evaluateJavascript("run($keep)", null)
+    /** Not a frame and not a timer until the next [run]. */
+    fun halt() = web.evaluateJavascript("halt()", null)
+    fun sleep() = web.onPause()
+    fun lean(x: Float, y: Float) = web.evaluateJavascript("lean($x,$y)", null)
+    fun close() = OpenWebViews.close(web)
 }

@@ -18,7 +18,7 @@ class MovingWallpaperTest {
         assertEquals(Motion.Run, motion(opened = true, keep = true))
         assertEquals("another app, the settings, the screen is off", Motion.Hold, motion(opened = true, keep = true, front = false))
         assertEquals("the drawer, Today", Motion.Hold, motion(opened = true, keep = true, covered = true))
-        assertEquals("notifications, controls", Motion.Hold, motion(opened = true, keep = true, focused = false))
+        assertEquals("notifications, controls, a page on its way", Motion.Hold, motion(opened = true, keep = true, focused = false))
     }
 
     @Test fun batterySaverAndAnimationsOffAlwaysWin() {
@@ -31,12 +31,5 @@ class MovingWallpaperTest {
             assert(motion(front = false, opened = opened, keep = keep) != Motion.Run)
             assert(motion(covered = true, opened = opened, keep = keep) != Motion.Run)
         }
-    }
-
-    @Test fun wayIsChosenOverAdb() {
-        assertEquals(Way.Live, wayOf(null, clips = true))
-        assertEquals(Way.Video, wayOf("video", clips = true))
-        assertEquals("no clips of this one", Way.Live, wayOf("video", clips = false))
-        assertEquals(Way.Off, wayOf("off", clips = true))
     }
 }
