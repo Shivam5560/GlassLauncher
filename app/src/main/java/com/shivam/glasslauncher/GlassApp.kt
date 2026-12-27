@@ -42,6 +42,7 @@ class GlassApp : Application() {
         wallpaper.start()
         polish.start()
         com.shivam.glasslauncher.gestures.GestureGuard.register(this)
+        com.shivam.glasslauncher.overlay.NativeIsland.keepOff(this)
         androidx.core.content.ContextCompat.registerReceiver(this, object : android.content.BroadcastReceiver() {
             override fun onReceive(context: Context, intent: android.content.Intent) = icons.checkDay()
         }, android.content.IntentFilter().apply {

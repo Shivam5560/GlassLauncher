@@ -89,6 +89,9 @@ class IslandWindow(
 
     fun show() {
         window.show()
+        // With the pill's own window, not at the first activity: made later, HyperOS once refused it and the pill took no touches.
+        updateHitWindow(Rect(0f, 0f, 1f, 1f), 0f)
+        updateHitWindow(null, 0f)
         render()
     }
 
@@ -133,16 +136,18 @@ class IslandWindow(
     /** Keeps the island (and its touch target) above a panel opened after it, as on iOS. */
     fun raise() {
         window.raise()
-        hit?.let { v -> try { wm.removeViewImmediate(v); wm.addView(v, v.layoutParams) } catch (_: Exception) { } }
+        hit?.let { v -> try { wm.removeViewImmediate(v); wm.addView(v, v.layoutParams) } catch (e: Exception) { android.util.Log.w("GlassOverlay", "island touch raise failed", e) } }
     }
 
     private fun presentation(): IslandPresentation {
         if (hiddenReason != null) return IslandPresentation.Hidden
-        if (!settings.showsGlass) return IslandPresentation.Hidden
+        if (!settings.enabled) return IslandPresentation.Hidden
         val p = slots().primary
         if (p == null) {
             return if ((settings.showIdlePill && cutout != null) || calibrating) IslandPresentation.Idle else IslandPresentation.Hidden
         }
+        // A code has nothing to open on a locked phone, nor once it is copied.
+        if (p.kind == IslandKind.Code && (locked || (p.content as? IslandContent.Code)?.copied == true)) return IslandPresentation.Compact
         if (p.id == expandedId) return IslandPresentation.Expanded
         if (p.kind.autoExpand && p.id !in collapsedIds) return IslandPresentation.Expanded
         return IslandPresentation.Compact
@@ -170,6 +175,7 @@ class IslandWindow(
             // plug-in whatever support_dynamic_island says; ours sits above it and must cover it whole.
             IslandKind.Charging -> h * 6.5f
             IslandKind.Ringer -> h * 4.2f
+            IslandKind.Code -> h * 5.4f
             else -> h * 4.6f
         }
         val margin = dp(10f)
@@ -177,11 +183,8 @@ class IslandWindow(
         val pill = when (pres) {
             IslandPresentation.Expanded -> {
                 val w = min(screenW - 2 * margin, dp(427f))
-                val cameraBand = IslandGeometry.contentTop(c?.safeBottom?.div(density), (cy - h / 2f) / density, h / density)
-                val peek = primary?.content as? IslandContent.Peek
-                val eh = if (peek != null) dp(IslandGeometry.peekHeight(cameraBand, context.resources.configuration.fontScale, IslandText.orFallback(peek.title, peek.appLabel), IslandText.clean(peek.text)))
-                    // The music card is laid out to the iPhone's measurements, which do not stretch.
-                    else max(dp(expandedHeight(primary?.kind)) * if (primary?.kind == IslandKind.Music) 1f else s.scale.coerceIn(0.85f, 1.3f), dp(cameraBand + contentBelowCamera(primary?.kind)))
+                val textTop = IslandGeometry.textTop(c?.let { (it.centerY + it.height / 2f) / density }, (cy - h / 2f) / density)
+                val eh = primary?.let { dp(IslandGeometry.openHeight(it.content, textTop, context.resources.configuration.fontScale, buttonRow(it))) } ?: h
                 val left = (cx - w / 2f).coerceIn(margin, screenW - margin - w)
                 Rect(left, cy - h / 2f, left + w, cy - h / 2f + eh)
             }
@@ -225,7 +228,7 @@ class IslandWindow(
             window.update()
         }
         window.setVisible(visible || frame.presentation != IslandPresentation.Hidden)
-        val camera = c?.let { Rect(it.centerX - it.width / 2f, it.centerY - it.height / 2f, it.centerX + it.width / 2f, it.safeBottom) }
+        val camera = c?.let { Rect(it.centerX - it.width / 2f, it.centerY - it.height / 2f, it.centerX + it.width / 2f, it.centerY + it.height / 2f) }
         frame = IslandFrame(pres, ui.copy(slots = slots), pill, bubble, h, camera)
         if (!visible) main.postDelayed({ if (presentation() == IslandPresentation.Hidden) window.setVisible(false) }, 400)
 
@@ -261,7 +264,8 @@ class IslandWindow(
                 if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) { downX = e.rawX; downY = e.rawY }
                 if (e.actionMasked == android.view.MotionEvent.ACTION_UP &&
                     (kotlin.math.abs(e.rawX - downX) > far || downY - e.rawY > far * 0.6f)) {
-                    onSwipeAway()
+                    val dx = e.rawX - downX
+                    onSwipe(if (downY - e.rawY > kotlin.math.abs(dx)) 0 else if (dx > 0) 1 else -1)
                     return@setOnTouchListener true
                 }
                 detector.onTouchEvent(e)
@@ -276,7 +280,7 @@ class IslandWindow(
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 title = "GlassIslandHit"
             }
-            try { wm.addView(view, lp) } catch (_: Exception) { return }
+            try { wm.addView(view, lp) } catch (e: Exception) { android.util.Log.w("GlassOverlay", "island touch window failed", e); return }
             hit = view
         }
         v.visibility = android.view.View.VISIBLE
@@ -284,7 +288,7 @@ class IslandWindow(
         val x = r.left.toInt(); val y = r.top.toInt(); val w = r.width.toInt().coerceAtLeast(1); val h = r.height.toInt().coerceAtLeast(1)
         if (lp.x != x || lp.y != y || lp.width != w || lp.height != h) {
             lp.x = x; lp.y = y; lp.width = w; lp.height = h
-            try { wm.updateViewLayout(v, lp) } catch (_: Exception) { }
+            try { wm.updateViewLayout(v, lp) } catch (e: Exception) { android.util.Log.w("GlassOverlay", "island touch layout failed", e) }
         }
     }
 
@@ -300,23 +304,10 @@ class IslandWindow(
         window.update()
     }
 
-    /** Content under the camera band: calls and clocks need their row (40 dp) plus a 48 dp button row. */
-    private fun contentBelowCamera(kind: IslandKind?): Float = when (kind) {
-        IslandKind.IncomingCall, IslandKind.OngoingCall, IslandKind.Timer, IslandKind.Stopwatch -> 122f
-        else -> 80f
-    }
-
-    private fun expandedHeight(kind: IslandKind?): Float = when (kind) {
-        IslandKind.Music -> 234f
-        IslandKind.IncomingCall, IslandKind.OngoingCall -> 128f
-        IslandKind.Peek -> 96f
-        IslandKind.Charging -> 104f
-        IslandKind.Navigation -> 108f
-        IslandKind.Trip -> 124f
-        IslandKind.Progress -> 96f
-        IslandKind.Timer, IslandKind.Stopwatch -> 96f
-        IslandKind.Ringer -> 64f
-        null -> 64f
+    /** Buttons whose words Glass doesn't know (another language) stay words, in a row of their own. */
+    private fun buttonRow(a: IslandActivity): Boolean {
+        val actions = NotificationHub.entries.value.firstOrNull { it.key == a.notificationKey }?.actions.orEmpty()
+        return actions.isNotEmpty() && roundButtons(actions).isEmpty()
     }
 
     private fun collapse() {
@@ -342,6 +333,12 @@ class IslandWindow(
             engine.dismiss(a.id)
             return
         }
+        // The drop trades places with the pill, unless a short alert has the pill.
+        if (secondary && s.primary?.kind?.transient == false) {
+            promotedId = null
+            engine.bringForward(a.id)
+            return
+        }
         if (a.kind.tapOpens(expanded = !secondary && presentation() == IslandPresentation.Expanded)) openSource(a) else expand(a, secondary)
     }
 
@@ -364,15 +361,18 @@ class IslandWindow(
 
     override fun onTapOutside() { if (presentation() == IslandPresentation.Expanded) collapse() }
 
-    override fun onSwipeAway() {
-        val a = slots().primary ?: return
+    override fun onSwipe(sideways: Int) {
+        val s = slots()
+        val a = s.primary ?: return
         haptic()
         // iOS 27: swiping an expanded activity collapses it; on the compact pill it dismisses.
         if (presentation() == IslandPresentation.Expanded) {
             collapse()
             return
         }
-        engine.dismiss(a.id)
+        // As on iOS: sideways goes round the live activities, up puts one away. With one, both do.
+        val other = if (sideways == 0) null else if (sideways < 0) ui.slots.next else ui.slots.previous
+        if (other != null) engine.bringForward(other) else engine.dismiss(a.id)
     }
 
     private fun openSource(a: IslandActivity) {
@@ -380,6 +380,7 @@ class IslandWindow(
             a.kind == IslandKind.Music -> MediaHub.openPlayer(context)
             a.notificationKey != null -> NotificationHub.open(context, a.notificationKey)
             a.kind == IslandKind.Charging -> start(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+            a.kind == IslandKind.Earbuds -> start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             a.kind == IslandKind.Ringer -> start(Intent(Settings.ACTION_SOUND_SETTINGS))
             else -> false
         }

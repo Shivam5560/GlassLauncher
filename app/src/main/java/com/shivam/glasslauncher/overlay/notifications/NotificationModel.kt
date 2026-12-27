@@ -51,6 +51,12 @@ data class NotifEntry(
     /** Set for messages: each chat is its own card on iOS instead of joining the app's pile. */
     val conversation: String? = null,
     val artwork: NotifArtwork = NotifArtwork.None,
+    /** Android 16: the app asked for a live update, so it has a place on the island whatever it is about. */
+    val isLiveUpdate: Boolean = false,
+    /** Where the stops of a live update's track are, 0..1. */
+    val steps: List<Float> = emptyList(),
+    /** Notification.color, 0 for none. */
+    val accent: Int = 0,
 ) {
     /** What it stacks with: its chat, or everything else from the app. */
     val stackId: String get() = conversation?.let { "$packageName|$it" } ?: packageName

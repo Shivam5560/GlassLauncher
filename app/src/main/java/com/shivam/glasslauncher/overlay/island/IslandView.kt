@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,7 +102,8 @@ data class IslandFrame(
 interface IslandCallbacks {
     fun onTap(secondary: Boolean)
     fun onLongPress(secondary: Boolean)
-    fun onSwipeAway()
+    /** [sideways]: -1 left, 1 right, 0 up. */
+    fun onSwipe(sideways: Int)
     fun onTapOutside()
 }
 
@@ -200,7 +203,7 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
                         onDragStart = { drag = 0f; dy = 0f },
                         onDragEnd = {
                             val far = 56.dp.toPx()
-                            if (abs(drag) > far || dy < -far * 0.6f) callbacks.onSwipeAway()
+                            if (dy < -far * 0.6f && -dy > abs(drag)) callbacks.onSwipe(0) else if (abs(drag) > far) callbacks.onSwipe(if (drag > 0) 1 else -1)
                             drag = 0f
                         },
                         onDragCancel = { drag = 0f },
@@ -217,9 +220,11 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
                 }
                 if (expand > 0.02f) {
                     // Reserve the physical cutout even when the user offsets or scales the pill.
-                    val contentTop = IslandGeometry.contentTop(frame.camera?.bottom?.div(density.density), top / density.density, frame.compactHeight / density.density).dp
-                    val inset = if (primary.kind == IslandKind.Music) Modifier else Modifier.padding(start = 18.dp, end = 18.dp, top = contentTop, bottom = 14.dp)
-                    Box(Modifier.fillMaxSize().alpha(expand).then(inset)) { ExpandedContent(primary, frame.ui) }
+                    val textTop = IslandGeometry.textTop(frame.camera?.bottom?.div(density.density), frame.pill.top / density.density).dp
+                    val inset = if (primary.kind == IslandKind.Music) Modifier else Modifier.padding(horizontal = 20.dp)
+                    // Laid out at its full size while the pill grows, so nothing is measured anew in every frame.
+                    val full = with(density) { Modifier.wrapContentSize(Alignment.TopCenter, unbounded = true).requiredSize(frame.pill.width.toDp(), frame.pill.height.toDp()) }
+                    Box(Modifier.alpha(expand).then(if (expanded) full else Modifier.fillMaxSize()).then(inset)) { ExpandedContent(primary, frame.ui, textTop) }
                 }
             }
             if (frame.ui.cameraInUse || frame.ui.micInUse) PrivacyDots(frame.ui, frame.compactHeight, expand)
@@ -278,7 +283,11 @@ private fun Leading(a: IslandActivity, ui: IslandUi, size: Dp) {
         is IslandContent.Progress -> GlassIcon(if (c.upload) OverlayIcons.ArrowUp else OverlayIcons.ArrowDown, size = size * 0.85f, tint = Blue)
         is IslandContent.Trip -> a.sourcePackage?.let { OverlayAppIcon(it, size) }
         is IslandContent.Peek -> a.sourcePackage?.let { OverlayAppIcon(it, size) } ?: GlassIcon(GlassIcons.Bell, size = size)
-        is IslandContent.Ringer -> GlassIcon(ringerIcon(c.mode), size = size * 0.85f, tint = if (c.mode == RingerMode.Normal) Color.White else GlassColors.Red)
+        is IslandContent.Ringer -> SwingingBell(size, ringerIcon(c.mode), quiet = c.mode != RingerMode.Normal)
+        is IslandContent.Code -> if (c.copied) GlassIcon(GlassIcons.Check, size = size, tint = Green) else GlassIcon(if (c.code.isEmpty()) GlassIcons.Lock else OverlayIcons.Key, size = size * 0.9f, tint = if (c.code.isEmpty()) CardGrey else Blue)
+        is IslandContent.Earbuds -> GlassIcon(OverlayIcons.Earbuds, size = size)
+        is IslandContent.Live -> if (c.card.job == com.shivam.glasslauncher.overlay.notifications.Job.Recording) Dot(GlassColors.Red, Modifier.padding(2.dp), size * 0.55f)
+            else a.sourcePackage?.let { OverlayAppIcon(it, size) }
     }
 }
 
@@ -292,103 +301,51 @@ private fun Trailing(a: IslandActivity, ui: IslandUi, h: Dp) {
         is IslandContent.Clock -> if (c.hasChronometer) LiveClock(c.base, c.countDown, small, Orange) else IslandLabel(IslandText.clean(c.stoppedLabel), style = small, color = Orange, maxLines = 1)
         is IslandContent.Navigation -> IslandLabel(IslandText.clean(c.primary), Modifier.padding(start = 8.dp), style = small, color = Color.White, maxLines = 1)
         is IslandContent.Progress -> ProgressRing(if (c.indeterminate) 0.25f else c.fraction, Blue, h * 0.5f, stroke = 2.5.dp)
-        is IslandContent.Trip -> if (c.minutes != null) IslandLabel("${c.minutes} min", style = small, color = Orange, maxLines = 1) else ProgressRing(c.fraction, Orange, h * 0.5f, stroke = 2.5.dp)
+        is IslandContent.Trip -> jobColor(c.card).let { color ->
+            if (c.minutes != null && c.card.job != com.shivam.glasslauncher.overlay.notifications.Job.Grocery) IslandLabel("${c.minutes} min", style = small, color = color, maxLines = 1)
+            else if (c.minutes == null && c.fraction >= 1f) GlassIcon(GlassIcons.Check, size = h * 0.5f, tint = Green)
+            else ProgressRing(c.fraction, color, h * 0.5f, stroke = 2.5.dp)
+        }
+        is IslandContent.Code -> IslandLabel(if (c.copied) "Copied" else c.spaced.ifEmpty { "Code" },
+            // Half a code is no code: its size follows the pill, not the text size.
+            style = small.copy(fontSize = with(LocalDensity.current) { (h * 0.34f).toSp() }), color = if (c.copied || c.code.isEmpty()) Color.White else Blue)
+        is IslandContent.Earbuds -> IslandLabel("${c.level}%", style = small, color = if (c.level <= IslandEngine.LOW_EARBUDS) GlassColors.Red else Green)
+        is IslandContent.Live -> jobColor(c.card, c.accent).let { color ->
+            val said = c.short.ifBlank { listOf(c.card.hero, c.card.unit).filter { it.isNotEmpty() }.joinToString(" ") }
+            when {
+                said.isNotBlank() -> IslandLabel(IslandText.clean(said), style = small, color = color)
+                c.clock > 0 -> LiveClock(c.clock, c.countDown, small, color)
+                c.fraction != null -> ProgressRing(c.fraction, color, h * 0.5f, stroke = 2.5.dp)
+                else -> IslandLabel(IslandText.clean(c.title), Modifier.padding(start = 4.dp), style = small, color = color)
+            }
+        }
         is IslandContent.Peek -> IslandLabel(IslandText.orFallback(c.title, c.appLabel), Modifier.padding(start = 4.dp), style = small, color = Color.White, maxLines = 1)
         is IslandContent.Ringer -> IslandLabel(ringerLabel(c.mode), style = small, color = if (c.mode == RingerMode.Normal) Color.White else GlassColors.Red, maxLines = 1)
     }
 }
 
+/** [textTop]: how far down the text starts, so that it clears the camera. The music card measures itself. */
 @Composable
-private fun ExpandedContent(a: IslandActivity, ui: IslandUi) {
-    val white = Color.White
+private fun ExpandedContent(a: IslandActivity, ui: IslandUi, textTop: Dp) {
+    val words: @Composable () -> Unit = { a.notificationKey?.let { NotificationActions(it) } }
     when (val c = a.content) {
         is IslandContent.Music -> MusicCard(c, ui.media)
-        is IslandContent.Charging -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.Center) {
-                ProgressRing(c.level / 100f, Green, 64.dp, stroke = 5.dp)
-                IslandLabel("${c.level}%", style = GlassType.Headline, color = white, maxLines = 1)
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                IslandLabel("Charging", style = GlassType.Title, color = white, maxLines = 1)
-                val w = c.watts
-                IslandLabel(
-                    if (w != null) ChargingEstimate.format(w) + " (estimated)" else if (ui.battery.wattsSupported) "Measuring…" else "This phone doesn't report charging current",
-                    style = GlassType.Footnote, color = white.copy(alpha = 0.6f), maxLines = 2,
-                )
-            }
-        }
-        is IslandContent.Call -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                a.sourcePackage?.let { OverlayAppIcon(it, 40.dp) }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    IslandLabel(IslandText.clean(c.name), style = GlassType.Headline, color = white, maxLines = 1)
-                    if (c.incoming) IslandLabel("Incoming call", style = GlassType.Footnote, color = white.copy(alpha = 0.6f), maxLines = 1)
-                    else if (c.since == 0L) IslandLabel("Calling…", style = GlassType.Footnote, color = white.copy(alpha = 0.6f), maxLines = 1)
-                    else LiveClock(c.since, false, GlassType.Footnote, Green)
-                }
-            }
-            NotificationActions(c.notificationKey)
-        }
-        is IslandContent.Clock -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GlassIcon(OverlayIcons.Timer, size = 40.dp, tint = Orange)
-                Spacer(Modifier.width(12.dp))
-                IslandLabel(IslandText.clean(c.label), Modifier.weight(1f), style = GlassType.Headline, color = white, maxLines = 2)
-                val big = GlassType.LargeTitle.copy(fontSize = 36.sp, fontWeight = FontWeight.Medium).numbers
-                if (c.hasChronometer) LiveClock(c.base, c.countDown, big, Orange) else IslandLabel(IslandText.clean(c.text), style = big, color = Orange, maxLines = 1)
-            }
-            // The clock app's own Stop / Silence / Pause buttons.
-            a.notificationKey?.let { NotificationActions(it) }
-        }
-        is IslandContent.Navigation -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            GlassIcon(OverlayIcons.Navigate, size = 44.dp, tint = Blue)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                IslandLabel(IslandText.clean(c.primary), style = GlassType.Title, color = white, maxLines = 2)
-                if (IslandText.clean(c.secondary).isNotEmpty()) IslandLabel(IslandText.clean(c.secondary), style = GlassType.Callout, color = white.copy(alpha = 0.65f), maxLines = 2)
-            }
-        }
-        is IslandContent.Trip -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                a.sourcePackage?.let { OverlayAppIcon(it, 38.dp) }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    IslandLabel(IslandText.clean(c.title), style = GlassType.Headline, color = white, maxLines = 1)
-                    if (c.text.isNotBlank()) IslandLabel(IslandText.clean(c.text), style = GlassType.Callout, color = white.copy(alpha = 0.65f), maxLines = 1)
-                }
-                if (c.minutes != null) IslandLabel("${c.minutes} min", Modifier.padding(start = 10.dp), style = GlassType.Title, color = Orange, maxLines = 1)
-            }
-            Spacer(Modifier.height(10.dp))
-            com.shivam.glasslauncher.overlay.notifications.TripBar(c.fraction)
-        }
-        is IslandContent.Progress -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassIcon(if (c.upload) OverlayIcons.ArrowUp else OverlayIcons.ArrowDown, size = 28.dp, tint = Blue)
-                Spacer(Modifier.width(10.dp))
-                IslandLabel(IslandText.clean(c.title), Modifier.weight(1f), style = GlassType.Headline, color = white, maxLines = 1)
-                if (!c.indeterminate) IslandLabel("${(c.fraction * 100).roundToInt()}%", style = GlassType.Callout, color = white.copy(alpha = 0.7f))
-            }
-            Spacer(Modifier.height(12.dp))
-            LinearBar(if (c.indeterminate) null else c.fraction, Blue)
-        }
-        is IslandContent.Peek -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                a.sourcePackage?.let { OverlayAppIcon(it, 26.dp) }
-                Spacer(Modifier.width(8.dp))
-                IslandLabel(IslandText.orFallback(c.appLabel, "Notification"), Modifier.weight(1f),
-                    style = GlassType.Subhead, color = white.copy(alpha = 0.78f), maxLines = 1)
-                IslandLabel("now", style = GlassType.Caption, color = white.copy(alpha = 0.6f), maxLines = 1)
-            }
-            IslandLabel(IslandText.orFallback(c.title, c.appLabel), style = GlassType.Headline.copy(lineHeight = 22.sp), color = white, maxLines = 2)
-            val message = IslandText.clean(c.text)
-            if (message.isNotEmpty()) IslandLabel(message, style = GlassType.Callout.copy(lineHeight = 20.sp), color = white.copy(alpha = 0.84f), maxLines = IslandGeometry.peekMessageLines(LocalDensity.current.fontScale))
-        }
+        is IslandContent.Charging -> ChargingCard(
+            c, c.watts?.let { "About " + ChargingEstimate.format(it) } ?: if (ui.battery.wattsSupported) "Measuring…" else "This phone doesn't report the current", textTop,
+        )
+        is IslandContent.Call -> CallCard(a, c, textTop, words)
+        is IslandContent.Clock -> ClockCard(a, c, textTop, words)
+        is IslandContent.Navigation -> NavigationCard(a, c, textTop)
+        is IslandContent.Trip -> TripCard(a, c, textTop)
+        is IslandContent.Live -> LiveCard(a, c, textTop)
+        is IslandContent.Progress -> ProgressCard(a, c, textTop)
+        is IslandContent.Peek -> PeekCard(a, c, textTop)
+        is IslandContent.Code -> CodeCard(a, c, textTop)
+        is IslandContent.Earbuds -> EarbudsCard(c, textTop)
         is IslandContent.Ringer -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            GlassIcon(ringerIcon(c.mode), size = 30.dp, tint = if (c.mode == RingerMode.Normal) white else GlassColors.Red)
+            GlassIcon(ringerIcon(c.mode), size = 30.dp, tint = if (c.mode == RingerMode.Normal) Color.White else GlassColors.Red)
             Spacer(Modifier.width(10.dp))
-            IslandLabel(ringerLabel(c.mode), style = GlassType.Headline, color = white)
+            IslandLabel(ringerLabel(c.mode), style = GlassType.Headline)
         }
     }
 }
@@ -618,7 +575,7 @@ fun LinearBar(fraction: Float?, color: Color) {
 
 /** Ticking time from a chronometer base (wall clock): elapsed, or remaining when [countDown]. */
 @Composable
-private fun LiveClock(base: Long, countDown: Boolean, style: androidx.compose.ui.text.TextStyle, color: Color) {
+internal fun LiveClock(base: Long, countDown: Boolean, style: androidx.compose.ui.text.TextStyle, color: Color) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(base) {
         while (true) {
@@ -645,8 +602,8 @@ private fun PrivacyDots(ui: IslandUi, compactHeightPx: Float, expand: Float) {
 }
 
 @Composable
-private fun Dot(color: Color, modifier: Modifier) {
-    Box(modifier.size(6.dp).clip(GlassShape.Circle).background(color))
+private fun Dot(color: Color, modifier: Modifier, size: Dp = 6.dp) {
+    Box(modifier.size(size).clip(GlassShape.Circle).background(color))
 }
 
 private fun ringerIcon(mode: RingerMode) = when (mode) {
@@ -696,7 +653,7 @@ internal fun waveColors(art: android.graphics.Bitmap?): List<Color> {
  * Input goes through [IslandText.clean] at the call sites.
  */
 @Composable
-private fun IslandLabel(
+internal fun IslandLabel(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle,

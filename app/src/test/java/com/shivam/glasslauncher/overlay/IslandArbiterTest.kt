@@ -5,7 +5,12 @@ import com.shivam.glasslauncher.overlay.island.IslandArbiter
 import com.shivam.glasslauncher.overlay.island.IslandClassifier
 import com.shivam.glasslauncher.overlay.island.IslandContent
 import com.shivam.glasslauncher.overlay.island.IslandKind
+import com.shivam.glasslauncher.overlay.island.ButtonGlyph
 import com.shivam.glasslauncher.overlay.island.RingerMode
+import com.shivam.glasslauncher.overlay.island.buttonGlyph
+import com.shivam.glasslauncher.overlay.island.roundButtons
+import com.shivam.glasslauncher.overlay.island.withoutSecrets
+import com.shivam.glasslauncher.overlay.notifications.NotifAction
 import com.shivam.glasslauncher.overlay.notifications.NotifEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,13 +75,38 @@ class IslandArbiterTest {
     }
 
     @Test
-    fun splitSlotNeedsADifferentKind() {
+    fun splitSlotNeedsADifferentKindOrApp() {
         val s = IslandArbiter.resolve(listOf(act(IslandKind.Progress, 1), act(IslandKind.Progress, 2)))
         assertEquals("Progress:2", s.primary?.id) // newest wins ties
         assertNull(s.secondary)
 
         val withMusic = IslandArbiter.resolve(listOf(act(IslandKind.Progress, 1), act(IslandKind.Progress, 2), act(IslandKind.Music)))
         assertEquals(IslandKind.Music, withMusic.secondary?.kind)
+
+        val food = act(IslandKind.Trip, 2).copy(sourcePackage = "food")
+        val shop = act(IslandKind.Trip, 1).copy(sourcePackage = "shop")
+        assertEquals("shop", IslandArbiter.resolve(listOf(shop, food)).secondary?.sourcePackage)
+    }
+
+    @Test
+    fun sidewaysGoesRoundTheLiveOnesAndEndsWhereItBegan() {
+        val live = listOf(act(IslandKind.Timer), act(IslandKind.Trip), act(IslandKind.Music))
+        var s = IslandArbiter.resolve(live)
+        val seen = mutableListOf(s.primary!!.kind)
+        repeat(3) { s = IslandArbiter.resolve(live, front = s.next); seen += s.primary!!.kind }
+        assertEquals(listOf(IslandKind.Trip, IslandKind.Timer, IslandKind.Music, IslandKind.Trip), seen)
+        assertEquals("the other way", IslandKind.Music, IslandArbiter.resolve(live, front = s.previous).primary?.kind)
+        assertNull("alone, a swipe has nowhere to go", IslandArbiter.resolve(listOf(act(IslandKind.Music))).next)
+    }
+
+    @Test
+    fun aShortAlertStillComesFirstAndACallTakesAll() {
+        val live = listOf(act(IslandKind.Timer), act(IslandKind.Music))
+        val withPeek = IslandArbiter.resolve(live + act(IslandKind.Peek), front = act(IslandKind.Music).id)
+        assertEquals(IslandKind.Peek, withPeek.primary?.kind)
+        assertEquals("behind it waits the one brought forward", IslandKind.Music, withPeek.secondary?.kind)
+        assertEquals(IslandKind.IncomingCall, IslandArbiter.resolve(live + act(IslandKind.IncomingCall), front = act(IslandKind.Music).id).primary?.kind)
+        assertEquals("gone: back to the order", IslandKind.Timer, IslandArbiter.resolve(live, front = "ended").primary?.kind)
     }
 
     @Test
@@ -177,5 +207,48 @@ class IslandArbiterTest {
         assertFalse(IslandClassifier.isPeekCandidate(e("o", ongoing = true), "x"))
         assertFalse(IslandClassifier.isPeekCandidate(e("p", max = 100), "x"))
         assertFalse(IslandClassifier.isPeekCandidate(e("q", title = "", text = ""), "x"))
+    }
+
+    @Test
+    fun codesGetTheirOwnCardAndAreHiddenWhenLocked() {
+        val m = e("sms", title = "VM-HDFCBK-S", text = "482913 is your OTP for Rs 1,240 at Paper Shop. Do not share.")
+        val a = IslandClassifier.classify(m)!!
+        assertEquals(IslandKind.Code, a.kind)
+        assertEquals(IslandContent.Code("482913", "482 913", "HDFCBK", "₹1,240 at Paper Shop"), a.content)
+        assertEquals(IslandContent.Code("", "", "", ""), a.withoutSecrets().content)
+        assertEquals("a new message still passes by", IslandKind.Peek, IslandArbiter.resolve(listOf(a, act(IslandKind.Peek))).primary?.kind)
+        assertFalse(IslandClassifier.isPeekCandidate(m, "x"))
+        assertTrue("switched off, it is a message again", IslandClassifier.isPeekCandidate(m, "x") { it != IslandKind.Code })
+    }
+
+    @Test
+    fun aRidesPinIsMaskedWhenLocked() {
+        val trip = IslandClassifier.classify(e("r", pkg = "com.rapido.passenger", ongoing = true, title = "Captain has arrived", text = "BR01AB1234. PIN 7304"))!!
+        val c = trip.withoutSecrets().content as IslandContent.Trip
+        assertEquals("BR01AB1234. PIN ••••", c.text)
+        assertEquals(listOf("Plate"), c.card.facts.map { it.label })
+    }
+
+    @Test
+    fun liveUpdatesGetAPlaceAndBackgroundNotesDoNot() {
+        val live = e("l", ongoing = true, max = 4, progress = 2, title = "Parking").copy(isLiveUpdate = true, critical = "12 min", steps = listOf(0.5f))
+        val c = IslandClassifier.classify(live)?.content as IslandContent.Live
+        assertEquals("12 min", c.short)
+        assertEquals(0.5f, c.fraction!!, 0.001f)
+        assertEquals(IslandKind.Live, IslandClassifier.classify(e("s", pkg = "in.cricketexchange.app.cricketexchange", ongoing = true, title = "BLU 182/4"))?.kind)
+        assertEquals(IslandKind.Live, IslandClassifier.classify(e("rec", pkg = "com.miui.screenrecorder", ongoing = true, chrono = true))?.kind)
+        assertNull(IslandClassifier.classify(e("vpn", pkg = "com.tailscale.ipn", ongoing = true, title = "Connected", text = "Running in the background")))
+        val bare = IslandClassifier.classify(e("b").copy(isLiveUpdate = true))?.content as IslandContent.Live
+        assertNull("no bar, no track", bare.fraction)
+    }
+
+    @Test
+    fun knownButtonsBecomePictures() {
+        fun glyphs(vararg t: String) = roundButtons(t.mapIndexed { i, s -> NotifAction(i, s, false) }).map { it.first }
+        assertEquals(listOf(ButtonGlyph.HangUp, ButtonGlyph.Answer), glyphs("Decline", "Answer"))
+        assertEquals("the dialer lists it twice", listOf(ButtonGlyph.HangUp), glyphs("Hang up", "Hang Up", "Speaker"))
+        assertEquals(listOf(ButtonGlyph.Pause, ButtonGlyph.Stop), glyphs("Pause", "Cancel", "Add 1 min"))
+        assertTrue("another language stays words", glyphs("काटें", "उठाएं").isEmpty())
+        assertNull(buttonGlyph("Send"))
     }
 }

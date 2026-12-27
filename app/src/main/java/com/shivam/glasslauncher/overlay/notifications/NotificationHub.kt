@@ -107,6 +107,12 @@ object NotificationHub {
         }
     }
 
+    /** For the `performance` build's SampleReceiver; nothing in the shipped app calls it, so R8 drops it. */
+    fun sample(e: NotifEntry?) {
+        _entries.value = _entries.value.filterNot { it.key.startsWith("sample") && (e == null || it.key == e.key) } + listOfNotNull(e)
+        e?.let(_posted::tryEmit)
+    }
+
     fun onInterruptionFilterChanged(filter: Int) { _interruptionFilter.value = filter }
 
     private fun refreshAll(service: NotificationListenerService) {
@@ -158,6 +164,10 @@ object NotificationHub {
         val importance = ranking?.importance ?: 3
         val visibilityOverride = try { ranking?.lockscreenVisibilityOverride } catch (_: RuntimeException) { null }
         val channelVisibility = try { ranking?.channel?.lockscreenVisibility } catch (_: RuntimeException) { null }
+        // ProgressStyle (Android 16): the track is made of pieces, and its stops are points on it. compileSdk 35 has no names for these.
+        val pieces = lengths(x, "android.progressSegments", "length")
+        val progressMax = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0).takeIf { it > 0 } ?: pieces.sum()
+        val points = lengths(x, "android.progressPoints", "position").ifEmpty { if (pieces.size > 1) pieces.runningReduce(Int::plus).dropLast(1) else emptyList() }
         return NotifEntry(
             key = sbn.key,
             packageName = sbn.packageName,
@@ -181,7 +191,7 @@ object NotificationHub {
             isService = n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
             category = n.category,
             progress = x.getInt(Notification.EXTRA_PROGRESS, 0),
-            progressMax = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0),
+            progressMax = progressMax,
             progressIndeterminate = x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false),
             usesChronometer = x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false),
             chronometerCountDown = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false),
@@ -199,8 +209,19 @@ object NotificationHub {
             actions = n.actions.orEmpty().mapIndexed { i, a ->
                 NotifAction(i, a.title?.toString().orEmpty(), a.remoteInputs?.any { it.allowFreeFormInput } == true)
             }.filter { it.title.isNotBlank() },
+            isLiveUpdate = x.getBoolean("android.requestPromotedOngoing", false) || n.flags and FLAG_PROMOTED_ONGOING != 0 || template == "ProgressStyle",
+            steps = if (progressMax > 0) points.map { (it.toFloat() / progressMax).coerceIn(0f, 1f) } else emptyList(),
+            accent = n.color,
         )
     }
+
+    /** Notification.FLAG_PROMOTED_ONGOING, Android 16. */
+    private const val FLAG_PROMOTED_ONGOING = 0x00040000
+
+    @Suppress("DEPRECATION")
+    private fun lengths(x: Bundle, list: String, field: String): List<Int> = try {
+        x.getParcelableArrayList<Bundle>(list).orEmpty().map { it.getInt(field, 0) }
+    } catch (_: RuntimeException) { emptyList() }
 
     /** Sender (null for your own reply) and text of the newest message. */
     @Suppress("DEPRECATION")

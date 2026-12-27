@@ -8,6 +8,8 @@ import com.shivam.glasslauncher.overlay.notifications.MediaHub
 import com.shivam.glasslauncher.overlay.notifications.MediaInfo
 import com.shivam.glasslauncher.overlay.notifications.NotifEntry
 import com.shivam.glasslauncher.overlay.notifications.NotificationHub
+import com.shivam.glasslauncher.overlay.notifications.lockPrivacy
+import com.shivam.glasslauncher.overlay.notifications.lockScreenEntries
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +49,14 @@ class IslandEngine private constructor(context: Context) {
     /** Ids swiped away this session; kept only while their activity exists. */
     private var dismissed: Set<String> = emptySet()
     private val peeks = ArrayList<Pair<IslandActivity, Long>>()
+    /** The activity the user brought forward with a swipe or a tap on the drop; a new one takes the front again. */
+    private var front: String? = null
+    private var known: Set<String> = emptySet()
+    /** The code just copied, and until when the island says so. */
+    private var copied: Pair<String, Long>? = null
+    private var earbuds: Pair<IslandActivity, Long>? = null
+    /** Bluetooth devices connected, with their level; null until the first look round is over. */
+    private var devices: Map<String, Int>? = null
     /** A demo activity shown from settings so the user can see and calibrate the island. */
     private var demoUntil = 0L
 
@@ -75,7 +85,7 @@ class IslandEngine private constructor(context: Context) {
             scope.launch {
                 NotificationHub.posted.collect { e ->
                     val s = settings.value.island
-                    if (s.showsGlass && signals.interactive.value && !signals.locked.value && s.isOn(IslandKind.Peek) && IslandClassifier.isPeekCandidate(e, ctx.packageName)) {
+                    if (s.enabled && signals.interactive.value && !signals.locked.value && s.isOn(IslandKind.Peek) && IslandClassifier.isPeekCandidate(e, ctx.packageName, s::isOn)) {
                         val now = SystemClock.elapsedRealtime()
                         peeks.removeAll { it.second < now }
                         peeks.removeAll { it.first.notificationKey == e.key }
@@ -85,9 +95,22 @@ class IslandEngine private constructor(context: Context) {
                     }
                 }
             },
+            scope.launch {
+                val since = SystemClock.elapsedRealtime()
+                com.shivam.glasslauncher.widgets.BatteryRepository.bluetooth(ctx).collect { list ->
+                    val before = devices
+                    devices = list.associate { it.address to it.percent }
+                    // What was connected before Glass started answers within the first seconds; that is no news.
+                    if (before == null || SystemClock.elapsedRealtime() - since < 5_000) return@collect
+                    val news = list.firstOrNull { d -> before[d.address].let { it == null || it > LOW_EARBUDS && d.percent <= LOW_EARBUDS } } ?: return@collect
+                    val now = SystemClock.elapsedRealtime()
+                    earbuds = IslandActivity("earbuds:$now", IslandKind.Earbuds, System.currentTimeMillis(), IslandContent.Earbuds(news.name, news.percent)) to now + EARBUDS_MS
+                    recompute()
+                }
+            },
             // Ticker: wakes only at the next expiry (peek, ringer, charging, paused music, demo) instead
             // of every second; with nothing timed on the island it doesn't run at all.
-            scope.launch { combine(settings, signals.interactive, signals.locked) { p, i, l -> Triple(p.island.showsGlass, i, l) }.distinctUntilChanged().collect { recompute() } },
+            scope.launch { combine(settings, signals.interactive, signals.locked) { p, i, l -> Triple(p.island.enabled, i, l) }.distinctUntilChanged().collect { recompute() } },
             scope.launch {
                 deadline.collectLatest { at ->
                     if (at == Long.MAX_VALUE) return@collectLatest
@@ -104,6 +127,7 @@ class IslandEngine private constructor(context: Context) {
         if (users > 0) return
         jobs.forEach { it.cancel() }
         jobs = emptyList()
+        devices = null
         signals.stop()
     }
 
@@ -111,6 +135,23 @@ class IslandEngine private constructor(context: Context) {
         dismissed = IslandReducer.reduce(IslandState(dismissed = dismissed), IslandEvent.Dismiss(id)).dismissed
         peeks.removeAll { it.first.id == id }
         recompute()
+    }
+
+    /** Puts a running activity in the main place; the others follow round. */
+    fun bringForward(id: String) {
+        front = id
+        recompute()
+    }
+
+    /** Copies a one-time code. Marked as sensitive, so Android's own clipboard card shows dots; the message itself stays. */
+    fun copyCode(a: IslandActivity) {
+        val code = (a.content as? IslandContent.Code)?.code?.ifEmpty { null } ?: return
+        val clip = android.content.ClipData.newPlainText("Code", code)
+        clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        try { ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip) ?: return } catch (_: RuntimeException) { return }
+        copied = a.id to SystemClock.elapsedRealtime() + COPIED_MS
+        recompute()
+        scope.launch { delay(COPIED_MS); if (copied?.first == a.id) copied = null; dismiss(a.id) }
     }
 
     fun showDemo() {
@@ -139,7 +180,7 @@ class IslandEngine private constructor(context: Context) {
         val now = SystemClock.elapsedRealtime()
         val settings: OverlaySettings = OverlayPrefs.state(ctx).value
         val island = settings.island
-        if (!island.showsGlass || !signals.interactive.value) {
+        if (!island.enabled || !signals.interactive.value) {
             peeks.clear()
             deadline.value = Long.MAX_VALUE
             _ui.value = IslandUi(battery = signals.batteryInfo.value)
@@ -149,7 +190,24 @@ class IslandEngine private constructor(context: Context) {
         if (signals.locked.value) peeks.clear()
         val list = ArrayList<IslandActivity>()
 
-        NotificationHub.entries.value.forEach { e: NotifEntry -> IslandClassifier.classify(e)?.let { list.add(it) } }
+        val entries = NotificationHub.entries.value
+        val locked = signals.locked.value
+        // Locked, another app's live update shows what Android would show of it there.
+        val safe by lazy(LazyThreadSafetyMode.NONE) { lockScreenEntries(entries, lockPrivacy(ctx)).associateBy { it.key } }
+        val wall = System.currentTimeMillis()
+        var codeEnds: Long? = null
+        entries.forEach { e: NotifEntry ->
+            var a = IslandClassifier.classify(e) ?: return@forEach
+            if (a.kind == IslandKind.Code) {
+                val left = e.postTime + CODE_MS - wall
+                if (left !in 1..CODE_MS) return@forEach
+                codeEnds = minOf(codeEnds ?: Long.MAX_VALUE, now + left)
+                if (copied?.first == a.id) a = a.copy(content = (a.content as IslandContent.Code).copy(copied = true))
+            }
+            if (locked && a.kind == IslandKind.Live) a = safe[e.key]?.let(IslandClassifier::classify) ?: return@forEach
+            list.add(if (locked) a.withoutSecrets() else a)
+        }
+        earbuds?.let { (a, until) -> if (until > now) list.add(a) else earbuds = null }
 
         val media = MediaHub.state.value
         if (media != null && showsMedia(media.packageName, media.playing, media.lastPlayingAt, now, pictureInPicture.value)) {
@@ -185,12 +243,16 @@ class IslandEngine private constructor(context: Context) {
             pluggedAt = signals.pluggedAt.value,
             pausedMusicAt = media?.takeIf { !it.playing && it.lastPlayingAt > 0 }?.lastPlayingAt,
             demoUntil = demoUntil,
+            others = listOfNotNull(codeEnds, earbuds?.second),
         )
 
+        val running = list.filterNot { it.kind.transient }.mapTo(HashSet()) { it.id }
+        if (running.any { it !in known }) front = null
+        known = running
         val state = IslandReducer.reduce(IslandState(dismissed = dismissed), IslandEvent.Sync(list))
         dismissed = state.dismissed
-        val slots = if (island.showsGlass) {
-            IslandArbiter.resolve(state.activities, enabled = { island.isOn(it) || it == IslandKind.Charging && demoUntil > now }, dismissed = dismissed)
+        val slots = if (island.enabled) {
+            IslandArbiter.resolve(state.activities, enabled = { island.isOn(it) || it == IslandKind.Charging && demoUntil > now }, dismissed = dismissed, front = front)
         } else IslandSlots.EMPTY
         _ui.value = IslandUi(
             slots = slots,
@@ -205,6 +267,11 @@ class IslandEngine private constructor(context: Context) {
         const val RINGER_MS = 2200L
         const val CHARGING_MS = 6000L
         const val PAUSED_MUSIC_MS = 60_000L
+        /** How long a one-time code stays; most are worthless by then. */
+        const val CODE_MS = 5 * 60_000L
+        const val COPIED_MS = 1600L
+        const val EARBUDS_MS = 5000L
+        const val LOW_EARBUDS = 20
 
         /**
          * A video in a picture-in-picture window is on screen already; its moving bars on the island only took time from it
@@ -214,14 +281,14 @@ class IslandEngine private constructor(context: Context) {
             pkg != pictureInPicture && (playing || (lastPlayingAt > 0 && now - lastPlayingAt < PAUSED_MUSIC_MS))
 
         /** Earliest future moment the island must recompute; charging refreshes its watts every second. */
-        fun nextDeadline(now: Long, peekExpiries: List<Long>, ringerAt: Long?, chargingVisible: Boolean, pluggedAt: Long, pausedMusicAt: Long?, demoUntil: Long): Long =
+        fun nextDeadline(now: Long, peekExpiries: List<Long>, ringerAt: Long?, chargingVisible: Boolean, pluggedAt: Long, pausedMusicAt: Long?, demoUntil: Long, others: List<Long> = emptyList()): Long =
             listOfNotNull(
                 peekExpiries.minOrNull(),
                 ringerAt?.plus(RINGER_MS),
                 if (chargingVisible) minOf(now + 1000, pluggedAt + CHARGING_MS) else null,
                 pausedMusicAt?.plus(PAUSED_MUSIC_MS),
                 demoUntil,
-            ).filter { it > now }.minOrNull() ?: Long.MAX_VALUE
+            ).plus(others).filter { it > now }.minOrNull() ?: Long.MAX_VALUE
 
         @Volatile private var instance: IslandEngine? = null
 
