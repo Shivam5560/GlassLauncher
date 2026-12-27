@@ -265,5 +265,5 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Locks the screen through the accessibility service; false if the service is off. */
     fun lockScreen(): Boolean = GlassGestureService.instance?.lockScreen() ?: false
 
-    fun refreshWallpaper() = g.wallpaper.refresh()
+    fun refreshWallpaper() = g.wallpaper.refreshIfChanged()
 }

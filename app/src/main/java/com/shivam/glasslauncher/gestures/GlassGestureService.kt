@@ -165,7 +165,9 @@ class GlassGestureService : AccessibilityService() {
         if (frontJob?.isActive == true || config.pauseForApps.isEmpty() || !GestureGuard.canSeeForeground(this)) return
         frontJob = scope.launch {
             while (SystemClock.uptimeMillis() < watchFrontUntil) {
-                withContext(Dispatchers.IO) { runCatching { GestureGuard.foregroundPackage(this@GlassGestureService, 5_000) }.getOrNull() }
+                // Home says itself when it is in front, and is paused before the next app starts: no need to ask Android 25 times a second.
+                if (atHome) onForeground(packageName)
+                else withContext(Dispatchers.IO) { runCatching { GestureGuard.foregroundPackage(this@GlassGestureService, 5_000) }.getOrNull() }
                     ?.let(::onForeground)
                 delay(40)
             }
@@ -301,8 +303,17 @@ class GlassGestureService : AccessibilityService() {
         updatePause()
     }
 
-    /** The home indicator fades with Home coming and going. */
-    fun showAtHome() { gesture.post { pill?.animate()?.alpha(if (atHome || paused) 0f else 1f)?.setDuration(200)?.start() } }
+    /**
+     * The home indicator fades in as Home goes and is gone at once as it comes. All windows share one render thread: a
+     * fade there took turns with Home's first, heaviest frames, and this thread, which reads the swipes, waited up to 46 ms.
+     */
+    fun showAtHome() {
+        gesture.post {
+            val p = pill ?: return@post
+            if (atHome) { p.animate().cancel(); p.translationY = 0f; p.alpha = 0f }
+            else p.animate().alpha(if (paused) 0f else 1f).setDuration(200).start()
+        }
+    }
 
     /**
      * Android gives back the graphics memory of a screen that has gone (Home: about 60 MB) only when a window of ours
