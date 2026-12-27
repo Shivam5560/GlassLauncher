@@ -292,8 +292,10 @@ fun LauncherScreen(
         }
     }
     val dimFraction = { dimState.value }
-    val tilt = rememberDeviceTilt(settings.wallpaperParallax && hasWallpaper && !reduced)
-    val parallaxOn = settings.wallpaperParallax && hasWallpaper && !reduced
+    val moving = rememberMovingPicture(snapshot, blurred = settings.homeBlur)
+    // A moving wallpaper leans by itself, and the shifted copy would lie on top of it.
+    val parallaxOn = settings.wallpaperParallax && hasWallpaper && !reduced && moving == null
+    val tilt = rememberDeviceTilt(parallaxOn)
     val parallax = if (parallaxOn) ({ tilt.value }) else null
     // The soft picture stands still, so the glass over it must show it standing still as well.
     val pagesParallax = if (settings.homeBlur) null else parallax
@@ -612,6 +614,11 @@ fun LauncherScreen(
     GlassTheme(style = glass, light = light, fallbackLuminance = snapshot.globalLuminance, backdrop = homeBackdrop) {
         CompositionLocalProvider(LocalIconRenderer provides vm.icons, LocalIconGeneration provides generation, LocalWidgetEnv provides widgetEnv) {
             WidgetHostLifecycle()
+            // Not while something of Home's own covers the wallpaper: an overlay, the Today view or the App Library.
+            if (moving != null) MovingWallpaper(moving) {
+                val page = ringState.value.of(pagerState.currentPage)
+                ui.overlayOpen || widgetUi.open || (page !in TODAY_PAGES until homeCountState.value + TODAY_PAGES && !pagerState.isScrollInProgress)
+            }
             Box(Modifier.fillMaxSize().then(homeReveal(vm)).outsideDragTracker(ui.drag, callbacks)) {
                 SnapshotBackdropLayer(frozenHome, frozenHomeLayer)
                 SnapshotBackdropLayer(panelWall, panelWallLayer)
