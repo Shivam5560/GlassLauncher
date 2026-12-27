@@ -2,6 +2,7 @@ package com.shivam.glasslauncher.overlay.island
 
 import com.shivam.glasslauncher.overlay.notifications.Job
 import com.shivam.glasslauncher.overlay.notifications.JobCard
+import com.shivam.glasslauncher.overlay.notifications.mask
 
 /**
  * Everything the Dynamic Island can show. Higher [priority] wins the main slot. [transient]
@@ -82,9 +83,6 @@ data class IslandActivity(
     val sourcePackage: String? = null,
     val notificationKey: String? = null,
 )
-
-private fun JobCard.mask(text: String): String =
-    (facts.filter { it.secret }.map { it.value } + listOfNotNull(hero.takeIf { secretHero && it.isNotEmpty() })).fold(text) { t, s -> t.replace(s, "••••") }
 
 /** The activity as a locked phone may show it: codes, PINs and numbers to hand over are gone. */
 fun IslandActivity.withoutSecrets(): IslandActivity = when (val c = content) {

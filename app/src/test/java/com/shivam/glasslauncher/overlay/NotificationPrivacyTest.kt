@@ -47,6 +47,16 @@ class NotificationPrivacyTest {
         assertEquals(LOCK_REDACTED_TEXT, lockScreenEntries(listOf(entry("g", 1)), showSensitive.copy(lockedPackages = setOf("app"))).single().text)
     }
 
+    @Test fun lockedCardsNeverShowACode() {
+        val showSensitive = LockPrivacy(deviceSecure = true, allowPrivate = true)
+        fun locked(pkg: String, title: String, text: String) = lockScreenEntries(listOf(entry("c").copy(packageName = pkg, title = title, text = text)), showSensitive).single()
+        assertEquals("AX-BANK-S" to LOCK_CODE_TEXT, locked("sms", "AX-BANK-S", "739204 is your OTP for Rs 480 at Paper Shop.").let { it.title to it.text })
+        assertEquals("Messages", locked("sms", "Your OTP is 739 204", "Valid for 10 minutes").title)
+        assertEquals("White hatchback. PIN ••••", locked("com.ubercab", "Ravi is here", "White hatchback. PIN 7304").text)
+        assertEquals("Delivery code: ••••", locked("com.flipkart.android", "Out for delivery", "Delivery code: 4821").text)
+        assertEquals("Private message", locked("sms", "Asha", "Private message").text)
+    }
+
     @Test fun filtersPartitionByAndroidChannelImportance() {
         val entries = (0..5).map { entry("$it").copy(importance = it) }
         assertEquals(listOf(3, 4, 5), NotificationFilter.ALERTING.select(entries).map { it.importance })

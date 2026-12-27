@@ -156,7 +156,7 @@ const val LOCK_REDACTED_TEXT = "Unlock to view notification"
 /**
  * What a locked phone may show, as SystemUI does: secret notifications are dropped on a secure lock,
  * private ones show when "sensitive content" is allowed, else the app's public version, else a
- * redacted card. Actions and replies always wait for unlock.
+ * redacted card. One-time codes, PINs, actions and replies always wait for unlock.
  */
 fun lockScreenEntries(entries: List<NotifEntry>, privacy: LockPrivacy = LockPrivacy(deviceSecure = true, allowPrivate = false)): List<NotifEntry> = entries
     .filter { !it.isMedia && !(privacy.deviceSecure && it.visibility == -1) }
@@ -164,7 +164,7 @@ fun lockScreenEntries(entries: List<NotifEntry>, privacy: LockPrivacy = LockPriv
         val base = e.copy(actions = emptyList())
         when {
             // Apps locked in Glass keep their text behind the unlock, like a hidden-content app.
-            !privacy.deviceSecure || (e.packageName !in privacy.lockedPackages && (e.visibility == 1 || privacy.allowPrivate)) -> base
+            !privacy.deviceSecure || (e.packageName !in privacy.lockedPackages && (e.visibility == 1 || privacy.allowPrivate)) -> if (privacy.deviceSecure) withoutCodes(base) else base
             e.publicTitle.isNotBlank() || e.publicText.isNotBlank() ->
                 base.copy(title = e.publicTitle.ifBlank { e.appLabel }, text = e.publicText, subText = "", critical = "", subtitle = "", artwork = NotifArtwork.None, progress = 0, progressMax = 0, progressIndeterminate = false)
             else -> base.copy(title = e.appLabel, text = LOCK_REDACTED_TEXT, subText = "", critical = "", subtitle = "", artwork = NotifArtwork.None, progress = 0, progressMax = 0, progressIndeterminate = false)

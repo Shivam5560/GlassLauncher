@@ -183,5 +183,19 @@ fun oneTimeCode(e: NotifEntry): OneTimeCode? =
     if (!e.isClearable || e.isOngoing || e.isGroupSummary || e.isMedia || e.progressMax > 0 || jobOf(e.packageName).let { it != null && it != Job.Payment }) null
     else oneTimeCode(if (e.title.any { it.isDigit() } || STRONG.containsMatchIn(e.title)) "${e.title}. ${e.text}" else e.text)
 
+/** [text] without the PINs and delivery codes of this card. */
+internal fun JobCard.mask(text: String): String =
+    (facts.filter { it.secret }.map { it.value } + listOfNotNull(hero.takeIf { secretHero && it.isNotEmpty() })).fold(text) { t, s -> t.replace(s, "••••") }
+
+const val LOCK_CODE_TEXT = "One-time code · unlock to see it"
+
+/** For a locked phone: that a code came, not which. Whoever holds the phone could use it, so it holds even where messages may show. */
+fun withoutCodes(e: NotifEntry): NotifEntry {
+    val code = oneTimeCode(e)?.code
+    if (code != null) return e.copy(title = if (code in e.title.filter { it.isLetterOrDigit() }) e.appLabel else e.title, text = LOCK_CODE_TEXT, subText = "", critical = "", subtitle = "")
+    val card = readJob(e) ?: return e
+    return e.copy(title = card.mask(e.title), text = card.mask(e.text), subText = card.mask(e.subText), critical = card.mask(e.critical))
+}
+
 /** "VM-HDFCBK-S" as people know it: "HDFCBK". */
 fun senderName(title: String): String = Regex("""^[A-Z]{2}-([A-Z0-9]{3,9})(?:-[STPG])?$""").find(title.trim())?.groupValues?.get(1) ?: title
