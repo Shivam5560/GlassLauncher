@@ -1,0 +1,84 @@
+{
+ "width": 1440,
+ "height": 3200,
+ "tints": {
+  "Blue": [
+   "#061236",
+   "#1d56c9",
+   "#8fc0ff",
+   "#7c6cff"
+  ],
+  "Sage": [
+   "#062420",
+   "#1e7a66",
+   "#a3e0c0",
+   "#f0cd84"
+  ],
+  "Graphite": [
+   "#0e131b",
+   "#4a5a70",
+   "#c2cfdf",
+   "#7fa8ea"
+  ]
+ },
+ "designs": [
+  {
+   "scene": "bloom",
+   "name": "Bloom",
+   "say": "A flower opens when you come Home, ring by ring.",
+   "tint": "Blue",
+   "exposure": {
+    "Blue": 0.1466,
+    "Sage": 0.0802,
+    "Graphite": 0.1046
+   }
+  },
+  {
+   "scene": "tiles",
+   "name": "Rising tiles",
+   "say": "A wave starts at the dock and runs through the floor.",
+   "tint": "Graphite",
+   "exposure": {
+    "Blue": 0.5414,
+    "Sage": 0.3443,
+    "Graphite": 0.4515
+   }
+  },
+  {
+   "scene": "ribbons",
+   "name": "Ribbons",
+   "say": "Satin bands swing in and twist slowly.",
+   "tint": "Blue",
+   "exposure": {
+    "Blue": 0.2368,
+    "Sage": 0.1913,
+    "Graphite": 0.2118
+   }
+  },
+  {
+   "scene": "marbles",
+   "name": "Marbles",
+   "say": "Pearl and satin balls drop in, bounce and settle.",
+   "tint": "Sage",
+   "exposure": {
+    "Blue": 0.2497,
+    "Sage": 0.1913,
+    "Graphite": 0.2097
+   }
+  },
+  {
+   "scene": "isle",
+   "name": "Night island",
+   "say": "A lighthouse turns, a boat circles, the water moves.",
+   "tint": "Blue",
+   "exposure": {
+    "Blue": 0.4786,
+    "Sage": 0.3516,
+    "Graphite": 0.4558
+   },
+   "clips": [
+    "Blue"
+   ]
+  }
+ ]
+}
