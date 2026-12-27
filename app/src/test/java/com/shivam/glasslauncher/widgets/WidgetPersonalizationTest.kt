@@ -40,6 +40,13 @@ class WidgetPersonalizationTest {
         assertFalse(ProviderGlass.clashes(0xFF222222.toInt(), black))
     }
 
+    @Test fun onlyTheLowestPictureOfAClaudeWidgetIsItsCard() {
+        assertTrue(ProviderGlass.isClaudeCard("made_widget_box", "made_widget_picture", 0))
+        assertFalse(ProviderGlass.isClaudeCard("made_widget_box", "made_widget_picture", 1)) // content over it, even at full size
+        assertFalse(ProviderGlass.isClaudeCard("made_widget_box", "made_widget_ground", 0)) // descriptions for the screen reader
+        assertFalse(ProviderGlass.isClaudeCard("photo", "made_widget_picture", 0))
+    }
+
     @Test fun photoIsGoneByTheCaptionButIgnoresTheHeader() {
         val (solid, gone) = ProviderGlass.photoFade(listOf(0.08f, 0.6f, 0.7f)) // LinkedIn: header, name, post
         assertEquals(0.34f, solid, 0.001f)

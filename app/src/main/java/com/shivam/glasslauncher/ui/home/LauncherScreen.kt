@@ -160,6 +160,7 @@ fun LauncherScreen(
         )
     }
 
+    CalmAccessibilityEvents()
     val dragging = ui.drag.info != null
     val extraPage = dragging && layout.pages.last().any { it != null }
     val homePageCount = layout.pages.size + if (extraPage) 1 else 0
@@ -192,7 +193,11 @@ fun LauncherScreen(
     var pillDots by remember { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(Unit) {
         androidx.compose.runtime.snapshotFlow { pagerState.isScrollInProgress }.collectLatest { moving ->
-            if (moving) pillDots = true else { delay(1000); pillDots = false }
+            if (moving) {
+                // The first frame under the finger took twice its time (Turbo 5 trace 2026-12-28); the dots can come two later.
+                repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                pillDots = true
+            } else { delay(1000); pillDots = false }
         }
     }
     suspend fun goTo(ringTarget: Int) = pagerState.animateScrollToPage(ringState.value.nearest(pagerState.currentPage, ringTarget))
@@ -880,6 +885,23 @@ fun LauncherScreen(
 }
 
 /** Home coming back from an app (about 320 ms, decelerating). */
+/**
+ * Compose walks the whole screen for accessibility services ten times a second while anything moves, some 14% of the main
+ * thread in a swipe. Glass's own gesture service switches that on without reading it: with no other service once a second is plenty.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun CalmAccessibilityEvents() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.lifecycle.compose.LifecycleResumeEffect(view) {
+        val others = view.context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            .getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo?.serviceInfo?.packageName != view.context.packageName }
+        (view as? androidx.compose.ui.node.RootForTest)?.setAccessibilityEventBatchIntervalMillis(if (others) 100L else 1_000L)
+        onPauseOrDispose { }
+    }
+}
+
 private val HomeReturn = androidx.compose.animation.core.tween<Float>(320, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
 
 /** Pages before the first home page in the pager (the Today view). */

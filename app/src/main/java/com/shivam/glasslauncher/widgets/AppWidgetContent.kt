@@ -71,6 +71,7 @@ fun AppWidgetContent(inst: WidgetInstance, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxSize().alpha(if (blend) 1f else com.shivam.glasslauncher.ui.glass.LocalGlassStyle.current.appWidgetOpacity),
                     update = { view ->
                         (view as? GlassAppWidgetHostView)?.setGlassBlend(blend, backgroundOpacity, onGlass)
+                        (view as? GlassAppWidgetHostView)?.onName = { if (it != inst[WidgetKeys.APP_WIDGET_NAME]) WidgetRepository.get(context).setConfig(inst.id, WidgetKeys.APP_WIDGET_NAME, it) }
                         if (claude) (view as? GlassAppWidgetHostView)?.let { v ->
                             hostView[0] = v
                             v.onTexts = { texts ->

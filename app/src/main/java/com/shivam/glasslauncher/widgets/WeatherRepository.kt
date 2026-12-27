@@ -53,7 +53,7 @@ data class WeatherState(
 /**
  * Weather from Open-Meteo: coarse location (or a manually picked city as the fallback), cached in
  * `files/weather.json`, refreshed on demand when stale (30 min) and every 45 min by WorkManager.
- * The only network access in Glass besides Google search intents.
+ * With [CourseFeed], the only network access in Glass besides Google search intents.
  */
 class WeatherRepository private constructor(private val context: Context, private val scope: CoroutineScope) {
 

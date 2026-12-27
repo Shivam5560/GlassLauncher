@@ -106,6 +106,7 @@ fun TodayView(widgets: WidgetUiState, editMode: Boolean, setEditMode: (Boolean) 
                         inst.kind == WidgetKind.APP_WIDGET -> (small / 2) * ((inst[WidgetKeys.TODAY_ROWS]?.toIntOrNull() ?: 2).coerceIn(1, 6))
                         inst.size == WidgetSize.LARGE -> small * 2 + gap
                         inst.size == WidgetSize.BAR -> 52.dp
+                        inst.size == WidgetSize.FULL -> small * 3 + gap * 2
                         else -> small
                     }
                     TodayItem(inst, order, widgets, editMode, maxWidth - side * 2, h)

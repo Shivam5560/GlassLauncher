@@ -555,7 +555,7 @@ private fun AboutScreen(nav: SettingsNav) {
     val version = remember { try { context.packageManager.getPackageInfo(context.packageName, 0).versionName } catch (e: Exception) { null } ?: "?" }
     ScreenScaffold("About", nav) {
         item {
-            GlassListGroup(footer = "An original launcher inspired by iOS design. Not affiliated with Apple; no Apple artwork is used. No analytics or ads. The only network use is the weather widget (Open-Meteo) and Google search intents.") {
+            GlassListGroup(footer = "An original launcher inspired by iOS design. Not affiliated with Apple; no Apple artwork is used. No analytics or ads. The only network use is the weather widget (Open-Meteo), the One AI idea a day widget (GitHub) and Google search intents.") {
                 GlassRow("Glass Launcher", subtitle = "Version $version")
                 GlassRow("Inter typeface", subtitle = "© The Inter Project Authors, SIL Open Font License 1.1")
             }

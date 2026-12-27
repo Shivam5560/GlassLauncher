@@ -1,12 +1,11 @@
 package com.shivam.glasslauncher.widgets
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,6 +67,8 @@ internal fun skyColors(minute: Int, sun: Pair<Int, Int>, clouds: Float): List<Co
     }
 }
 
+private val Slowing = CubicBezierEasing(0.25f, 0.5f, 0.4f, 1f)
+
 private class Bit(val x: Float, val y: Float, val z: Float)
 
 /**
@@ -85,11 +86,19 @@ internal fun WeatherSky(data: WeatherData, latitude: Double?, longitude: Double?
     val clouds = cloudiness(glyph)
     val colors = remember(data, sun) { skyColors(minute, sun, clouds) }
     val bits = remember { Random(11).let { r -> List(90) { Bit(r.nextFloat(), r.nextFloat(), r.nextFloat()) } } }
-    val clock = remember { Animatable(4f) }
+    val clock = remember { mutableFloatStateOf(4f) }
     var seen by remember { mutableStateOf(false) }
     val inFront = LocalWindowInfo.current.isWindowFocused
     ResumedLoop(seen, glyph, inFront) {
-        if (seen && inFront && !reducedMotion(context)) clock.animateTo(clock.value + 7f, tween(7_500, easing = CubicBezierEasing(0.25f, 0.5f, 0.4f, 1f)))
+        if (!seen || !inFront || reducedMotion(context)) return@ResumedLoop
+        // 30 steps a second, like the liquid tank: each has all of Home drawn again, 120 times a second for 7.5 s after every swipe here.
+        val from = clock.floatValue
+        val start = android.os.SystemClock.uptimeMillis()
+        do {
+            kotlinx.coroutines.delay(33)
+            val t = ((android.os.SystemClock.uptimeMillis() - start) / 7_500f).coerceAtMost(1f)
+            clock.floatValue = from + 7f * Slowing.transform(t)
+        } while (t < 1f)
     }
     val shape = WidgetShape
     Canvas(Modifier.fillMaxSize().onGloballyPositioned {
@@ -97,7 +106,7 @@ internal fun WeatherSky(data: WeatherData, latitude: Double?, longitude: Double?
         val now = x > 0f && x < it.findRootCoordinates().size.width
         if (now != seen) seen = now
     }) {
-        val t = clock.value
+        val t = clock.floatValue
         drawRect(Brush.verticalGradient(colors))
         val night = minute < sun.first - 20 || minute > sun.second + 20
         val day = ((minute - sun.first).toFloat() / (sun.second - sun.first).coerceAtLeast(1)).coerceIn(0f, 1f)

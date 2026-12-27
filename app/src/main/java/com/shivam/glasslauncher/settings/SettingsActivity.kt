@@ -90,7 +90,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
-        GlassApp.from(this).wallpaper.refresh()
+        GlassApp.from(this).wallpaper.refreshIfChanged()
     }
 
     companion object {

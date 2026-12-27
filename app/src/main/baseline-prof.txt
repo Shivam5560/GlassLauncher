@@ -1,3 +1,8 @@
 # Compile all of Glass's own code at install, so animations don't start out interpreted. Libraries ship their own.
 HSPLcom/shivam/glasslauncher/**->**(**)**
 Lcom/shivam/glasslauncher/**;
+# And all of Compose: its own list leaves out much of what Home uses, which then ran interpreted for days after an update.
+HSPLandroidx/compose/**->**(**)**
+Landroidx/compose/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;

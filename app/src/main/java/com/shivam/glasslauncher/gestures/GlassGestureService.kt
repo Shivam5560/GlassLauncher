@@ -116,6 +116,7 @@ class GlassGestureService : AccessibilityService() {
 
     private var foregroundPackage: String? = null
     private var activeAppWindow = -1
+    private var pipWindow = -1
     private var keyboardUp = false
     private var paused = false
 
@@ -165,7 +166,9 @@ class GlassGestureService : AccessibilityService() {
         if (frontJob?.isActive == true || config.pauseForApps.isEmpty() || !GestureGuard.canSeeForeground(this)) return
         frontJob = scope.launch {
             while (SystemClock.uptimeMillis() < watchFrontUntil) {
-                withContext(Dispatchers.IO) { runCatching { GestureGuard.foregroundPackage(this@GlassGestureService, 5_000) }.getOrNull() }
+                // Home says itself when it is in front, and is paused before the next app starts: no need to ask Android 25 times a second.
+                if (atHome) onForeground(packageName)
+                else withContext(Dispatchers.IO) { runCatching { GestureGuard.foregroundPackage(this@GlassGestureService, 5_000) }.getOrNull() }
                     ?.let(::onForeground)
                 delay(40)
             }
@@ -191,6 +194,14 @@ class GlassGestureService : AccessibilityService() {
             scope.launch {
                 val pkg = withContext(Dispatchers.IO) { runCatching { app.root?.packageName?.toString() }.getOrNull() }
                 if (pkg != null && app.id == activeAppWindow) onForeground(pkg)
+            }
+        }
+        val pip = ws.firstOrNull { it.isInPictureInPictureMode }
+        if ((pip?.id ?: -1) != pipWindow) {
+            pipWindow = pip?.id ?: -1
+            if (pip == null) overlays?.onPictureInPicture(null) else scope.launch {
+                val pkg = withContext(Dispatchers.IO) { runCatching { pip.root?.packageName?.toString() }.getOrNull() }
+                if (pip.id == pipWindow) overlays?.onPictureInPicture(pkg)
             }
         }
         // The status bar is a short TYPE_SYSTEM window at the top (the shade is full height).
@@ -301,8 +312,17 @@ class GlassGestureService : AccessibilityService() {
         updatePause()
     }
 
-    /** The home indicator fades with Home coming and going. */
-    fun showAtHome() { gesture.post { pill?.animate()?.alpha(if (atHome || paused) 0f else 1f)?.setDuration(200)?.start() } }
+    /**
+     * The home indicator fades in as Home goes and is gone at once as it comes. All windows share one render thread: a
+     * fade there took turns with Home's first, heaviest frames, and this thread, which reads the swipes, waited up to 46 ms.
+     */
+    fun showAtHome() {
+        gesture.post {
+            val p = pill ?: return@post
+            if (atHome) { p.animate().cancel(); p.translationY = 0f; p.alpha = 0f }
+            else p.animate().alpha(if (paused) 0f else 1f).setDuration(200).start()
+        }
+    }
 
     /**
      * Android gives back the graphics memory of a screen that has gone (Home: about 60 MB) only when a window of ours
@@ -510,14 +530,33 @@ class GlassGestureService : AccessibilityService() {
                 if (floatingBall(context, show = true)) {
                     // The ball sits half hidden at the edge: unannounced, the pause looks like Glass has crashed.
                     android.widget.Toast.makeText(context, "Gestures paused for this app. Use the floating button for Back and Home.", android.widget.Toast.LENGTH_LONG).show()
-                } else {
-                    try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
-                }
+                } else showButtonsUnlessWaiting(context)
             }
             pauseAdBlocking(context)
             if (service == null) return false
             GestureGuard.watchPaymentExit(context)
             return true
+        }
+
+        fun showSystemButtons(context: Context) {
+            try { Settings.Global.putInt(context.contentResolver, "force_fsg_nav_bar", 0) } catch (_: RuntimeException) { }
+        }
+
+        /**
+         * HyperOS 4 keeps its ball to itself, and its button bar has every open app built anew, on the way in and again on
+         * the way out. A shop waiting for the payment lost its checkout that way: the order was placed but still in the cart
+         * (Swiggy, 2026-12-27). So with an app waiting the buttons come only when asked for, from the notification.
+         */
+        private fun showButtonsUnlessWaiting(context: Context) {
+            val app = com.shivam.glasslauncher.GlassApp.from(context)
+            app.scope.launch {
+                val payment = app.settings.state.value?.gestures?.pauseForApps.orEmpty()
+                val canTell = app.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+                val waiting = canTell && withContext(Dispatchers.IO) { GestureGuard.isAppWaiting(app, payment) }
+                if (!GestureGuard.isPaused(app)) return@launch
+                if (waiting) android.widget.Toast.makeText(app, "Gestures paused for this payment. For Back and Home, pull down and tap \"Glass Gestures is paused\".", android.widget.Toast.LENGTH_LONG).show()
+                else showSystemButtons(app)
+            }
         }
 
         /**

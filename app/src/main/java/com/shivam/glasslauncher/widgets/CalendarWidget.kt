@@ -104,7 +104,7 @@ fun CalendarWidget(size: WidgetSize, modifier: Modifier = Modifier) {
                     EventRow(next, compact = true)
                 }
             }
-            WidgetSize.MEDIUM, WidgetSize.LARGE -> {
+            WidgetSize.MEDIUM, WidgetSize.LARGE, WidgetSize.FULL -> {
                 if (list.isEmpty()) {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                         GlassText("UP NEXT", style = GlassType.Caption, color = GlassColors.Red, maxLines = 1)

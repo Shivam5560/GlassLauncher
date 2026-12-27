@@ -103,7 +103,7 @@ class OverlayController(
     fun attach() {
         engine.acquire()
         island = IslandWindow(service, windowType, engine).also { it.show() }
-        addProbe()
+        if (accessibility == null) addProbe()
         measureScreen()
         service.registerComponentCallbacks(configCallbacks)
         scope.launch { engine.ui.collect { island?.update(it) } }
@@ -200,6 +200,7 @@ class OverlayController(
         probe = null
         island?.destroy()
         island = null
+        engine.pictureInPicture.value = null // the engine outlives this
         engine.release()
         scope.cancel()
     }
@@ -224,13 +225,12 @@ class OverlayController(
         updateHidden()
     }
 
-    /** Status bar visibility from a 1-px, untouchable overlay's insets: hidden = fullscreen video. */
+    /** Status bar visibility from a 1-px, untouchable overlay's insets: hidden = fullscreen video. Accessibility overlays get stale insets on HyperOS; that host uses [onStatusBar]. */
     @SuppressLint("ClickableViewAccessibility")
     private fun addProbe() {
         val v = View(service)
         v.setOnApplyWindowInsetsListener { _, insets ->
-            // Accessibility overlays get stale insets on HyperOS; that host uses [onStatusBar].
-            if (accessibility == null) setStatusBarHidden(!insets.isVisible(WindowInsets.Type.statusBars()))
+            setStatusBarHidden(!insets.isVisible(WindowInsets.Type.statusBars()))
             insets
         }
         val p = WindowManager.LayoutParams(
@@ -506,6 +506,8 @@ class OverlayController(
     }
 
     private var lockJob: Job? = null
+
+    fun onPictureInPicture(pkg: String?) { engine.pictureInPicture.value = pkg }
 
     /** From the accessibility service whenever the foreground app changes. */
     fun onForegroundApp(pkg: String?, excluded: Boolean) {

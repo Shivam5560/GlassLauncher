@@ -157,7 +157,7 @@ private fun WidgetEditSheet(widgets: WidgetUiState, layout: HomeLayout) {
             when (inst.kind) {
                 WidgetKind.QUOTES -> item("quote") { QuotesSettings(widgets, inst) }
                 WidgetKind.CHECKLIST -> item("checklist") { ChecklistSettings(widgets, inst) }
-                WidgetKind.FOCUS, WidgetKind.QUICK_ACTIONS -> item("actions") {
+                WidgetKind.FOCUS, WidgetKind.QUICK_ACTIONS, WidgetKind.COURSE -> item("actions") {
                     GlassListGroup { GlassRow(inst.kind.description) }
                 }
                 WidgetKind.CLOCK -> clockSettings(widgets, inst)

@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shivam.glasslauncher.ui.glass.cutTo
 import com.shivam.glasslauncher.ui.glass.GlassIconButton
 import com.shivam.glasslauncher.ui.glass.currentAccent
 import com.shivam.glasslauncher.ui.glass.GlassText
@@ -144,10 +145,12 @@ fun ClaudeLiquidTank(
     val light by LocalGlassLight.current
     val tiltTarget = (light.x * 0.9f).coerceIn(-1f, 1f)
     val tilt by animateFloatAsState(tiltTarget, spring(dampingRatio = 0.35f, stiffness = 40f), label = "slosh")
-    // The liquid moves when disturbed (Home shown, a tilt, a refresh) and settles still within ~6 s.
+    // The liquid moves when disturbed (Home shown, a tilt, a refresh) and settles still within [SettleMs].
     // A forever-running wave redrew at 120 fps and kept 1.3 CPU cores busy while Home sat idle,
     // even from the page next door (the pager keeps neighbours composed). Measured 2026-11-01.
-    val wave = remember { androidx.compose.animation.core.Animatable(0f) }
+    // Each step has all of Home drawn again, so it moves 30 times a second, like the island's bars: 6 s at 120 fps after
+    // every return to Home and every tilt kept a core busy most of the time the phone was in a hand (2026-12-27).
+    val wave = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var stir by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { stir++ }
     val tiltStep = (tiltTarget * 8).toInt() // a noticeable tilt, not sensor jitter
@@ -157,15 +160,21 @@ fun ClaudeLiquidTank(
     val settled = remember { intArrayOf(0) }
     androidx.compose.runtime.LaunchedEffect(stir, inFront) {
         if (still || !inFront || settled[0] == stir) return@LaunchedEffect
-        wave.animateTo(wave.value + 1.5f, tween(6000, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        val from = wave.floatValue
+        val start = android.os.SystemClock.uptimeMillis()
+        do {
+            kotlinx.coroutines.delay(33)
+            val t = ((android.os.SystemClock.uptimeMillis() - start) / SettleMs).coerceAtMost(1f)
+            wave.floatValue = from + 0.75f * androidx.compose.animation.core.LinearOutSlowInEasing.transform(t)
+        } while (t < 1f)
         settled[0] = stir
     }
     val bubbles = remember { List(24) { i -> Triple(0.08f + (i * 0.618f) % 1f * 0.84f, (i * 0.377f) % 1f, 1.5f + (i % 4)) } }
 
     WidgetFrame(modifier, onClick = onClick, padding = 0.dp) {
-        Canvas(Modifier.fillMaxSize().clip(WidgetShape)) {
+        Canvas(Modifier.fillMaxSize().cutTo(WidgetShape)) {
             // Read here and nowhere above: the whole widget was composed again for each frame of the wave.
-            val phase = wave.value
+            val phase = wave.floatValue
             val w = size.width
             val h = size.height
             val surface = h - h * level
@@ -263,6 +272,9 @@ fun ClaudeLiquidTank(
         }
     }
 }
+
+/** How long the disturbed liquid moves. */
+private const val SettleMs = 2_500f
 
 /** The Claude spark: six strokes crossing at the centre (twelve rays). */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSpark(color: Color) {

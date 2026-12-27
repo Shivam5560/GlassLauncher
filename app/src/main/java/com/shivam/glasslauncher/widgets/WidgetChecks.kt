@@ -60,9 +60,9 @@ object WidgetChecks {
                 if (bluetooth) null else "Allow", CheckFix.RequestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT)),
             ),
             CheckResult(
-                "network", "Internet (weather only)",
-                "Weather comes from Open-Meteo (no account, no key). It's the only network use besides Google search intents; the last forecast stays cached offline.",
-                if (online) CheckStatus.Ok else CheckStatus.Info, if (online) "Online" else "Offline — showing saved forecast",
+                "network", "Internet (weather and AI cards)",
+                "Weather comes from Open-Meteo and the daily AI cards from a public GitHub repository (no account, no key). Nothing else uses the network besides Google search intents; the last forecast and the cards stay on the phone.",
+                if (online) CheckStatus.Ok else CheckStatus.Info, if (online) "Online" else "Offline — showing what is saved",
                 null, CheckFix.None,
             ),
             CheckResult(

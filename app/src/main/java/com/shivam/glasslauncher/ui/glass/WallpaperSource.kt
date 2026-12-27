@@ -102,18 +102,35 @@ class WallpaperSource(private val context: Context, private val scope: Coroutine
     private val copyLock = Any()
     init {
         scope.launch(Dispatchers.IO) {
+            var shown: List<Any?>? = null
             for (request in refreshRequests) {
                 val version = refreshVersion.get()
+                val now = identity()
+                if (!reload.getAndSet(false) && now == shown) continue
                 val next = load()
+                // One that could not be read is tried again the next time.
+                shown = now.takeIf { next.image != null || next.isLive }
                 if (version == refreshVersion.get()) _snapshot.value = next
             }
         }
     }
 
+    private val reload = java.util.concurrent.atomic.AtomicBoolean()
+
     fun refresh() {
+        reload.set(true)
         refreshVersion.incrementAndGet()
         refreshRequests.trySend(Unit)
     }
+
+    /**
+     * For a screen that comes to the front. Loading the same wallpaper again on each return to Home decoded it twice,
+     * once at full size, and had everything drawn from it made anew while Home was animating in (Turbo 5 trace, HyperOS 4).
+     */
+    fun refreshIfChanged() { refreshRequests.trySend(Unit) }
+
+    /** Everything [load] depends on that can change without [listener] hearing of it. */
+    private fun identity(): List<Any?> = listOf(currentWallpaperId(), try { wm.wallpaperInfo?.component } catch (_: Exception) { null }, canReadWallpaper(), screenSize())
 
     @Suppress("DEPRECATION")
     private fun screenSize(): Pair<Int, Int> {

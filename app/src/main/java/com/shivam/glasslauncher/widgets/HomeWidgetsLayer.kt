@@ -82,10 +82,10 @@ fun BoxScope.HomeWidgetsLayer(
     }
 }
 
-/** What iOS would print under the widget: an app widget goes by its app's name. */
+/** What iOS would print under the widget: an app widget goes by its app's name, one made by Claude by its own. */
 private fun widgetName(context: android.content.Context, inst: WidgetInstance): String? = when (inst.kind) {
     WidgetKind.GLANCE, WidgetKind.SEARCH -> null
-    WidgetKind.APP_WIDGET -> inst[WidgetKeys.APP_WIDGET_ID]?.toIntOrNull()?.let { id ->
+    WidgetKind.APP_WIDGET -> inst[WidgetKeys.APP_WIDGET_NAME] ?: inst[WidgetKeys.APP_WIDGET_ID]?.toIntOrNull()?.let { id ->
         val pm = context.packageManager
         try {
             val info = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetInfo(id)

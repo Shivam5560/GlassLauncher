@@ -159,6 +159,7 @@ private fun OurWidgetCard(kind: WidgetKind, onAdd: (WidgetSize) -> Unit) {
                     WidgetSize.MEDIUM -> maxWidth to small
                     WidgetSize.LARGE -> maxWidth to (small * 2 + 12.dp)
                     WidgetSize.BAR -> maxWidth to 52.dp
+                    WidgetSize.FULL -> maxWidth to (small * 3 + 24.dp)
                 }
                 Box(Modifier.size(w, h)) {
                     WidgetContent(preview, Modifier.fillMaxSize(), size)

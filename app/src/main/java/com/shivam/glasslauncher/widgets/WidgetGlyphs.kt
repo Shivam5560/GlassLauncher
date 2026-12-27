@@ -118,6 +118,7 @@ object WidgetGlyphs {
         WidgetKind.SCREEN_TIME -> Glance
         WidgetKind.STEPS -> Compass
         WidgetKind.ALARM -> Clock
+        WidgetKind.COURSE -> Stack
         WidgetKind.APP_WIDGET -> Widgets
     }
 }

@@ -21,12 +21,18 @@ class PauseService : Service() {
         startForeground(
             1,
             Notification.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Glass Gestures is paused").setContentText("Use the floating button for Back and Home. Swipes return when you leave the payment app.").build(),
+                .setContentTitle("Glass Gestures is paused").setContentText("Tap for Back and Home buttons. Swipes return when you leave the payment app.")
+                // The whole of it: HyperOS folds it up, and an action of its own would not be seen.
+                .setContentIntent(showButtons()).build(),
         )
         // A resume may have beaten this start; stopping only after startForeground is what Android requires.
         if (!GestureGuard.isPaused(this)) stopSelf()
         return START_NOT_STICKY
     }
+
+    /** Back and Home for a payment that has to be left by hand. The app that waits for it may then load its page again. */
+    private fun showButtons() = android.app.PendingIntent.getBroadcast(
+        this, 1, Intent(this, WakeReceiver::class.java).setAction(WakeReceiver.SHOW_BUTTONS), android.app.PendingIntent.FLAG_IMMUTABLE)
 
     override fun onBind(intent: Intent?) = null
 
