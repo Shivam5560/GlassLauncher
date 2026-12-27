@@ -2,6 +2,8 @@ package com.shivam.glasslauncher.widgets
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CourseFeedTest {
@@ -28,5 +30,12 @@ class CourseFeedTest {
     @Test fun theTileFillsAPage() {
         assertEquals(WidgetSize.FULL, WidgetSize.layoutFor(WidgetKind.COURSE, 4, 6))
         assertEquals(WidgetSize.LARGE, WidgetSize.layoutFor(WidgetKind.CALENDAR, 4, 6))
+    }
+
+    @Test
+    fun aFileIsReadWholeUpToTheLimitAndRefusedAboveIt() {
+        val data = ByteArray(20_000) { it.toByte() }
+        assertArrayEquals(data, readUpTo(data.inputStream(), 20_000))
+        assertNull(readUpTo(data.inputStream(), 19_999))
     }
 }

@@ -156,7 +156,7 @@ object CourseFeed {
         conn.readTimeout = 15_000
         try {
             if (conn.responseCode != 200) throw IOException("HTTP ${conn.responseCode} for $path")
-            return conn.inputStream.use { it.readNBytes(MAX_BYTES + 1) }.also { if (it.size > MAX_BYTES) throw IOException("$path is too large") }
+            return conn.inputStream.use { readUpTo(it, MAX_BYTES) ?: throw IOException("$path is too large") }
         } finally {
             conn.disconnect()
         }
@@ -337,4 +337,16 @@ private fun courseWebView(context: Context, onGone: () -> Unit): WebView = objec
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { onGone(); return true }
     }
     loadUrl("https://$COURSE_HOST/index.html?tile")
+}
+
+/** All of [input], or null if it is longer than [max] bytes. (InputStream.readNBytes needs Android 13.) */
+internal fun readUpTo(input: java.io.InputStream, max: Int): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val n = input.read(buffer)
+        if (n < 0) return out.toByteArray()
+        if (out.size() + n > max) return null
+        out.write(buffer, 0, n)
+    }
 }
