@@ -73,13 +73,19 @@ class GlassGestureService : AccessibilityService() {
     private var rightBubble: GlassBubbleView? = null
     private var overlays: OverlayController? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        // Not in onServiceConnected: Android may call that twice, and the second registration outlived the service and
+        // hid the Back and Home buttons of a payment pause as soon as they were shown (2026-12-28).
+        contentResolver.registerContentObserver(Settings.Global.getUriFor("force_fsg_nav_bar"), false, navObserver)
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         GestureGuard.setWanted(this, true)
         wm = getSystemService(WindowManager::class.java)
         overlays = OverlayRuntime.attachAccessibility(this)
-        contentResolver.registerContentObserver(Settings.Global.getUriFor("force_fsg_nav_bar"), false, navObserver)
         // No window-state event arrives for the app already in front (e.g. Glass home after an update).
         scope.launch {
             val pkg = withContext(Dispatchers.IO) { runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() }

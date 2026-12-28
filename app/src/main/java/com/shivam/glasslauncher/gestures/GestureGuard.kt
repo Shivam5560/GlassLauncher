@@ -125,8 +125,9 @@ object GestureGuard {
             val payment = app.settings.state.filterNotNull().first().gestures.pauseForApps
             fun left(front: String?) = hasLeftPayment(app, front, payment)
             // The app used before the payment, also with Home or Recents in between. Not the one that shows the OTP.
+            var front: String? = null
             val cameFrom = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { resumedPackages(app, 10 * 60_000L).lastOrNull(::left).takeIf { it != android.provider.Telephony.Sms.getDefaultSmsPackage(app) } }.getOrNull()
+                runCatching { resumedPackages(app, 10 * 60_000L).also { front = it.lastOrNull() }.lastOrNull(::left).takeIf { it != android.provider.Telephony.Sms.getDefaultSmsPackage(app) } }.getOrNull()
             }
             // ponytail: polled, but only while paused; a usage-events callback would need a bound service.
             var away = 0
@@ -134,7 +135,8 @@ object GestureGuard {
             var opened = false
             while (isPaused(app)) {
                 delay(500)
-                val front = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { foregroundPackage(app) }
+                // None if the app in front has been there for longer than the look goes back.
+                front = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { foregroundPackage(app) } ?: front
                 if (front in payment) opened = true
                 away = if (left(front)) away + 1 else 0
                 if (away >= looksUntilOver(front, cameFrom.takeIf { opened })) GlassGestureService.resumeAfterPaymentApp(app)
@@ -157,16 +159,20 @@ object GestureGuard {
 
     /**
      * Permission prompts, Play services, the UPI app chooser and the device-PIN screen come up over a
-     * payment and aren't leaving it: they have no launcher icon, except Settings, which hosts the PIN.
+     * payment and aren't leaving it: they have no launcher icon, and [resumedPackages] leaves the PIN out.
      */
     internal fun hasLeftPayment(front: String?, launchable: Boolean, payment: Set<String>, self: String): Boolean =
-        front != null && launchable && front !in payment && front != self && front != "com.android.settings"
+        front != null && launchable && front !in payment && front != self
 
     /**
      * Half-second looks in a row that make the payment over: one back in the app it started from, 4 s in any other,
      * because a glance at Messages for the OTP must not switch the service on mid-payment.
      */
     internal fun looksUntilOver(front: String?, cameFrom: String?): Int = if (front != null && front == cameFrom) 1 else 8
+
+    /** The phone's PIN screen, which a payment may ask for: part of Settings, but not a visit to it. */
+    internal fun isPinScreen(className: String?): Boolean =
+        className != null && className.startsWith("com.android.settings.") && "Confirm" in className
 
     private fun prefs(context: Context) = context.getSharedPreferences("gesture_pause", Context.MODE_PRIVATE)
     fun isPaused(context: Context) = prefs(context).getBoolean("paused", false)
@@ -187,7 +193,7 @@ object GestureGuard {
         val resumed = mutableListOf<String>()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) resumed += e.packageName
+            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) if (!isPinScreen(e.className)) resumed += e.packageName
         }
         return resumed
     }
