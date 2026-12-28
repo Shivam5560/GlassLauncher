@@ -54,6 +54,7 @@ class IslandEngine private constructor(context: Context) {
     /** The activity the user brought forward with a swipe or a tap on the drop; a new one takes the front again. */
     private var front: String? = null
     private var known: Set<String> = emptySet()
+    private var live: List<IslandActivity> = emptyList()
     /** The code just copied, and until when the island says so. */
     private var copied: Pair<String, Long>? = null
     private var earbuds: Pair<IslandActivity, Long>? = null
@@ -158,7 +159,8 @@ class IslandEngine private constructor(context: Context) {
     }
 
     fun dismiss(id: String) {
-        dismissed = IslandReducer.reduce(IslandState(dismissed = dismissed), IslandEvent.Dismiss(id)).dismissed
+        val key = live.firstOrNull { it.id == id }?.dismissKey ?: id
+        dismissed = IslandReducer.reduce(IslandState(dismissed = dismissed), IslandEvent.Dismiss(key)).dismissed
         peeks = peeks.filterNot { it.activity.id == id }
         recompute()
     }
@@ -283,6 +285,7 @@ class IslandEngine private constructor(context: Context) {
         known = running
         val state = IslandReducer.reduce(IslandState(dismissed = dismissed), IslandEvent.Sync(list))
         dismissed = state.dismissed
+        live = list
         val slots = if (island.enabled) {
             IslandArbiter.resolve(state.activities, enabled = { island.isOn(it) || it == IslandKind.Charging && demoUntil > now }, dismissed = dismissed, front = front)
         } else IslandSlots.EMPTY

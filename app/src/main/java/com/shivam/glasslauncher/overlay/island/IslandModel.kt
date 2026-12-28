@@ -100,7 +100,12 @@ data class IslandActivity(
     val content: IslandContent,
     val sourcePackage: String? = null,
     val notificationKey: String? = null,
-)
+    /** The stage an order is at: swiped away, it comes back at the next one. */
+    val part: String = "",
+) {
+    /** What a swipe puts away: the activity, or only this stage of it. */
+    val dismissKey: String get() = if (part.isEmpty()) id else "$id:$part"
+}
 
 /** The activity as a locked phone may show it: codes, PINs and numbers to hand over are gone. */
 fun IslandActivity.withoutSecrets(): IslandActivity = when (val c = content) {
@@ -139,7 +144,7 @@ object IslandArbiter {
         dismissed: Set<String> = emptySet(),
         front: String? = null,
     ): IslandSlots {
-        val candidates = activities.filter { enabled(it.kind) && it.id !in dismissed }.sortedWith(order)
+        val candidates = activities.filter { enabled(it.kind) && it.dismissKey !in dismissed }.sortedWith(order)
         val primary = candidates.firstOrNull() ?: return IslandSlots.EMPTY
         if (primary.kind == IslandKind.IncomingCall) return IslandSlots(primary, null)
         val running = candidates.filterNot { it.kind.transient }
@@ -152,6 +157,9 @@ object IslandArbiter {
         return IslandSlots(main, secondary, next = round.getOrNull(1)?.id, previous = round.last().id.takeIf { round.size > 1 }, third = third)
     }
 
+    /** Whether a swipe on the pill that leads to no other activity hides [a]. Sideways looks for the next one, so it must not lose the last. */
+    fun putsAway(a: IslandActivity, sideways: Int): Boolean = sideways == 0 || a.kind.transient
+
     /** What may stand beside the first of [round]: something of another kind or from another app. */
     private fun partner(round: List<IslandActivity>): IslandActivity? =
         round.drop(1).firstOrNull { it.kind != round[0].kind || it.sourcePackage != round[0].sourcePackage }
@@ -159,7 +167,7 @@ object IslandArbiter {
     /** Dismissals only last while their activity exists; drop ids that are gone. */
     fun pruneDismissed(dismissed: Set<String>, activities: List<IslandActivity>): Set<String> {
         if (dismissed.isEmpty()) return dismissed
-        val live = activities.mapTo(HashSet()) { it.id }
+        val live = activities.mapTo(HashSet()) { it.dismissKey }
         return dismissed.filterTo(HashSet()) { it in live }
     }
 }

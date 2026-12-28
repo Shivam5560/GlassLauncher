@@ -494,14 +494,16 @@ class IslandWindow(
     override fun onSwipe(sideways: Int) {
         val s = slots()
         val a = s.primary ?: return
-        haptic()
         // iOS 27: swiping an expanded activity collapses it; on the compact pill it dismisses.
         if (presentation() == IslandPresentation.Expanded) {
+            haptic()
             if (card()?.let(::stageOf) == CardStage.Write) onStage(CardStage.Open) else collapse()
             return
         }
-        // As on iOS: sideways goes round the live activities, up puts one away. With one, both do.
+        // As on iOS: sideways goes round the live activities, up puts one away. With one, sideways does nothing.
         val other = if (sideways == 0) null else if (sideways < 0) ui.slots.next else ui.slots.previous
+        if (other == null && !IslandArbiter.putsAway(a, sideways)) return
+        haptic()
         if (other != null) engine.bringForward(other) else engine.dismiss(a.id)
     }
 

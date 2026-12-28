@@ -127,7 +127,9 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
     val context = host.context
     // Cleared sticky notifications are already left out by NotificationHub.
     val all by NotificationHub.entries.collectAsState()
-    val (trips, entries) = remember(all) { splitTrips(all) }
+    val now = liveNow(all)
+    val (live, entries) = remember(all, now) { splitLive(all, now, NotificationHub::updates) }
+    var big by remember { mutableStateOf<String?>(null) }
     val connected by NotificationHub.connected.collectAsState()
     val media by MediaHub.state.collectAsState()
     var expanded by remember { mutableStateOf(emptySet<String>()) }
@@ -216,14 +218,15 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
                         }
                     }
                 }
-                tripCards(trips, listState, springs, host)
+                liveBlocks(live, now, big, { big = it }, listState, springs, host)
                 val m = media
                 if (m != null) item("media") { PileItem(listState, "media", springs) { MediaCard(m, host, SurfaceKind.Panel) } }
                 if (older.isNotEmpty()) cards("new", fresh)
-                item("title") { CentreHeading(entries, springs, Modifier.headingStack(listState, "title", springs)) }
+                // With only live blocks it would head nothing, and hang over the weather below a tall one.
+                if (live.isEmpty() || fresh.isNotEmpty() || older.isNotEmpty()) item("title") { CentreHeading(entries, springs, Modifier.headingStack(listState, "title", springs)) }
                 // Everything is new: the heading (and its clear button) goes first instead of trailing after the list.
                 if (older.isEmpty()) cards("new", fresh) else cards("old", older)
-                if (connected && trips.isEmpty() && fresh.isEmpty() && older.isEmpty()) {
+                if (connected && live.isEmpty() && fresh.isEmpty() && older.isEmpty()) {
                     item("empty") {
                         GlassText("No older notifications", Modifier.fillMaxWidth().padding(top = 12.dp), style = GlassType.Callout.copy(textAlign = TextAlign.Center), color = Color.White.copy(alpha = 0.6f))
                     }
@@ -463,41 +466,28 @@ private fun androidx.compose.foundation.lazy.LazyListScope.stackCards(
     }
 }
 
-/** Rides and orders on their way come first, apart from the piles; the newest on top. */
-private fun splitTrips(entries: List<NotifEntry>): Pair<List<NotifEntry>, List<NotifEntry>> {
-    val now = System.currentTimeMillis()
-    return entries.partition { liveTrip(it, now) != null }.let { (trips, rest) -> trips.sortedByDescending { it.postTime } to rest }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.tripCards(
-    trips: List<NotifEntry>,
+/** What is running comes first, apart from the piles: the soonest one large, the others in one line until they are pressed. */
+private fun androidx.compose.foundation.lazy.LazyListScope.liveBlocks(
+    live: List<NotifEntry>,
+    now: Long,
+    big: String?,
+    onBig: (String) -> Unit,
     state: androidx.compose.foundation.lazy.LazyListState,
     springs: CardSprings,
     host: PanelHost,
     locked: Boolean = false,
     entrance: () -> Modifier = { Modifier },
-) = items(trips, key = { "trip:" + it.key }) { e ->
-    PileItem(state, "trip:" + e.key, springs, entrance()) {
-        SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(listOf(e.key)) }, enabled = true) {
-            NotificationCard(e, host, showActions = !locked, onClick = { openCard(host, e.key, locked) }, kind = SurfaceKind.Panel, trip = liveTrip(e))
+) {
+    val first = live.firstOrNull { it.liveId == big } ?: live.firstOrNull()
+    items(live.sortedBy { it !== first }, key = { "trip:" + it.liveId }) { e ->
+        val b = remember(e) { liveBlock(e) } ?: return@items
+        val over = b.done && now - (NotificationHub.updates(e).lastOrNull()?.at ?: e.postTime) >= LIVE_SHRINK_MS
+        PileItem(state, "trip:" + e.liveId, springs, entrance()) {
+            // A trip hides until its next news; a download would be back at once.
+            SwipeToDismiss(onDismiss = { NotificationHub.dismissAll(listOf(e.key)) }, enabled = e.canDismiss || b.stage != null) {
+                LiveBlockCard(e, b, host, locked, small = e !== first || over, onBig = { onBig(e.liveId) }, onOpenApp = { openCard(host, e.key, locked) })
+            }
         }
-    }
-}
-
-/** A trip's track: how far it is, and where it ends. */
-@Composable
-fun TripBar(fraction: Float, modifier: Modifier = Modifier) {
-    val at by animateFloatAsState(fraction, spring(dampingRatio = 0.9f, stiffness = 60f), label = "trip")
-    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(22.dp)) {
-        val r = 9.dp.toPx()
-        val y = size.height / 2
-        val line = 6.dp.toPx()
-        val end = size.width - r
-        val x = r + (end - r) * at
-        drawLine(Color.White.copy(alpha = 0.22f), Offset(line / 2, y), Offset(end, y), line, androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(GlassColors.Orange, Offset(line / 2, y), Offset(x, y), line, androidx.compose.ui.graphics.StrokeCap.Round)
-        drawCircle(if (at > 0.99f) GlassColors.Orange else Color.White.copy(alpha = 0.55f), 5.dp.toPx(), Offset(end, y))
-        drawCircle(Color.White, r, Offset(x, y))
     }
 }
 
@@ -624,7 +614,9 @@ fun LockScreenNotifications(
     val media by MediaHub.state.collectAsState()
     // Read once per lock: the window is rebuilt every time the phone locks.
     val privacy = remember { lockPrivacy(host.context) }
-    val (trips, entries) = remember(all, privacy) { splitTrips(lockScreenEntries(all, privacy)) }
+    val now = liveNow(all)
+    val (live, entries) = remember(all, privacy, now) { splitLive(lockScreenEntries(all, privacy), now, NotificationHub::updates) }
+    var big by remember { mutableStateOf<String?>(null) }
     val song = media?.takeIf { showsMedia(it.packageName, privacy) }
     var expanded by remember(awake) { mutableStateOf(emptySet<String>()) }
     val seenAt = remember { NotificationHub.seenAt }
@@ -634,16 +626,16 @@ fun LockScreenNotifications(
     }
     // The window wraps its content: emptied to zero height it never draws again and the cleared
     // cards stay frozen on screen until the next lock. The owner hides the window instead.
-    val empty = trips.isEmpty() && fresh.isEmpty() && older.isEmpty() && song == null
+    val empty = live.isEmpty() && fresh.isEmpty() && older.isEmpty() && song == null
     LaunchedEffect(empty) { onEmpty(empty) }
     // Older cards wait for a swipe up; with nothing new the clock is alone, as on iOS.
-    val news = trips.isNotEmpty() || fresh.isNotEmpty() || song != null
+    val news = live.isNotEmpty() || fresh.isNotEmpty() || song != null
     val scope = rememberCoroutineScope()
     LaunchedEffect(news, empty) { reveal.scope = scope; reveal.news(news, empty) }
     if (empty) return
     val showOlder = if (news || reveal.news == true) reveal.older else true
     // Something new needs room: the clock gets shorter for it, as on iOS.
-    LaunchedEffect(trips.size + fresh.size) {
+    LaunchedEffect(live.size + fresh.size) {
         if (clock && news && !listState.isScrollInProgress && listState.firstVisibleItemIndex == 0) listState.animateScrollToItem(0, reveal.stretch)
     }
     // Without a clock above them the list holds on to its first card, and newer ones would be out of sight above it.
@@ -697,7 +689,7 @@ fun LockScreenNotifications(
     ) {
         // The list covers HyperOS's double tap that switches the screen off.
         if (clock) item("clock") { Spacer(Modifier.fillMaxWidth().height(LockClockRoom).pointerInput(Unit) { detectTapGestures(onDoubleTap = { onSleep() }) }) }
-        tripCards(trips, listState, springs, host, locked = true) { rising(0) }
+        liveBlocks(live, now, big, { big = it }, listState, springs, host, locked = true) { rising(0) }
         if (song != null) item("media") {
             PileItem(listState, "media", springs, then = rising(0)) {
                 MediaCard(song, host, SurfaceKind.Panel, onOpen = { all.firstOrNull { it.isMedia && it.packageName == song.packageName }?.let { openCard(host, it.key, locked = true) } })
@@ -823,7 +815,7 @@ private fun CollapsedStack(stack: NotifStack, host: PanelHost, onExpand: () -> U
  * Actions and replies stay tucked away until a long press.
  */
 @Composable
-private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolean, onClick: () -> Unit, badge: String? = null, kind: SurfaceKind? = null, trip: LiveTrip? = null) {
+private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolean, onClick: () -> Unit, badge: String? = null, kind: SurfaceKind? = null) {
     val context = host.context
     var replyIndex by remember(e.key) { mutableStateOf<Int?>(null) }
     var reply by remember(e.key) { mutableStateOf("") }
@@ -872,8 +864,7 @@ private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolea
                 Row(verticalAlignment = Alignment.Top) {
                     GlassText(e.title.ifBlank { e.appLabel }, Modifier.weight(1f), style = line.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
                     Spacer(Modifier.width(8.dp))
-                    if (trip?.minutes != null) GlassText("${trip.minutes} min", style = line.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold), color = GlassColors.Orange, maxLines = 1)
-                    else GlassText(
+                    GlassText(
                         notificationTime(e.postTime, System.currentTimeMillis(), DateFormat.is24HourFormat(context)),
                         style = line, color = Color(0x8CE6EEFF), maxLines = 1,
                     )
@@ -888,10 +879,7 @@ private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolea
                         Image(artwork, null, Modifier.size(41.dp).clip(GlassShape.rounded(9.dp)))
                     }
                 }
-                if (trip != null) {
-                    Spacer(Modifier.height(6.dp))
-                    TripBar(TripTrack.fraction(e, trip))
-                } else if (e.progressMax > 0 || e.progressIndeterminate) {
+                if (e.progressMax > 0 || e.progressIndeterminate) {
                     Spacer(Modifier.height(8.dp))
                     LinearBar(if (e.progressIndeterminate || e.progressMax <= 0) null else e.progress.toFloat() / e.progressMax, GlassColors.Accent)
                 }
@@ -1022,7 +1010,7 @@ private fun Modifier.cascade(index: Int, from: androidx.compose.ui.unit.Dp = 28.
 
 /** Shared adaptive glass keeps text legible and follows the user's material settings. */
 @Composable
-private fun NotifSurface(modifier: Modifier, onClick: (() -> Unit)?, kind: SurfaceKind?, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+internal fun NotifSurface(modifier: Modifier, onClick: (() -> Unit)?, kind: SurfaceKind?, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val away = LocalDismiss.current
     GlassSurface(
         modifier = if (away == null || onClick == null) modifier else modifier.semantics { dismiss { away(); true } },
@@ -1061,7 +1049,7 @@ private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.drawBelowCar
 internal class Tucked(val bottom: Float, val scale: Float, val alpha: Float, val moved: Boolean, val full: Float = 1f, val line: Float = 0f)
 
 /** How the card around this is tucked right now; null outside a pile. Read it while drawing only. */
-private val LocalPile = androidx.compose.runtime.staticCompositionLocalOf<(() -> Tucked)?> { null }
+internal val LocalPile = androidx.compose.runtime.staticCompositionLocalOf<(() -> Tucked)?> { null }
 
 /** What shows of a card that rests behind another: one line of text with room around it (dp, as on an iPhone). */
 private const val Strip = 39f

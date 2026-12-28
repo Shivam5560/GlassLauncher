@@ -49,6 +49,18 @@ object NotificationHub {
     private val raw = ConcurrentHashMap<String, StatusBarNotification>()
     private val labels = ConcurrentHashMap<String, String>()
 
+    /** What each running order said so far, by [liveId]. Only in memory: a restart of Glass begins a new list. */
+    private val updates = ConcurrentHashMap<String, List<LiveUpdate>>()
+
+    fun updates(e: NotifEntry): List<LiveUpdate> = updates[e.liveId].orEmpty()
+
+    /** Codes and PINs never get into the list. */
+    private fun note(e: NotifEntry) {
+        val b = (if (e.isMedia || e.isGroupSummary) null else liveBlock(withoutCodes(e))) ?: return
+        updates[e.liveId] = LiveLog.add(updates(e), b, e.postTime)
+        if (updates.size > 40) updates.minByOrNull { it.value.lastOrNull()?.at ?: 0L }?.let { updates.remove(it.key) }
+    }
+
     // --- fed by BadgeListenerService ---
 
     fun onConnected(service: NotificationListenerService) {
@@ -71,7 +83,7 @@ object NotificationHub {
         val isNew = !raw.containsKey(sbn.key)
         val before = _entries.value.firstOrNull { it.key == sbn.key }
         raw[sbn.key] = sbn
-        val entry = parse(service, sbn, ranking)
+        val entry = parse(service, sbn, ranking).also(::note)
         val shown = !isHidden(entry)
         _entries.value = _entries.value.filterNot { it.key == sbn.key } + listOfNotNull(entry.takeIf { shown })
         val once = sbn.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
@@ -95,12 +107,14 @@ object NotificationHub {
         val rides = listOf("com.rapido.passenger", "com.ubercab", "in.swiggy.android", "com.application.zomato")
         val pkg = rides.firstOrNull { label(context, it) != it } ?: context.packageName
         _entries.value = _entries.value.filterNot { it.key == key }
+        updates.remove(key)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
             for (left in 4 downTo 0) {
                 val e = NotifEntry(
                     key, pkg, label(context, pkg), if (left > 0) "Captain is on the way" else "Captain has arrived",
                     if (left > 0) "$left min away · White hatchback" else "Meet at your pickup point", System.currentTimeMillis(), isOngoing = true, isClearable = false,
                 )
+                note(e)
                 if (left < 4 && _entries.value.none { it.key == key }) return@launch
                 _entries.value = _entries.value.filterNot { it.key == key } + e
                 kotlinx.coroutines.delay(7_000)
@@ -111,6 +125,7 @@ object NotificationHub {
 
     /** For the `performance` build's SampleReceiver; nothing in the shipped app calls it, so R8 drops it. */
     fun sample(e: NotifEntry?) {
+        if (e == null) updates.clear() else note(e)
         _entries.value = _entries.value.filterNot { it.key.startsWith("sample") && (e == null || it.key == e.key) } + listOfNotNull(e)
         e?.let(_posted::tryEmit)
     }
@@ -125,7 +140,7 @@ object NotificationHub {
         // Forget hides for notifications that are gone, so the saved list can't grow forever.
         val live = _hidden.value.filterKeys { raw.containsKey(it) }
         if (live.size != _hidden.value.size) setHidden(live)
-        _entries.value = active.map { parse(service, it, ranking) }.filterNot(::isHidden)
+        _entries.value = active.map { parse(service, it, ranking).also(::note) }.filterNot(::isHidden)
     }
 
     private val systemApps = ConcurrentHashMap<String, Boolean>()
