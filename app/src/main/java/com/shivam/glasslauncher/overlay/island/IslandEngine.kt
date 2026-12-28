@@ -48,7 +48,9 @@ class IslandEngine private constructor(context: Context) {
 
     /** Ids swiped away this session; kept only while their activity exists. */
     private var dismissed: Set<String> = emptySet()
-    private val peeks = ArrayList<Pair<IslandActivity, Long>>()
+    private var peeks: List<CardUp> = emptyList()
+    /** A call missed while the phone was locked: its card comes once it is unlocked. */
+    private var missed: NotifEntry? = null
     /** The activity the user brought forward with a swipe or a tap on the drop; a new one takes the front again. */
     private var front: String? = null
     private var known: Set<String> = emptySet()
@@ -86,14 +88,16 @@ class IslandEngine private constructor(context: Context) {
             scope.launch {
                 NotificationHub.posted.collect { e ->
                     val s = settings.value.island
-                    if (s.enabled && signals.interactive.value && !signals.locked.value && s.isOn(IslandKind.Peek) && IslandClassifier.isPeekCandidate(e, ctx.packageName, s::isOn)) {
-                        val now = SystemClock.elapsedRealtime()
-                        peeks.removeAll { it.second < now }
-                        peeks.removeAll { it.first.notificationKey == e.key }
-                        peeks.add(IslandClassifier.peek(e, System.currentTimeMillis()) to now + s.peekSeconds.coerceIn(4, 15) * 1000L)
-                        while (peeks.size > 4) peeks.removeAt(0)
-                        recompute()
-                    }
+                    if (!s.enabled || !s.isOn(IslandKind.Peek) || e.packageName in s.quietApps || !IslandClassifier.isPeekCandidate(e, ctx.packageName, s::isOn)) return@collect
+                    if (signals.interactive.value && !signals.locked.value) popUp(e)
+                    else if (Cards.isMissedCall(e)) missed = e
+                }
+            },
+            scope.launch {
+                combine(signals.interactive, signals.locked) { on, locked -> on && !locked }.distinctUntilChanged().collect { open ->
+                    val call = missed?.takeIf { open } ?: return@collect
+                    missed = null
+                    if (NotificationHub.entries.value.any { it.key == call.key }) popUp(call)
                 }
             },
             scope.launch {
@@ -132,9 +136,30 @@ class IslandEngine private constructor(context: Context) {
         signals.stop()
     }
 
+    private fun popUp(e: NotifEntry) {
+        val s = OverlayPrefs.state(ctx).value.island
+        val now = SystemClock.elapsedRealtime()
+        // A missed call has two buttons to find: it gets the longest reading time.
+        val seconds = if (Cards.isMissedCall(e)) 15 else s.peekSeconds.coerceIn(4, 15)
+        peeks = Cards.add(peeks, e, now, System.currentTimeMillis(), seconds, Cards.isImportant(e, s.importantPeople))
+        recompute()
+    }
+
+    /** The user has a card in hand ([id]), or has let go of it (null): meanwhile it stays, and nothing comes over it. */
+    fun hold(id: String?) {
+        peeks = Cards.release(peeks, SystemClock.elapsedRealtime()).let { if (id == null) it else Cards.hold(it, id) }
+        recompute()
+    }
+
+    /** Torch, timer and recorder under the empty pill. */
+    fun showQuick() {
+        peeks = peeks + CardUp(IslandActivity("quick", IslandKind.Quick, System.currentTimeMillis(), IslandContent.Quick), SystemClock.elapsedRealtime() + QUICK_MS, "quick")
+        recompute()
+    }
+
     fun dismiss(id: String) {
         dismissed = IslandReducer.reduce(IslandState(dismissed = dismissed), IslandEvent.Dismiss(id)).dismissed
-        peeks.removeAll { it.first.id == id }
+        peeks = peeks.filterNot { it.activity.id == id }
         recompute()
     }
 
@@ -162,10 +187,9 @@ class IslandEngine private constructor(context: Context) {
 
     fun showNotificationDemo() {
         val now = SystemClock.elapsedRealtime()
-        peeks.removeAll { it.first.id == "demo-notification" }
-        peeks.add(IslandActivity("demo-notification", IslandKind.Peek, System.currentTimeMillis(),
+        peeks = peeks.filterNot { it.chat == "demo" } + CardUp(IslandActivity("demo-notification", IslandKind.Peek, System.currentTimeMillis(),
             IslandContent.Peek("Glass Launcher", "A little more space for what matters", "Your notification stays below the camera, with a clear title and room to read."),
-            sourcePackage = ctx.packageName) to now + 10_000L)
+            sourcePackage = ctx.packageName), now + 10_000L, "demo")
         recompute()
     }
 
@@ -187,13 +211,13 @@ class IslandEngine private constructor(context: Context) {
         val settings: OverlaySettings = OverlayPrefs.state(ctx).value
         val island = settings.island
         if (!island.enabled || !signals.interactive.value) {
-            peeks.clear()
+            peeks = emptyList()
             deadline.value = Long.MAX_VALUE
             _ui.value = IslandUi(battery = signals.batteryInfo.value)
             return
         }
         // Locked: live activities (music, calls, timers) stay; message previews never show.
-        if (signals.locked.value) peeks.clear()
+        if (signals.locked.value) peeks = emptyList()
         val list = ArrayList<IslandActivity>()
 
         val entries = NotificationHub.entries.value
@@ -234,17 +258,18 @@ class IslandEngine private constructor(context: Context) {
             list.add(IslandActivity("charging:${signals.pluggedAt.value}", IslandKind.Charging, signals.pluggedAt.value, IslandContent.Charging(battery.level, battery.watts)))
         }
         signals.ringer.value?.let { (mode, at) ->
-            if (now - at < RINGER_MS) list.add(IslandActivity("ringer:$at", IslandKind.Ringer, at, IslandContent.Ringer(mode)))
+            // It would cover an answer being written.
+            if (now - at < RINGER_MS && peeks.none { it.held }) list.add(IslandActivity("ringer:$at", IslandKind.Ringer, at, IslandContent.Ringer(mode)))
         }
-        peeks.removeAll { it.second < now }
-        peeks.forEach { list.add(it.first) }
+        peeks = peeks.filter { it.until >= now }
+        Cards.shown(peeks).forEach { list.add(it.activity) }
         if (demoUntil > now) {
             list.add(IslandActivity("demo", IslandKind.Charging, now, IslandContent.Charging(battery.level, battery.watts)))
         }
 
         deadline.value = nextDeadline(
             now = now,
-            peekExpiries = peeks.map { it.second },
+            peekExpiries = peeks.map { it.until },
             ringerAt = signals.ringer.value?.second,
             chargingVisible = chargingVisible(now),
             pluggedAt = signals.pluggedAt.value,
@@ -278,6 +303,7 @@ class IslandEngine private constructor(context: Context) {
         const val CODE_MS = 5 * 60_000L
         const val COPIED_MS = 1600L
         const val EARBUDS_MS = 5000L
+        const val QUICK_MS = 8000L
         const val LOW_EARBUDS = 20
 
         /**

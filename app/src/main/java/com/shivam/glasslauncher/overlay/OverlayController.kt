@@ -56,6 +56,9 @@ import kotlin.math.abs
 
 enum class PanelKind { ControlCenter, NotificationCenter }
 
+/** The large clock above HyperOS's notifications: on that page only, not in its control centre (HyperOS 4). */
+private const val SHADE_CLOCK = "com.android.systemui:id/big_time"
+
 /**
  * Phase 3 overlays for one window host:
  *  - with [accessibility] (Glass Gestures): TYPE_ACCESSIBILITY_OVERLAY island, the top-corner swipe
@@ -244,16 +247,51 @@ class OverlayController(
      * top-edge drags from our corner zones, so if a corner was just touched we swap its shade for our panel.
      */
     fun onSystemShade() {
-        val (kind, at) = cornerDown ?: return
+        val (kind, at) = cornerDown ?: return watchShade()
         cornerDown = null
-        if (android.os.SystemClock.uptimeMillis() - at > 800) return
+        if (android.os.SystemClock.uptimeMillis() - at > 800) return watchShade()
         // Our panel may already be up (the corner fired too): the shade under it would be left behind on close.
         dismissShade()
         if (panelKind == null) openPanel(kind)
         clearShadeBehind()
     }
 
-    private fun dismissShade() { accessibility?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
+    private var shadeWatch: Job? = null
+    private var shadeDismissed = 0L
+
+    /**
+     * HyperOS's control centre is one sideways swipe away from its notifications. While its panel is open, Glass's
+     * Notification Center takes over as soon as that page shows, however it was reached. Only where Glass has its zone:
+     * not on the lock screen, in games, fullscreen video or excluded apps.
+     */
+    private fun watchShade() {
+        val service = accessibility ?: return
+        if (shadeWatch?.isActive == true) return
+        shadeWatch = scope.launch {
+            while (leftCorner?.visibility == View.VISIBLE) {
+                // null: the panel is closed.
+                val notifications = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching {
+                        val b = android.graphics.Rect()
+                        val half = service.resources.displayMetrics.heightPixels / 2
+                        service.windows.firstOrNull { w ->
+                            w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM && b.also(w::getBoundsInScreen).top <= 0 && b.height() > half
+                        }?.root?.let { r -> r.findAccessibilityNodeInfosByViewId(SHADE_CLOCK).any { it.isVisibleToUser } }
+                    }.getOrNull()
+                } ?: break
+                // A shade that is still sliding away must not open the panel the user has just closed.
+                if (notifications && panelKind == null && android.os.SystemClock.uptimeMillis() - shadeDismissed > 1_000) {
+                    dismissShade()
+                    openPanel(PanelKind.NotificationCenter)
+                    clearShadeBehind()
+                    break
+                }
+                kotlinx.coroutines.delay(200)
+            }
+        }
+    }
+
+    private fun dismissShade() { shadeDismissed = android.os.SystemClock.uptimeMillis(); accessibility?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
 
     /** HyperOS took the finger of this pull: its shade follows it behind our panel, where [onSystemShade] can't see it. */
     private var shadeBehind = false
@@ -542,20 +580,31 @@ class OverlayController(
         val s = settingsFlow.value
         // Keep the corners out of fullscreen games and video and the user's excluded apps.
         val on = accessibility != null && s.loaded && screenInteractive && !locked && !fullscreen && !gameInFront && !excludedInFront
-        val width = (wm.currentWindowMetrics.bounds.width() * s.cornerWidth.coerceIn(0.1f, 0.45f)).toInt()
+        val screen = wm.currentWindowMetrics
+        val width = (screen.bounds.width() * s.cornerWidth.coerceIn(0.1f, 0.45f)).toInt()
         val height = dp(s.cornerHeight.coerceIn(12f, 60f))
-        leftCorner = corner(leftCorner, on && s.notificationCenter, Gravity.TOP or Gravity.START, width, height, PanelKind.NotificationCenter)
+        // HyperOS splits its status bar in the middle (measured on HyperOS 4): notifications left, control centre right.
+        // Glass takes the whole left half, so that no pull there opens HyperOS's notifications; the pill has its own touches.
+        val bar = screen.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+        leftCorner = corner(leftCorner, on && s.notificationCenter, Gravity.TOP or Gravity.START, screen.bounds.width() / 2, maxOf(height, bar), PanelKind.NotificationCenter)
         // Top-right pull = HyperOS's own control centre. Apps get it natively; Glass home hides the status
         // bar, so there a corner zone asks for it (openPanel(ControlCenter) → quick settings).
         rightCorner = corner(rightCorner, on && s.controlCenter && homeInFront, Gravity.TOP or Gravity.END, width, height, PanelKind.ControlCenter)
     }
 
-    /** The corner as it has to be now. One that fits stays: a new window costs a frame, and this runs as apps open and close. */
+    /**
+     * The corner as it has to be now. Once made it is only hidden, not removed: a new window costs a frame, this runs as
+     * apps open and close, and it has to stay under the island, whose touches it would take.
+     */
     private fun corner(old: View?, on: Boolean, gravity: Int, w: Int, h: Int, kind: PanelKind): View? {
-        val at = old?.layoutParams
-        if (on && at != null && at.width == w && at.height == h) return old
-        old?.let { try { wm.removeViewImmediate(it) } catch (_: Exception) { } }
-        return if (on) addCorner(gravity, w, h, kind) else null
+        if (old == null) return if (on) addCorner(gravity, w, h, kind)?.also { island?.raise() } else null
+        old.visibility = if (on) View.VISIBLE else View.GONE
+        val at = old.layoutParams
+        if (on && (at.width != w || at.height != h)) {
+            at.width = w; at.height = h
+            try { wm.updateViewLayout(old, at) } catch (_: Exception) { }
+        }
+        return old
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -578,7 +627,11 @@ class OverlayController(
                         openPanel(kind)
                     }
                 }
-                MotionEvent.ACTION_CANCEL -> clearShadeBehind()
+                MotionEvent.ACTION_CANCEL -> {
+                    // HyperOS took the finger: its shade comes next, however slow the pull was.
+                    cornerDown = kind to android.os.SystemClock.uptimeMillis()
+                    clearShadeBehind()
+                }
             }
             true
         }
@@ -648,7 +701,10 @@ class OverlayController(
         }
         val s = settingsFlow.value
         if (kind == PanelKind.ControlCenter && !s.controlCenter) return
-        if (kind == PanelKind.NotificationCenter && !s.notificationCenter) return
+        if (kind == PanelKind.NotificationCenter && !s.notificationCenter) {
+            accessibility.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            return
+        }
         panelKind = kind
         shownKind = kind
         updateHidden()

@@ -56,7 +56,9 @@ class IslandWindow(
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             "GlassIsland",
-        ).apply { gravity = Gravity.TOP or Gravity.START },
+        ).apply { gravity = Gravity.TOP or Gravity.START; softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING },
+        // Only an answer being written has the keys.
+        onBack = { onStage(CardStage.Open) },
     ) {
         // The True Tone veil fills the whole window, including the transparent margin, so over a dark app
         // it reads as a square around the pill. The island draws its own black pill and needs no veil.
@@ -65,7 +67,7 @@ class IslandWindow(
 
     init {
         // Tapping anywhere outside an expanded island closes it, as on iOS.
-        window.root.onOutsideTouch = { if (presentation() == IslandPresentation.Expanded) collapse() }
+        window.root.onOutsideTouch = { onTapOutside() }
     }
 
     private var ui = IslandUi()
@@ -124,6 +126,17 @@ class IslandWindow(
 
     /** What the pill itself shows: with a card below it, everything but that card. */
     private fun pillSlots(): IslandSlots = slots().let { if (card() == null) it else IslandSlots(it.secondary, it.third) }
+
+    /** How far the card [stageId] is open; it outlives a call that covers the card. */
+    private var stage = CardStage.Short
+    private var stageId: String? = null
+
+    private fun stageOf(a: IslandActivity) = when {
+        a.id == stageId -> stage
+        // A missed call is about its two buttons.
+        (a.content as? IslandContent.Peek)?.missed == true -> CardStage.Open
+        else -> CardStage.Short
+    }
 
     private var locked = false
 
@@ -213,7 +226,7 @@ class IslandWindow(
             val left = (cx - w / 2f).coerceIn(margin, screenW - margin - w)
             // Below the camera too, when the user has moved the pill up or made it small.
             val top = max(cy + h / 2f, c?.let { hole -> hole.centerY + hole.height / 2f } ?: 0f) + dp(IslandGeometry.GAP)
-            Rect(left, top, left + w, top + dp(IslandGeometry.openHeight(it.content, IslandGeometry.cardTextTop(fontScale), fontScale)))
+            Rect(left, top, left + w, top + dp(IslandGeometry.cardHeight(it.content, fontScale, stageOf(it))))
         }
 
         val visible = pres != IslandPresentation.Hidden || card != null
@@ -236,17 +249,20 @@ class IslandWindow(
         // Only an open island or card takes touches in the big window; the compact pill uses the hit window.
         val touchable = pres == IslandPresentation.Expanded || card != null
         // With a card open the big window has the pill as well: a touch on the hit window would count as one outside the card.
-        updateHitWindow(if (pres == IslandPresentation.Compact && card == null) (if (bubble != null) Rect(pill.left, pill.top, bubble.right, pill.bottom) else pill) else null, pill.right)
+        // The empty pill only takes a hold.
+        val hold = pres == IslandPresentation.Idle && !locked && !calibrating && s.isOn(IslandKind.Quick)
+        updateHitWindow(if ((pres == IslandPresentation.Compact || hold) && card == null) (if (bubble != null) Rect(pill.left, pill.top, bubble.right, pill.bottom) else pill) else null, pill.right)
         val p = window.params
-        val newFlags = if (touchable) p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        else p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val writing = under != null && stageOf(under) == CardStage.Write
+        val off = (if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) or (if (writing) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        val newFlags = p.flags and (WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).inv() or off
         if (newFlags != p.flags) {
             p.flags = newFlags
             window.update()
         }
         window.setVisible(visible || frame.presentation != IslandPresentation.Hidden || frame.card != null)
         val camera = c?.let { Rect(it.centerX - it.width / 2f, it.centerY - it.height / 2f, it.centerX + it.width / 2f, it.centerY + it.height / 2f) }
-        frame = IslandFrame(pres, ui.copy(slots = slots), pill, bubble, h, camera, card?.let { it to under })
+        frame = IslandFrame(pres, ui.copy(slots = slots), pill, bubble, h, camera, card?.let { it to under }, under?.let(::stageOf) ?: CardStage.Short)
         if (!visible) main.postDelayed({ if (presentation() == IslandPresentation.Hidden) window.setVisible(false) }, 400)
 
         main.removeCallbacks(autoCollapse)
@@ -272,15 +288,25 @@ class IslandWindow(
             val far = 56f * density
             var downX = 0f
             var downY = 0f
+            var pulled = false
             val detector = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: android.view.MotionEvent) = true
                 override fun onSingleTapUp(e: android.view.MotionEvent): Boolean { onTap(secondary = e.rawX > hitSplitX); return true }
                 override fun onLongPress(e: android.view.MotionEvent) { onLongPress(secondary = e.rawX > hitSplitX) }
             })
             view.setOnTouchListener { _, e ->
-                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) { downX = e.rawX; downY = e.rawY }
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) { downX = e.rawX; downY = e.rawY; pulled = false }
+                // Under the pill is the status bar, and a pull there opens the notifications, as beside it.
+                if (!pulled && e.actionMasked == android.view.MotionEvent.ACTION_MOVE && e.rawY - downY > 22f * density && e.rawY - downY > kotlin.math.abs(e.rawX - downX)) {
+                    pulled = true
+                    val cancel = android.view.MotionEvent.obtain(e).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+                    detector.onTouchEvent(cancel)
+                    cancel.recycle()
+                    com.shivam.glasslauncher.overlay.OverlayRuntime.openPanel(com.shivam.glasslauncher.overlay.PanelKind.NotificationCenter)
+                }
+                if (pulled) return@setOnTouchListener true
                 if (e.actionMasked == android.view.MotionEvent.ACTION_UP &&
-                    (kotlin.math.abs(e.rawX - downX) > far || downY - e.rawY > far * 0.6f)) {
+                    (kotlin.math.abs(e.rawX - downX) > far || kotlin.math.abs(downY - e.rawY) > far * 0.6f)) {
                     val dx = e.rawX - downX
                     onSwipe(if (downY - e.rawY > kotlin.math.abs(dx)) 0 else if (dx > 0) 1 else -1)
                     return@setOnTouchListener true
@@ -329,6 +355,8 @@ class IslandWindow(
 
     private fun collapse() {
         val p = slots().primary ?: return
+        if (p.kind == IslandKind.Quick) return engine.dismiss(p.id)
+        if (p.id == stageId) { stageId = null; engine.hold(null) }
         expandedId = null
         promotedId = null
         collapsedIds = collapsedIds + p.id
@@ -343,8 +371,75 @@ class IslandWindow(
 
     override fun onCardTap() {
         val a = card() ?: return
+        // Beside a button or the field, a tap is a miss, not a wish to leave.
+        if (a.kind == IslandKind.Quick || stageOf(a) !in setOf(CardStage.Short, CardStage.Open)) return
         haptic()
         if (a.kind == IslandKind.Peek) openPeek(a) else openSource(a)
+    }
+
+    override fun onPull() { if (card()?.let(::stageOf) == CardStage.Short) onStage(CardStage.Open) }
+
+    override fun onStage(stage: CardStage) {
+        val a = card()?.takeIf { it.kind == IslandKind.Peek } ?: return
+        haptic()
+        stageId = a.id
+        this.stage = stage
+        engine.hold(a.id)
+        render()
+    }
+
+    private fun entry(a: IslandActivity) = NotificationHub.entries.value.firstOrNull { it.key == a.notificationKey }
+
+    override fun onButton(button: CardButton) {
+        val a = card() ?: return
+        when (button.act) {
+            CardAct.Reply -> return onStage(CardStage.Write)
+            CardAct.Open -> return onCardTap()
+            CardAct.Run -> a.notificationKey?.let { NotificationHub.runAction(context, it, button.index) }
+            CardAct.Clear -> a.notificationKey?.let(NotificationHub::dismiss)
+            CardAct.CallBack, CardAct.Message -> reach(a, call = button.act == CardAct.CallBack)
+        }
+        haptic()
+        engine.dismiss(a.id)
+    }
+
+    /** Calls or writes to who called. With several numbers under the name the dialler asks before it calls. */
+    private fun reach(a: IslandActivity, call: Boolean) {
+        val who = (a.content as? IslandContent.Peek)?.title ?: return
+        kotlin.concurrent.thread {
+            val numbers = com.shivam.glasslauncher.overlay.Contacts.numbers(who, com.shivam.glasslauncher.overlay.Contacts.all(context))
+            main.post {
+                val number = numbers.firstOrNull()?.let(android.net.Uri::encode)
+                val allowed = context.checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val intent = when {
+                    number == null -> null
+                    !call -> Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:$number"))
+                    else -> Intent(if (allowed && numbers.size == 1) Intent.ACTION_CALL else Intent.ACTION_DIAL, android.net.Uri.parse("tel:$number"))
+                }
+                if (intent == null || !start(intent)) a.notificationKey?.let { NotificationHub.open(context, it) }
+            }
+        }
+    }
+
+    override fun onReply(text: String): Boolean {
+        val a = card() ?: return false
+        val field = entry(a)?.actions?.firstOrNull { it.hasRemoteInput } ?: return false
+        if (!NotificationHub.reply(context, a.notificationKey.orEmpty(), field.index, text)) return false
+        val count = (a.content as? IslandContent.Peek)?.count
+        onStage(CardStage.Sent)
+        main.postDelayed({
+            // An answer to the answer may be here already.
+            val now = card()?.takeIf { it.id == a.id }?.content as? IslandContent.Peek
+            if (now != null && now.count != count) { stageId = null; engine.hold(null); render() } else engine.dismiss(a.id)
+        }, SENT_MS)
+        return true
+    }
+
+    override fun onRemind(ms: Long) {
+        val a = card() ?: return
+        haptic()
+        if (a.notificationKey?.let { NotificationHub.remindLater(it, ms) } != true) android.widget.Toast.makeText(context, "This one can't come back later", android.widget.Toast.LENGTH_SHORT).show()
+        engine.dismiss(a.id)
     }
 
     private fun openPeek(a: IslandActivity) {
@@ -370,6 +465,7 @@ class IslandWindow(
 
     override fun onLongPress(secondary: Boolean) {
         val s = pillSlots()
+        if (s.primary == null && card() == null && !locked) { haptic(); return engine.showQuick() }
         val a = (if (secondary) s.secondary else s.primary) ?: return
         if (!secondary && pillOpen()) return
         haptic()
@@ -389,7 +485,11 @@ class IslandWindow(
         render()
     }
 
-    override fun onTapOutside() { if (presentation() == IslandPresentation.Expanded) collapse() }
+    override fun onTapOutside() {
+        // The keyboard is outside too: while it is up, only Back or a swipe leaves the answer.
+        val typing = card()?.let(::stageOf) == CardStage.Write && window.root.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+        if (presentation() == IslandPresentation.Expanded && !typing) collapse()
+    }
 
     override fun onSwipe(sideways: Int) {
         val s = slots()
@@ -397,7 +497,7 @@ class IslandWindow(
         haptic()
         // iOS 27: swiping an expanded activity collapses it; on the compact pill it dismisses.
         if (presentation() == IslandPresentation.Expanded) {
-            collapse()
+            if (card()?.let(::stageOf) == CardStage.Write) onStage(CardStage.Open) else collapse()
             return
         }
         // As on iOS: sideways goes round the live activities, up puts one away. With one, both do.
@@ -425,5 +525,6 @@ class IslandWindow(
 
     companion object {
         private const val AUTO_COLLAPSE_MS = 6000L
+        private const val SENT_MS = 2000L
     }
 }

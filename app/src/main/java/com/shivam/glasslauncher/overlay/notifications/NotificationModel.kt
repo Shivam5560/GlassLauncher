@@ -57,6 +57,8 @@ data class NotifEntry(
     val steps: List<Float> = emptyList(),
     /** Notification.color, 0 for none. */
     val accent: Int = 0,
+    /** The newest message of the chat is the user's own. */
+    val fromMe: Boolean = false,
 ) {
     /** What it stacks with: its chat, or everything else from the app. */
     val stackId: String get() = conversation?.let { "$packageName|$it" } ?: packageName
@@ -83,7 +85,8 @@ data class NotifEntry(
 /** The notification's own picture: a sender's photo in place of the app icon, or a thumbnail on the right. */
 enum class NotifArtwork { None, Avatar, Thumbnail }
 
-data class NotifAction(val index: Int, val title: String, val hasRemoteInput: Boolean)
+/** [semantic]: what the app says the button does (Notification.Action.SEMANTIC_ACTION_…), whatever its language; 0 for nothing. */
+data class NotifAction(val index: Int, val title: String, val hasRemoteInput: Boolean, val semantic: Int = 0)
 
 /** One app's (or one chat's) notifications, shown as an iOS-style pile (collapsed) or a list (expanded). */
 data class NotifStack(

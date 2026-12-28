@@ -368,9 +368,10 @@ private fun ClockFace(
     }
 }
 
+/** Whether the torch is on, and a switch for it. */
 @Composable
-private fun QuickButtons(host: PanelHost, modifier: Modifier) {
-    val context = host.context
+internal fun rememberTorch(): Pair<Boolean, () -> Unit> {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val camera = remember { context.getSystemService(android.hardware.camera2.CameraManager::class.java) }
     val torchId = remember { camera?.flashId() }
     var torchOn by remember { mutableStateOf(false) }
@@ -381,11 +382,17 @@ private fun QuickButtons(host: PanelHost, modifier: Modifier) {
         camera?.registerTorchCallback(cb, null)
         onDispose { camera?.unregisterTorchCallback(cb) }
     }
+    return torchOn to { torchId?.let { try { camera?.setTorchMode(it, !torchOn) } catch (_: Exception) { } } }
+}
+
+@Composable
+private fun QuickButtons(host: PanelHost, modifier: Modifier) {
+    val (torchOn, switchTorch) = rememberTorch()
     // iOS lock-screen corners: torch on the left, camera on the right.
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         GlassIconButton(
             OverlayIcons.FlashlightFill,
-            onClick = { torchId?.let { try { camera?.setTorchMode(it, !torchOn) } catch (_: Exception) { } } },
+            onClick = switchTorch,
             size = 72.dp, glyph = 0.58f,
             contentDescription = if (torchOn) "Turn flashlight off" else "Turn flashlight on",
             tint = if (torchOn) Color.White else null,
@@ -822,7 +829,7 @@ private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolea
     var reply by remember(e.key) { mutableStateOf("") }
     var actionsOpen by remember(e.key) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    val canAct = showActions && e.actions.isNotEmpty()
+    val canAct = showActions && (e.actions.isNotEmpty() || e.isClearable)
     val artwork = rememberArtwork(e)
     val line = GlassType.Callout.copy(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.022.em, lineHeightStyle = EvenLines)
     val pile = LocalPile.current
@@ -903,6 +910,11 @@ private fun NotificationCard(e: NotifEntry, host: PanelHost, showActions: Boolea
                                     }
                                 },
                             )
+                        }
+                        if (e.isClearable) {
+                            val (label, ms) = remember { com.shivam.glasslauncher.overlay.island.Cards.later(java.time.LocalDateTime.now()) }
+                            GlassChip("In an hour", selected = false, onClick = { NotificationHub.remindLater(e.key, com.shivam.glasslauncher.overlay.island.Cards.HOUR_MS) })
+                            GlassChip("$label at 8", selected = false, onClick = { NotificationHub.remindLater(e.key, ms) })
                         }
                     }
                 }

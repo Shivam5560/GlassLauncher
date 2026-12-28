@@ -107,6 +107,7 @@ class ComposeOverlayWindow(
             true
         } catch (e: Exception) {
             Log.w("GlassOverlay", "addView failed", e)
+            com.shivam.glasslauncher.gestures.GestureGuard.ensureRunning(context)
             false
         }
     }

@@ -172,12 +172,14 @@ object IslandClassifier {
     fun isPeekCandidate(e: NotifEntry, ownPackage: String, on: (IslandKind) -> Boolean = { true }): Boolean =
         !e.isOngoing && e.isClearable && !e.isGroupSummary && !e.isMedia &&
             e.packageName != ownPackage &&
-            e.importance >= 3 &&
+            // Many phones keep missed calls silent; the card is wanted all the same.
+            e.importance >= (if (Cards.isMissedCall(e)) 2 else 3) &&
             e.category !in setOf(CATEGORY_PROGRESS, CATEGORY_TRANSPORT, CATEGORY_CALL, CATEGORY_SERVICE, CATEGORY_SYSTEM) &&
             (e.title.isNotBlank() || e.text.isNotBlank()) &&
             classify(e)?.takeIf { on(it.kind) } == null
 
     private fun peekOf(e: NotifEntry): IslandContent.Peek {
+        if (Cards.isMissedCall(e)) return IslandContent.Peek(e.appLabel, Cards.missedCaller(e), "Missed call", person = true, missed = true)
         // Mail apps send "subject, new line, the mail".
         val lines = if (e.category == CATEGORY_EMAIL) e.text.trim().split('\n', limit = 2) else emptyList()
         return IslandContent.Peek(

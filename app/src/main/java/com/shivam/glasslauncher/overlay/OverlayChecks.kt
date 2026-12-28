@@ -76,7 +76,7 @@ object OverlayChecks {
             ),
             CheckResult(
                 "p3_corners", "Control & Notification Center swipes",
-                "Swipe down from the top-left corner for Notification Center and the top-right for Control Center. They need Glass Gestures. A pull from the middle of the status bar may still open the HyperOS shade; Android doesn't let apps block it.",
+                "Swipe down from the top, left of the camera or on it, for Glass's Notification Center. Right of the camera HyperOS's control centre opens. This needs Glass Gestures; without it HyperOS's own notifications open.",
                 when {
                     !panels -> CheckStatus.Info
                     gestures -> CheckStatus.Ok

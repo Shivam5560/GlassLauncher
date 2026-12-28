@@ -19,6 +19,9 @@ import com.shivam.glasslauncher.data.DrawerItem
 import com.shivam.glasslauncher.data.DrawerOps
 import com.shivam.glasslauncher.data.DrawerShortcut
 import com.shivam.glasslauncher.data.DropTarget
+import com.shivam.glasslauncher.data.FillApp
+import com.shivam.glasslauncher.data.FolderFill
+import com.shivam.glasslauncher.data.FolderItem
 import com.shivam.glasslauncher.data.HomeLayout
 import com.shivam.glasslauncher.data.LauncherSettings
 import com.shivam.glasslauncher.data.LayoutOps
@@ -185,6 +188,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    /** Folders that fill themselves look for their apps when one is installed or removed, when they are set up, and every hour. */
+    init {
+        viewModelScope.launch {
+            val hourly = kotlinx.coroutines.flow.flow { while (true) { emit(Unit); kotlinx.coroutines.delay(3_600_000) } }
+            val fills = layout.filterNotNull().map { l -> (l.pages.flatten() + l.dock).filterIsInstance<FolderItem>().mapNotNull { f -> f.fill?.let { f.id to it } } }.distinctUntilChanged()
+            combine(visibleApps.filter { it.isNotEmpty() }, fills, hourly) { list, f, _ -> list to f }.collect { (list, f) ->
+                if (f.isEmpty()) return@collect
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    val own = list.filter { it.packageName != g.packageName }
+                    val first = own.distinctBy { it.packageName }.associateBy { it.packageName }
+                    // Without usage access Glass's own count of what it opened has to do.
+                    val ranked = g.usage.weekly()?.mapNotNull { first[it]?.key } ?: g.usage.ranked()
+                    val apps = own.map { FillApp(it.key, it.category, it.info.firstInstallTime) }
+                    val picked = f.map { it.second }.distinct().associateWith { FolderFill.pick(it, apps, ranked) }
+                    g.layout.update { LayoutOps.fillFolders(it) { fill -> picked[fill].orEmpty() } }
+                }
+            }
+        }
+    }
+
+    fun setFill(folderId: String, fill: String?) = g.layout.update { LayoutOps.setFill(it, folderId, fill) }
 
     /** SL6's dock: Phone, Browser, Gallery, Camera. */
     private fun defaultDockKeys(list: List<AppEntry>): List<String> {

@@ -119,6 +119,13 @@ fun SettingsScreen(
             if (on) app.layout.update { com.shivam.glasslauncher.data.LayoutOps.removeKey(it, e.key) }
             else app.layout.update { com.shivam.glasslauncher.data.LayoutOps.addToHome(it, e.key) }
         }
+        "quiet" -> {
+            val quiet = com.shivam.glasslauncher.overlay.OverlayPrefs.state(app).collectAsState().value.island.quietApps
+            AppToggleScreen(nav, "Apps that never pop up", "Their messages go straight to Notification Center. Calls, one-time codes and running activities still show.", byPackage = true, isOn = { it.packageName in quiet }) { e, on ->
+            val island = com.shivam.glasslauncher.overlay.OverlayPrefs.state(app).value.island
+            com.shivam.glasslauncher.overlay.OverlayPrefs.setIsland(app, island.copy(quietApps = if (on) island.quietApps + e.packageName else island.quietApps - e.packageName))
+        }
+        }
         "locked" -> AppToggleScreen(nav, "Locked apps", "Glass asks for your fingerprint, face or screen lock before opening these — only when opened from Glass. Opening them from notifications or Recents bypasses the lock.", byPackage = false, isOn = { it.key in settings.locked }) { e, on ->
             app.settings.setLocked(e.key, on)
         }
