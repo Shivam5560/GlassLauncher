@@ -152,7 +152,7 @@ internal fun WallpaperDetailScreen(nav: SettingsNav, first: String, toast: Glass
                 GlassSwitchRow("Preview home layout", showHome, { showHome = it }, "Your icons and built-in widgets. Stacks and other apps’ widgets show their placement.")
                 GlassSwitchRow("Favorite", id in p.wallpaperFavorites, { app.polish.settings.toggleWallpaperFavorite(id) })
                 if (w.design != null) {
-                    Column(Modifier.padding(12.dp)) { GlassSegmented(Moving3d.TINTS, Moving3d.TINTS.indexOf(w.design.tint), { id = Moving3d.idOf(w.design.scene, Moving3d.TINTS[it]) }) }
+                    if (w.design.tints.size > 1) Column(Modifier.padding(12.dp)) { GlassSegmented(w.design.tints, w.design.tints.indexOf(w.design.tint), { id = Moving3d.idOf(w.design.scene, w.design.tints[it]) }) }
                     if (!w.design.moves) Unit
                     else if (movingSupported()) GlassSwitchRow("Keep it moving", p.wallpaperKeepMoving, { app.polish.settings.setWallpaperKeepMoving(it) },
                         "Off: it moves for a few seconds when Home opens. On: it goes on while you look at Home, and uses more battery")
