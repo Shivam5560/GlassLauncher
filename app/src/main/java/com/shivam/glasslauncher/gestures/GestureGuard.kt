@@ -53,7 +53,7 @@ object GestureGuard {
         if (isPaused(app)) watchPaymentExit(app)
         // Killed behind another app, Glass comes back without Home resuming. A normal start binds within the first wait;
         // one that takes longer is only bound anew.
-        app.scope.launch { delay(NORMAL_BIND_MS); ensureRunning(app); delay(2_500); BadgeStore.reconnect(app) }
+        app.scope.launch { delay(NORMAL_BIND_MS); ensureRunning(app); delay(2_500); BadgeStore.reconnect(app); ensureRunning(app) }
     }
 
     /** Whether the user wants the service on. A force-stop removes it from Android's list without telling us. */
@@ -75,7 +75,7 @@ object GestureGuard {
                 list(app, on = false)
                 delay(if (round == 0) 150 else 500)
                 list(app, on = true)
-                withTimeoutOrNull(if (round == 0) 1_500 else 3_000) { while (GlassGestureService.instance == null) delay(50) }
+                withTimeoutOrNull(if (round == 0) 1_500 else 3_000) { while (isDead()) delay(50) }
             }
         }
     }
@@ -94,7 +94,13 @@ object GestureGuard {
         else alarms.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wake)
     }
 
-    private fun isMissing(context: Context) = GlassGestureService.instance == null && !isPaused(context) &&
+    /**
+     * After an update Android may bind the service twice and close one of the two (HyperOS 4, 2026-12-28): it then still
+     * runs, but its connection is dead and it can show no window, so there are no gestures. Only its info tells.
+     */
+    private fun isDead(): Boolean = GlassGestureService.instance?.let { s -> runCatching { s.serviceInfo }.getOrNull() == null } ?: true
+
+    private fun isMissing(context: Context) = isDead() && !isPaused(context) &&
         (GlassGestureService.isEnabled(context) || prefs(context).getBoolean("wanted", false)) &&
         context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
