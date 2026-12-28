@@ -64,7 +64,7 @@ private fun opener(activity: Activity, intents: List<android.content.Intent>): (
 fun overlaySummary(context: android.content.Context): String {
     val s = OverlayPrefs.state(context).value
     val on = listOfNotNull(
-        "Island".takeIf { s.island.showsGlass },
+        "Island".takeIf { s.island.enabled },
         "Control Center".takeIf { s.controlCenter },
         "Notification Center".takeIf { s.notificationCenter },
     )
@@ -90,7 +90,7 @@ private fun OverlayRootScreen(nav: SettingsNav, resumeTick: Int, context: androi
         }
         item {
             GlassListGroup {
-                GlassRow("Dynamic Island", subtitle = if (s.island.showsGlass) "Glass" else "System / off", icon = OverlayIcons.Island, iconTint = Color(0xFF1C1C1E), onClick = { nav.push(OverlayScreens.ISLAND) })
+                GlassRow("Dynamic Island", subtitle = if (s.island.enabled) "On" else "Off", icon = OverlayIcons.Island, iconTint = Color(0xFF1C1C1E), onClick = { nav.push(OverlayScreens.ISLAND) })
                 GlassRow("Control Center", subtitle = if (s.controlCenter) "Swipe down from the top-right corner" else "Off", icon = OverlayIcons.ControlCenter, iconTint = GlassColors.Accent, onClick = { nav.push(OverlayScreens.CONTROL_CENTER) })
                 GlassRow("Notification Center", subtitle = if (s.notificationCenter) "Swipe down from the top-left corner" else "Off", icon = GlassIcons.Bell, iconTint = GlassColors.Red, onClick = { nav.push(OverlayScreens.NOTIFICATION_CENTER) })
             }
@@ -118,23 +118,15 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
         return
     }
     // Show the idle pill while this screen is open so it can be lined up with the camera.
-    DisposableEffect(s.showsGlass) {
-        OverlayRuntime.setCalibrating(s.showsGlass)
+    DisposableEffect(s.enabled) {
+        OverlayRuntime.setCalibrating(s.enabled)
         onDispose { OverlayRuntime.setCalibrating(false) }
     }
     val canOverlay = remember(resumeTick) { Settings.canDrawOverlays(context) }
     ScreenScaffold("Dynamic Island", nav) {
         item {
-            GlassListGroup(footer = "A black pill around the punch-hole camera that shows live activities. Tap to expand, long-press to open the app, swipe it away to hide that activity until it ends. Hidden on the lock screen, in fullscreen video and in games.") {
+            GlassListGroup(footer = "A black pill around the punch-hole camera that shows live activities. Tap to open the app, hold for the card. With several apps live, swipe sideways for the next one and up to hide one. HyperOS's own island stays off. Hidden in fullscreen video and in games.") {
                 GlassSwitchRow("Enable Glass island", s.enabled, { update(s.copy(enabled = it)) })
-                GlassRow("Compatibility", subtitle = if (s.nativeIsland) "Native island detected · Automatic uses the system island" else "Automatic uses Glass when no native island is detected")
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
-                    com.shivam.glasslauncher.ui.glass.GlassSegmented(
-                        IslandCompatibility.entries.map { it.title }, s.compatibility.ordinal,
-                        { update(s.copy(compatibility = IslandCompatibility.entries[it])) },
-                    )
-                }
-                GlassRow("Active island", subtitle = if (s.showsGlass) "Glass · disable native live activities in system settings if they overlap" else "Glass stays hidden · your choice is saved for the next restart")
                 GlassRow(
                     "Drawn by",
                     subtitle = host.title,
@@ -155,13 +147,13 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
             }
         }
         item {
-            GlassListGroup(title = "Position & size", footer = "Calibration is available when Glass island is active. Automatic mode leaves native islands alone; firmware may reset unsupported system flags after reboot.") {
+            GlassListGroup(title = "Position & size", footer = "Lines the pill up with the camera.") {
                 GlassSliderRow("Horizontal offset", s.offsetX, -60f..60f, { "${it.toInt()} dp" }) { update(s.copy(offsetX = it)) }
                 GlassSliderRow("Vertical offset", s.offsetY, -30f..30f, { "${it.toInt()} dp" }) { update(s.copy(offsetY = it)) }
                 GlassSliderRow("Size", s.scale, 0.7f..1.5f, { "%.2fx".format(it) }) { update(s.copy(scale = it)) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     GlassButton("Preview", onClick = {
-                        if (s.showsGlass) OverlayRuntime.preview(context) else toast.show("Choose Glass island and enable it to preview")
+                        if (s.enabled) OverlayRuntime.preview(context) else toast.show("Turn on the island to preview it")
                         if (host == IslandHost.None) toast.show("Turn on Glass Gestures to see the island")
                     })
                     GlassButton("Reset", onClick = { update(s.copy(offsetX = 0f, offsetY = 0f, scale = 1f)) })
@@ -172,13 +164,13 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
             GlassListGroup(title = "Notification readability", footer = "The camera has its own reserved area. Expanded titles and messages sit underneath it; compact text stays beside the lens. Tap a notification to open its app.") {
                 GlassSliderRow("Reading time", s.peekSeconds.toFloat(), 4f..15f, { "${it.toInt()} seconds" }) { update(s.copy(peekSeconds = it.toInt())) }
                 GlassRow("Preview notification", icon = GlassIcons.Bell, onClick = {
-                    if (s.showsGlass && s.isOn(IslandKind.Peek)) com.shivam.glasslauncher.overlay.island.IslandEngine.get(context).showNotificationDemo()
-                    else toast.show("Enable Glass island and Notification peek to preview")
+                    if (s.enabled && s.isOn(IslandKind.Peek)) com.shivam.glasslauncher.overlay.island.IslandEngine.get(context).showNotificationDemo()
+                    else toast.show("Turn on the island and Notification peek to preview")
                 })
             }
         }
         item {
-            GlassListGroup(title = "Activities", footer = "Everything except charging, ringer and the camera/mic dots comes from notifications or media sessions: if an app doesn't post an ongoing or progress notification, nothing shows for it. Timers and stopwatches come from the Clock app; navigation from Google Maps.") {
+            GlassListGroup(title = "Activities", footer = "A card shows only what the app puts in its notification. One-time codes stay hidden while the phone is locked and leave after 5 minutes; Glass never saves them.") {
                 IslandKind.entries.forEach { k ->
                     GlassSwitchRow(k.title, s.isOn(k), { on ->
                         update(s.copy(disabledKinds = if (on) s.disabledKinds - k else s.disabledKinds + k))

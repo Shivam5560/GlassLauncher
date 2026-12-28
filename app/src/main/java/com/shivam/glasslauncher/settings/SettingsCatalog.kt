@@ -13,7 +13,7 @@ internal object SettingsCatalog {
     val entries = listOf(
         SettingsDestination("appearance", "Appearance", "Material, colours, icons & layout", "Personalise", "theme solid frosted liquid glass amoled size dock folders animation corner radius"),
         SettingsDestination("looks", "Looks", "Change everything about how Glass looks in one tap", "Personalise", "theme save share send switch preset icons glass clock font wallpaper undo"),
-        SettingsDestination("wallpapers", "Wallpapers", "Find a new backdrop for your day", "Personalise", "background gallery light dark"),
+        SettingsDestination("wallpapers", "Wallpapers", "Find a new backdrop for your day", "Personalise", "background gallery light dark moving 3d animated live"),
         SettingsDestination("wallpaper", "Your wallpaper", "Choose a photo or manage wallpaper access", "Personalise", "image photos refraction files"),
         SettingsDestination("iconpack", "Icon packs", "Give your apps a consistent look", "Personalise", "system icons artwork"),
         SettingsDestination("iconstyle", "Icon style", "Default, dark, clear or tinted icons", "Personalise"),

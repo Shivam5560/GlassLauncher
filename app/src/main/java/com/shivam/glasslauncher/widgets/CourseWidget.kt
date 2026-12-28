@@ -252,6 +252,7 @@ private class CourseHost(context: Context) : FrameLayout(context) {
             loaded = version
             web = try { courseWebView(context, onGone = ::close).also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) } }
             catch (e: Exception) { Log.w("GlassCourse", "No web view", e); null } // being updated by the Play Store
+            web?.let(OpenWebViews::add)
         }
         web?.onResume()
     }
@@ -259,12 +260,22 @@ private class CourseHost(context: Context) : FrameLayout(context) {
     fun close() {
         removeCallbacks(open)
         removeCallbacks(shut)
-        // Newer web views keep their process (some 190 MB) after destroy(); Glass has no other use for it.
-        web?.let { removeView(it); it.webViewRenderProcess?.terminate(); it.destroy() }
+        web?.let { removeView(it); OpenWebViews.close(it) }
         web = null
     }
 
     private companion object { const val AWAY_MS = 60_000L }
+}
+
+/** The AI cards and the moving wallpaper share one process, which newer web views keep (some 190 MB) after destroy(): the last one ends it. */
+internal object OpenWebViews {
+    private val open = mutableSetOf<WebView>()
+    fun add(web: WebView) { open += web }
+    fun close(web: WebView) {
+        open -= web
+        if (open.isEmpty()) web.webViewRenderProcess?.terminate()
+        web.destroy()
+    }
 }
 
 /** An address that can't exist on the internet; every request to it is answered from the course folder. */

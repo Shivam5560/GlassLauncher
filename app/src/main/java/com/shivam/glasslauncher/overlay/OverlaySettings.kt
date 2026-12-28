@@ -28,8 +28,6 @@ internal val Context.overlayStore: DataStore<Preferences> by preferencesDataStor
 
 data class IslandSettings(
     val enabled: Boolean = true,
-    val compatibility: IslandCompatibility = IslandCompatibility.AUTO,
-    val nativeIsland: Boolean = false,
     val peekSeconds: Int = 8,
     /** Activity kinds the user switched off. */
     val disabledKinds: Set<IslandKind> = emptySet(),
@@ -42,7 +40,6 @@ data class IslandSettings(
     /** Size multiplier for the pill. */
     val scale: Float = 1f,
 ) {
-    val showsGlass: Boolean get() = enabled && compatibility.allowsGlass(nativeIsland)
     fun isOn(kind: IslandKind) = kind !in disabledKinds
 }
 
@@ -80,7 +77,6 @@ object OverlayPrefs {
 
     private object K {
         val peekSeconds = intPreferencesKey("island_peek_seconds")
-        val compatibility = stringPreferencesKey("island_compatibility")
         val lockCards = booleanPreferencesKey("lock_cards")
         val lockWidgets = booleanPreferencesKey("lock_widgets")
         val standBy = booleanPreferencesKey("stand_by")
@@ -116,8 +112,7 @@ object OverlayPrefs {
         synchronized(this) {
             flow?.let { return it }
             appContext = context.applicationContext
-            val nativeIsland = NativeIslandFlag.present(appContext)
-            val d = OverlaySettings(island = IslandSettings(nativeIsland = nativeIsland))
+            val d = OverlaySettings()
             val f = appContext.overlayStore.data.map { p ->
                 OverlaySettings(
                     lockScreenCards = p[K.lockCards] ?: d.lockScreenCards,
@@ -128,8 +123,6 @@ object OverlayPrefs {
                     homeClock = p[K.homeClockShape]?.let { clockLook(it, p[K.homeClockWeight], p[K.homeClockColor]) },
                     island = IslandSettings(
                         enabled = p[K.islandOn] ?: d.island.enabled,
-                        compatibility = IslandCompatibility.entries.firstOrNull { it.name == p[K.compatibility] } ?: IslandCompatibility.AUTO,
-                        nativeIsland = nativeIsland,
                         peekSeconds = (p[K.peekSeconds] ?: 8).coerceIn(4, 15),
                         disabledKinds = p[K.islandOff]?.mapNotNull { n -> IslandKind.entries.firstOrNull { it.name == n } }?.toSet() ?: emptySet(),
                         privacyDots = p[K.dots] ?: d.island.privacyDots,
@@ -166,7 +159,6 @@ object OverlayPrefs {
 
     fun setIsland(context: Context, s: IslandSettings) = edit(context) {
         it[K.islandOn] = s.enabled
-        it[K.compatibility] = s.compatibility.name
         it[K.peekSeconds] = s.peekSeconds.coerceIn(4, 15)
         it[K.islandOff] = s.disabledKinds.mapTo(HashSet()) { k -> k.name }
         it[K.dots] = s.privacyDots

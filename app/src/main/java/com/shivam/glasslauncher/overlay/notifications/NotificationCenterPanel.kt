@@ -942,7 +942,7 @@ private val IconSize = 48.dp
 
 /** The entry's own picture, loaded off the main thread; the card is laid out without it until then. */
 @Composable
-private fun rememberArtwork(e: NotifEntry): androidx.compose.ui.graphics.ImageBitmap? {
+internal fun rememberArtwork(e: NotifEntry): androidx.compose.ui.graphics.ImageBitmap? {
     if (e.artwork == NotifArtwork.None) return null
     val context = androidx.compose.ui.platform.LocalContext.current
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { IconSize.roundToPx() }

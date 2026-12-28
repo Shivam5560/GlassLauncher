@@ -5,7 +5,7 @@ Scope: bundled wallpaper customization and everyday rendering reliability. Work 
 
 ## User experience
 
-- Twenty original designs, each in light and dark, across seven collections. The new Obsidian,
+- Five moving 3D scenes and six "Quiet light" stills (below), and twenty original designs, each in light and dark, across seven collections. The new Obsidian,
   Aurora Silk, Warm Stone and Quiet Landscape collections add eight designs / sixteen images.
 - Favorites persist in the existing polish DataStore and participate in JSON backup/restore.
 - The studio previews the saved default home page with real app icons, folders, dock and built-in
@@ -46,6 +46,48 @@ Requires NumPy and Pillow. Original procedural sources are in `tools/wallpapers/
 contains dimensions, palette samples and normalized focal positions. Scaled output cannot overwrite
 bundled production files. JVM tests validate catalog integrity and asset budgets; emulator tests
 fully decode every full-size image and thumbnail and verify dimensions.
+
+## Moving 3D
+
+Five three.js scenes (Bloom, Rising tiles, Ribbons, Marbles, Night island), each in Blue, Sage and Graphite. One dark
+picture serves light and dark mode; "Follow the day" and "Auto light/dark" are not offered for them.
+
+- The wallpaper is an ordinary still, so glass, lock screen and sharing work as with any other. It is the frame the scene
+  rests on (t = 9, o = 1, no tilt), at an exposure measured so that white labels keep a contrast of 4.5.
+- When Home opens, the scene moves for 4 s and stops on that frame (`ui/home/MovingWallpaper.kt`). It plays in a window of
+  its own between the wallpaper and Home, half size, 60 frames a second; then the window is hidden. Nothing of Home is
+  composed or drawn again for it. Glass panels keep showing the still, blurred, while the scene moves around them.
+- "Keep it moving" (off): 30 frames a second afterwards. `motionOf` has the rules: nothing runs behind an app, the settings,
+  the drawer, Today or a panel, with the screen off, in battery saver or with animations off. The tilt sensor is only on
+  while a live scene moves.
+- "Soft wallpaper blur" would lie on top; the studio offers to turn it off. "Wallpaper depth" pauses for these designs.
+- Below Android 13, without WebGL or after an error on the page: the still picture only.
+
+The web view is given back 60 s after Home was left. The next time Home opens, the scene needs a moment to load and only
+glides to rest, without its entrance.
+
+Measured on the Turbo 5 (28 Dec 2026, Night island, whole phone's CPU; coming Home three times with twelve page swipes):
+
+| | Still | Live | Video |
+|---|---|---|---|
+| CPU | 25% | 36% | 31% |
+| Late frames | 0.25% | 0.45% | 0.27% |
+| 99% of frames within | 20 ms | 22 ms | 20 ms |
+| Extra memory | – | 175 MB, gone a minute after leaving Home | 34 MB |
+| At rest | 4% | 4–5%, no frames | 4–5%, no frames |
+
+Live stayed: as smooth to the eye, leans with the phone, and every colour works without 3 MB of clips each. "Keep it moving"
+costs 34% CPU for as long as Home is looked at (video: 27%), which is why it is off.
+
+"Quiet light" (Folded light, Silk, Liquid drops, Reeded glass, Night dunes, Planet edge; `tools/wallpapers/quiet.js`) is made the
+same way and in the same colours, but nothing plays: `still` in index.json.
+
+```sh
+python3 tools/wallpapers/render_3d.py    # all stills and index.json; --only silk,dunes for some
+```
+
+Needs Google Chrome and Pillow. The same scenes and the same page code (`assets/wallpapers3d/scenes.js`, `stage.js`) draw the
+stills and the live picture. three.js is r160 (MIT licence, in the file).
 
 ## Validation commands
 

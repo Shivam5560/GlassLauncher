@@ -6,14 +6,12 @@ enum class TripStage(val start: Float) { Placed(0.06f), Preparing(0.28f), OnTheW
 /** A ride or a delivery in progress: the minutes left and the stage, as far as the app says. */
 data class LiveTrip(val minutes: Int?, val stage: TripStage?)
 
-private val RIDE_APPS = setOf(
-    "com.rapido.passenger", "com.ubercab", "com.olacabs.customer", "in.juspay.nammayatri",
-    "in.swiggy.android", "in.swiggy.android.toing", "com.application.zomato", "com.ubercab.eats", "com.dominos", "com.zeptoconsumerapp",
-    "com.grofers.customerapp", "com.bigbasket.mobileapp", "com.dunzo.user", "com.theporter.android.customerapp",
-)
+private val TRIP_JOBS = setOf(Job.Ride, Job.Food, Job.Grocery)
 private val ABOUT = Regex("captain|driver|rider|valet|courier|delivery|order|ride|cab|bike|auto|food|parcel")
 /** Offers borrow the same words ("your ride is 5 min away, 50% off"). */
 private val OFFER = Regex("""%\s?off|\boffers?\b|coupon|cashback|discount|\bdeals?\b|\bsale\b|(book|order|ride) now|free delivery""")
+internal fun isOffer(text: String): Boolean = OFFER.containsMatchIn(text.lowercase())
+
 private val STAGES = listOf(
     TripStage.Here to Regex("has arrived|have arrived|\\barrived\\b|is here|has reached|at your (door|location|pickup|gate)|waiting for you|delivered"),
     TripStage.OnTheWay to Regex("on (the|its|his|her|their) way|picked up|out for delivery|\\baway\\b|en route|heading|(ride|trip) (has )?started"),
@@ -32,7 +30,7 @@ private val MINUTES = Regex("""(?:(\d)\s*(?:h|hrs?|hours?)\s*)?(\d{1,3})(?:\s*[-
 fun liveTrip(e: NotifEntry, now: Long = e.postTime): LiveTrip? {
     val progress = e.progressMax > 0 || e.progressIndeterminate
     if (e.isSystem || e.isMedia || e.isGroupSummary || e.category == "call" || e.category == "navigation" || e.template == "CallStyle") return null
-    val known = e.packageName.lowercase() in RIDE_APPS
+    val known = jobOf(e.packageName) in TRIP_JOBS
     val live = !e.isClearable || progress
     if (!live && !(known && now - e.postTime < 45 * 60_000L)) return null
     val words = listOf(e.title, e.text, e.subText, e.critical).joinToString(" . ").lowercase()

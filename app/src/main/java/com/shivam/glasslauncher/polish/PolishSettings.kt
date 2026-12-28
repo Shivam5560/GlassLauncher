@@ -48,6 +48,8 @@ data class PolishSettings(
     /** Dawn, day, sunset and night colours by the hour, instead of light and dark by the theme. */
     val wallpaperFollowDay: Boolean = false,
     val wallpaperLockToo: Boolean = false,
+    /** A [Moving3d] wallpaper goes on moving after Home has opened. */
+    val wallpaperKeepMoving: Boolean = false,
     /** "light", "dark" or a [DayPart.key]: which version of [wallpaperId] is on screen now. */
     val wallpaperApplied: String? = null,
     /** WallpaperManager id of the wallpaper we set; auto-switching stops if the user changes it elsewhere. */
@@ -78,6 +80,7 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
         val wallpaperAuto = booleanPreferencesKey("wallpaper_auto_dark")
         val wallpaperDay = booleanPreferencesKey("wallpaper_follow_day")
         val wallpaperLock = booleanPreferencesKey("wallpaper_lock_too")
+        val keepMoving = booleanPreferencesKey("wallpaper_keep_moving")
         val wallpaperApplied = stringPreferencesKey("wallpaper_applied")
         val wallpaperSystemId = intPreferencesKey("wallpaper_system_id")
     }
@@ -98,6 +101,7 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
             wallpaperAutoDark = p[K.wallpaperAuto] ?: d.wallpaperAutoDark,
             wallpaperFollowDay = p[K.wallpaperDay] ?: false,
             wallpaperLockToo = p[K.wallpaperLock] ?: d.wallpaperLockToo,
+            wallpaperKeepMoving = p[K.keepMoving] ?: false,
             wallpaperApplied = p[K.wallpaperApplied],
             wallpaperSystemId = p[K.wallpaperSystemId] ?: 0,
             wallpaperFavorites = p[K.favorites] ?: emptySet(),
@@ -121,6 +125,8 @@ class PolishRepository(private val context: Context, private val scope: Coroutin
     fun setNumberFont(id: String) = edit { it[K.numberFont] = id }
     fun setNumberShift(v: Int) = edit { it[K.numberShift] = v }
     fun setWallpaperAutoDark(v: Boolean) = edit { it[K.wallpaperAuto] = v }
+
+    fun setWallpaperKeepMoving(v: Boolean) = edit { it[K.keepMoving] = v }
 
     fun toggleWallpaperFavorite(id: String) = edit {
         val favorites = it[K.favorites] ?: emptySet()

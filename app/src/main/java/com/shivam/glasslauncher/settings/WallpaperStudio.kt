@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.shivam.glasslauncher.GlassApp
 import com.shivam.glasslauncher.polish.*
 import com.shivam.glasslauncher.ui.glass.*
+import com.shivam.glasslauncher.ui.home.movingSupported
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,7 +58,10 @@ internal fun WallpaperGalleryScreen(nav: SettingsNav) {
         }
     }
     val categories = listOf("All", "Favorites") + all.map { it.category }.distinct()
-    val list = all.filter { category == "All" || (category == "Favorites" && it.id in p.wallpaperFavorites) || it.category == category }
+    // A three.js design has one card, in the colour that is set or else its own; the others are a tap away.
+    val set = all.firstOrNull { it.id == p.wallpaperId }?.design
+    val cards = all.filter { w -> category == "Favorites" || w.design?.let { if (it.scene == set?.scene) it == set else it.preferred } != false }
+    val list = cards.filter { category == "All" || (category == "Favorites" && it.id in p.wallpaperFavorites) || it.category == category }
     ScreenScaffold("Wallpapers", nav, "Find your backdrop. Make it yours.") {
         item {
             GlassListGroup {
@@ -108,48 +112,57 @@ private fun WallpaperThumb(w: GlassWallpaper, mode: String, selected: Boolean, m
 }
 
 @Composable
-internal fun WallpaperDetailScreen(nav: SettingsNav, id: String, toast: GlassToastState) {
+internal fun WallpaperDetailScreen(nav: SettingsNav, first: String, toast: GlassToastState) {
     val context = LocalContext.current
     val app = GlassApp.from(context)
+    // The colours of a three.js wallpaper are pictures of their own; the adjustments stay when another is picked.
+    var id by rememberSaveable(first) { mutableStateOf(first) }
     val w = app.polish.wallpapers.byId(id)
     if (w == null) {
         ScreenScaffold("Wallpaper unavailable", nav) { item { GlassText("Choose another wallpaper from the collection.") } }
         return
     }
     val p = app.polish.settings.state.collectAsState().value ?: return
+    val soft = app.settings.state.collectAsState().value?.homeBlur == true
     val night by app.polish.night.collectAsState()
     val saved = if (p.wallpaperId == id) p.wallpaperEdit else WallpaperEdit(focusX = w.focusX, focusY = w.focusY)
-    var dark by rememberSaveable(id) { mutableStateOf(if (p.wallpaperId == id) p.wallpaperApplied == "dark" else night) }
-    var auto by rememberSaveable(id) { mutableStateOf(p.wallpaperAutoDark) }
-    var day by rememberSaveable(id) { mutableStateOf(p.wallpaperId == id && p.wallpaperFollowDay) }
-    var part by rememberSaveable(id) { mutableStateOf(DayPart.of(p.wallpaperApplied) ?: DayPart.Day) }
-    var lockToo by rememberSaveable(id) { mutableStateOf(p.wallpaperLockToo) }
-    var zoom by rememberSaveable(id) { mutableFloatStateOf(saved.zoom) }
-    var x by rememberSaveable(id) { mutableFloatStateOf(saved.focusX) }
-    var y by rememberSaveable(id) { mutableFloatStateOf(saved.focusY) }
-    var dim by rememberSaveable(id) { mutableFloatStateOf(saved.dim) }
-    var warmth by rememberSaveable(id) { mutableFloatStateOf(saved.warmth) }
-    var showHome by rememberSaveable(id) { mutableStateOf(true) }
+    var dark by rememberSaveable(first) { mutableStateOf(if (p.wallpaperId == id) p.wallpaperApplied == "dark" else night) }
+    var auto by rememberSaveable(first) { mutableStateOf(p.wallpaperAutoDark) }
+    var day by rememberSaveable(first) { mutableStateOf(p.wallpaperId == id && p.wallpaperFollowDay) }
+    var part by rememberSaveable(first) { mutableStateOf(DayPart.of(p.wallpaperApplied) ?: DayPart.Day) }
+    var lockToo by rememberSaveable(first) { mutableStateOf(p.wallpaperLockToo) }
+    var zoom by rememberSaveable(first) { mutableFloatStateOf(saved.zoom) }
+    var x by rememberSaveable(first) { mutableFloatStateOf(saved.focusX) }
+    var y by rememberSaveable(first) { mutableFloatStateOf(saved.focusY) }
+    var dim by rememberSaveable(first) { mutableFloatStateOf(saved.dim) }
+    var warmth by rememberSaveable(first) { mutableFloatStateOf(saved.warmth) }
+    var showHome by rememberSaveable(first) { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     val edit = WallpaperEdit(zoom, x, y, dim, warmth)
     // With Auto on, both preview and apply use the current system variant.
-    val mode = if (day) part.key else if (if (auto) night else dark) "dark" else "light"
+    val mode = if (w.design != null) "dark" else if (day) part.key else if (if (auto) night else dark) "dark" else "light"
     val preview by produceState<Bitmap?>(null, id, mode) {
         value = null
         value = withContext(Dispatchers.IO) { app.polish.loadPreview(id, mode) }
     }
-    ScreenScaffold(w.name, nav, w.category) {
+    ScreenScaffold(w.name, nav, w.design?.say ?: w.category) {
         item { WallpaperStudioPreview(preview, edit, showHome) }
         item {
             GlassListGroup {
                 GlassSwitchRow("Preview home layout", showHome, { showHome = it }, "Your icons and built-in widgets. Stacks and other apps’ widgets show their placement.")
                 GlassSwitchRow("Favorite", id in p.wallpaperFavorites, { app.polish.settings.toggleWallpaperFavorite(id) })
-                Column(Modifier.padding(12.dp)) {
+                if (w.design != null) {
+                    Column(Modifier.padding(12.dp)) { GlassSegmented(Moving3d.TINTS, Moving3d.TINTS.indexOf(w.design.tint), { id = Moving3d.idOf(w.design.scene, Moving3d.TINTS[it]) }) }
+                    if (!w.design.moves) Unit
+                    else if (movingSupported()) GlassSwitchRow("Keep it moving", p.wallpaperKeepMoving, { app.polish.settings.setWallpaperKeepMoving(it) },
+                        "Off: it moves for a few seconds when Home opens. On: it goes on while you look at Home, and uses more battery")
+                    else GlassRow("Movement needs Android 13", subtitle = "On this phone it is a still picture")
+                } else Column(Modifier.padding(12.dp)) {
                     if (day) GlassSegmented(DayPart.entries.map { it.title }, part.ordinal, { part = DayPart.entries[it] })
                     else GlassSegmented(listOf("Light", "Dark"), if (mode == "dark") 1 else 0, { dark = it == 1; auto = false })
                 }
-                GlassSwitchRow("Follow the day", day, { day = it; if (it) auto = false }, "Dawn, day, sunset and night. It changes while the screen is off")
-                GlassSwitchRow("Auto light/dark", auto, { auto = it; if (it) day = false }, "Follows the system theme, including this preview")
+                if (w.design == null) GlassSwitchRow("Follow the day", day, { day = it; if (it) auto = false }, "Dawn, day, sunset and night. It changes while the screen is off")
+                if (w.design == null) GlassSwitchRow("Auto light/dark", auto, { auto = it; if (it) day = false }, "Follows the system theme, including this preview")
                 GlassSwitchRow("Also set lock screen", lockToo, { lockToo = it })
             }
         }
@@ -165,7 +178,7 @@ internal fun WallpaperDetailScreen(nav: SettingsNav, id: String, toast: GlassToa
         }
         // Your own wallpapers: rename or remove (not while applied, since the id is in use).
         if (w.user && p.wallpaperId != id) item {
-            var name by rememberSaveable(id) { mutableStateOf(w.name) }
+            var name by rememberSaveable(first) { mutableStateOf(w.name) }
             val scope = rememberCoroutineScope()
             GlassListGroup(title = "Your wallpaper") {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -184,12 +197,19 @@ internal fun WallpaperDetailScreen(nav: SettingsNav, id: String, toast: GlassToa
                 })
             }
         }
+        if (w.design?.moves == true && soft) item {
+            GlassListGroup {
+                GlassRow("Soft wallpaper blur hides this scene on Home") {
+                    GlassButton("Turn off", onClick = { app.settings.setHomeBlur(false) })
+                }
+            }
+        }
         item {
             GlassButton(if (busy) "Applying…" else "Apply wallpaper", enabled = !busy && preview != null,
                 prominent = true, modifier = Modifier.fillMaxWidth().testTag("apply-wallpaper"), onClick = {
                     busy = true
                     // Application scope survives navigation; all values are captured for this transaction.
-                    val selectedMode = mode; val selectedEdit = edit; val selectedAuto = auto; val selectedLock = lockToo; val selectedDay = day
+                    val selectedMode = mode; val selectedEdit = edit; val selectedAuto = auto; val selectedLock = lockToo; val selectedDay = day && w.design == null
                     app.scope.launch {
                         try {
                             val result = app.polish.applyWallpaper(id, app.polish.wallpaperVersion(selectedDay, false, selectedMode), selectedLock, selectedAuto, selectedEdit, selectedDay)

@@ -102,14 +102,16 @@ the phone's **default Home** (SL6 is still installed).
 - Bloat removed for user 0: App vault, Services & feedback, Games, Mi Music, Indus Appstore, Downloads UI,
   Google One, Google TV, Personal Safety, Meet; Mi Store disabled. **Kept**: Mi Remote (owner),
   Themes and SIM Toolkit (only hidden in Glass; HyperOS/Airtel depend on them). MSA ads not touched.
-- `support_dynamic_island` (HyperOS Super Island): HyperOS resets it to 1 at boot → **cannot be
-  disabled without root**. Left at 1.
+- `support_dynamic_island` (HyperOS Super Island): HyperOS sets it to 1 at boot; Glass sets it back to 0 (`NativeIsland.keepOff`).
+- Island cards by app: `JobReader.kt` (what a text says) and `IslandCards.kt` (how it looks). To see any card, install the
+  `performance` build and send a sample: `SampleReceiver.kt` has the command. Reinstalling can crash the first start inside
+  Android (`handleBindApplication`, files being replaced): press Cancel and Glass starts again.
 - **Force-stopping Glass disables its accessibility service** — re-enable with
   `settings put secure enabled_accessibility_services com.shivam.glasslauncher/com.shivam.glasslauncher.gestures.GlassGestureService`.
 
 ## Known limits (explained to the owner)
 
-- HyperOS per-app **floating notifications** and its own island can't be suppressed by an app; owner
+- HyperOS per-app **floating notifications** can't be suppressed by an app; owner
   should turn off Settings → Notifications & status bar → Floating notifications per app.
 - iOS-style full-screen call UI: impossible without becoming the default dialer (and HyperOS call
   recording only exists in its dialer). Glass opens the dialer's full-screen intent on home.
