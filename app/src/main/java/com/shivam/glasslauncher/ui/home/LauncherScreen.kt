@@ -231,8 +231,10 @@ fun LauncherScreen(
     val overlayGone by remember(overlayOpen) {
         androidx.compose.runtime.derivedStateOf { !overlayOpen && overlayAnimState.value < 0.01f }
     }
-    val showBlurFallback by remember(crossWindowBlur) {
-        androidx.compose.runtime.derivedStateOf { !crossWindowBlur && overlayAnimState.value > 0.01f }
+    // [crossWindowBlur] only says that the phone could blur the wallpaper: with a readable one Glass never asks it to.
+    val ownBlur = !crossWindowBlur || snapshot.image != null
+    val showBlurFallback by remember(ownBlur) {
+        androidx.compose.runtime.derivedStateOf { ownBlur && overlayAnimState.value > 0.01f }
     }
     // Captured at a quarter size: it is only ever shown blurred, and reading a full-screen capture
     // back for the blurs blocked the render thread ~24 ms (twice) as Spotlight opened.
@@ -253,7 +255,7 @@ fun LauncherScreen(
     val frozen = frozenHome != null
     // Once the overlay has finished opening, the blurred home is one still texture: the live full-screen
     // blur would otherwise re-run on every drawer/Spotlight frame (~4 ms GPU on a Redmi Turbo 5).
-    val frozenBlurred = rememberBlurredCopy(frozenHome, OverlayHomeBlur.value, FROZEN_SCALE)
+    val frozenBlurred = rememberBlurredCopy(frozenHome, maxOf(OverlayHomeBlur.value, glass.sceneBlur), FROZEN_SCALE)
     val showFrozenBlur by remember(frozenBlurred, overlayOpen) {
         androidx.compose.runtime.derivedStateOf { frozenBlurred != null && overlayOpen && overlayAnimState.value > 0.97f && appDepth.value < 0.01f }
     }
@@ -262,7 +264,7 @@ fun LauncherScreen(
     val panelHomeLayer = rememberGraphicsLayer()
     // As soft as the screen behind them: a panel over blurred Home must not show it sharper than it is.
     val panelWall = rememberBlurredCopy(snapshot.image, glass.sceneBlur, soft = settings.homeBlur)
-    val panelHome = rememberBlurredCopy(frozenHome, glass.sceneBlur, FROZEN_SCALE)
+    val panelHome = frozenBlurred
     val stills = hasWallpaper && panelWall != null && panelHome != null
     // Glass on the pages refracts the blurred wallpaper still, not the live copy: every widget, folder
     // and App Library panel otherwise re-blurred the wallpaper on every frame of a swipe.
@@ -1000,7 +1002,8 @@ private fun androidx.compose.ui.graphics.GraphicsLayerScope.homePageTransition(a
 /** Wallpaper blur under the home pages ("Blur wallpaper on Home"). */
 // iOS 27: a sigma of about 6% of the screen's width, fitted from an iPhone 15 recording.
 private val HomeBlur = 31.dp
-private val OverlayHomeBlur = 16.dp
+/** Under an overlay: soft enough that a widget is a glow of its colours, not a box. */
+private val OverlayHomeBlur = 44.dp
 private const val FROZEN_SCALE = 0.25f
 
 private var homeShown = false

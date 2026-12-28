@@ -13,8 +13,16 @@ class PaymentPauseTest {
         assertFalse(left("com.phonepe.app"))
         assertFalse(left("com.google.android.permissioncontroller", launchable = false))
         assertFalse(left("com.google.android.gms", launchable = false))
-        assertFalse(left("com.android.settings"))
         assertFalse(left(null))
+    }
+
+    @Test fun `the phone's PIN screen belongs to the payment, the rest of Settings is leaving it`() {
+        assertTrue(GestureGuard.isPinScreen("com.android.settings.password.ConfirmDeviceCredentialActivity\$InternalActivity"))
+        assertTrue(GestureGuard.isPinScreen("com.android.settings.MiuiConfirmCommonPassword"))
+        assertFalse(GestureGuard.isPinScreen("com.android.settings.SubSettings"))
+        assertFalse(GestureGuard.isPinScreen("com.phonepe.app.ConfirmPaymentActivity"))
+        assertFalse(GestureGuard.isPinScreen(null))
+        assertTrue(left("com.android.settings"))
     }
 
     @Test fun `another app is leaving it`() = assertTrue(left("com.whatsapp"))
