@@ -36,12 +36,12 @@ class IslandGeometryTest {
 
     @Test fun aMessageGetsTheRoomItNeeds() {
         fun peek(text: String, subject: String = "", title: String = "Asha", person: Boolean = true) = IslandContent.Peek("Chat", title, text, person = person, subject = subject)
-        fun height(p: IslandContent.Peek) = IslandGeometry.openHeight(p, 41f, 1f)
+        fun height(p: IslandContent.Peek) = IslandGeometry.openHeight(p, IslandGeometry.cardTextTop(1f), 1f)
         assertEquals("one line: a small picture", 16f + 52f + 18f, height(peek("Are we on?")), 0.01f)
-        assertEquals("two lines beside a big one", 41f + 42f + 18f, height(peek("x".repeat(200))), 0.01f)
-        assertEquals("subject and one line", 41f + 42f + 18f, height(peek("x".repeat(200), "Lunch")), 0.01f)
-        assertEquals("a number goes under the camera", 41f + 63f + 18f, height(peek("x".repeat(200), title = "+91 90000 00000")), 0.01f)
-        assertEquals("so does the title of what no person sent", 41f + 42f + 18f, height(peek("Ten paper boats", person = false)), 0.01f)
+        assertEquals("two lines beside a big one", 40f + 42f + 18f, height(peek("x".repeat(200))), 0.01f)
+        assertEquals("subject and one line", 40f + 42f + 18f, height(peek("x".repeat(200), "Lunch")), 0.01f)
+        assertEquals("a number needs no row of its own", height(peek("x".repeat(200))), height(peek("x".repeat(200), title = "+91 90000 00000")), 0.01f)
+        assertEquals("nor does the title of what no person sent", height(peek("Ten paper boats")), height(peek("Ten paper boats", person = false)), 0.01f)
     }
 
     @Test fun besideTheCameraStandsTheDistanceOrTheApp() {

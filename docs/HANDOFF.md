@@ -96,7 +96,7 @@ the phone's **default Home** (SL6 is still installed).
 - Granted to Glass: `WRITE_SECURE_SETTINGS`, `READ_PHONE_STATE`.
 - Glass Gestures accessibility service enabled; notification access granted.
 - Glass writes at runtime: `force_fsg_nav_bar=1` + `hide_gesture_line=1` (gesture mode, no 3 buttons),
-  `heads_up_notifications_enabled` (0 while the island shows), `lock_screen_show_notifications=0`
+  `heads_up_notifications_enabled` (0 while the island can show pop-ups, `PopUps.kt`), `lock_screen_show_notifications=0`
   (Glass draws the lock list). Restored on service destroy.
 - Private DNS = `dns.adguard-dns.com` (ad blocking; owner chose it).
 - Bloat removed for user 0: App vault, Services & feedback, Games, Mi Music, Indus Appstore, Downloads UI,

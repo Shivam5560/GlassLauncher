@@ -44,9 +44,11 @@ object BatteryRepository {
                 trySend(parse(c, intent))
             }
         }
-        val sticky = ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+        // The app's context: Android drops a destroyed service's receivers itself, and unregistering one again throws.
+        val app = context.applicationContext
+        val sticky = ContextCompat.registerReceiver(app, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_EXPORTED)
         if (sticky != null) trySend(parse(context, sticky))
-        awaitClose { context.unregisterReceiver(receiver) }
+        awaitClose { app.unregisterReceiver(receiver) }
     }
 
     private fun parse(context: Context, intent: Intent): PhoneBattery {

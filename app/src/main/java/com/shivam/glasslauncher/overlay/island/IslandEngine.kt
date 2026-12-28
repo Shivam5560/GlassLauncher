@@ -76,6 +76,7 @@ class IslandEngine private constructor(context: Context) {
             scope.launch { NotificationHub.entries.collect { recompute() } },
             scope.launch { MediaHub.state.collect { recompute() } },
             scope.launch { pictureInPicture.collect { recompute() } },
+            scope.launch { inFront.collect { recompute() } },
             scope.launch { settings.collect { recompute() } },
             scope.launch { signals.batteryInfo.collect { recompute() } },
             scope.launch { signals.pluggedAt.collect { recompute() } },
@@ -171,6 +172,11 @@ class IslandEngine private constructor(context: Context) {
     /** App whose picture-in-picture window is on screen; only the accessibility service can see it. */
     val pictureInPicture = MutableStateFlow<String?>(null)
 
+    /** The app the user looks at; only the accessibility service can see it. */
+    val inFront = MutableStateFlow<String?>(null)
+    /** Key of the call whose full screen Glass has opened. */
+    var openedCall: String? = null
+
     private fun chargingVisible(now: Long): Boolean {
         val plugged = signals.pluggedAt.value
         return plugged > 0 && now - plugged < CHARGING_MS && signals.batteryInfo.value.charging
@@ -198,6 +204,7 @@ class IslandEngine private constructor(context: Context) {
         var codeEnds: Long? = null
         entries.forEach { e: NotifEntry ->
             var a = IslandClassifier.classify(e) ?: return@forEach
+            if (island.onePopUp && com.shivam.glasslauncher.overlay.PopUps.onItsOwnScreen(a.kind, a.sourcePackage, inFront.value, e.key == openedCall, locked)) return@forEach
             if (a.kind == IslandKind.Code) {
                 val left = e.postTime + CODE_MS - wall
                 if (left !in 1..CODE_MS) return@forEach

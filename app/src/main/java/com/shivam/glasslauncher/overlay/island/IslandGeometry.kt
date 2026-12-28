@@ -8,6 +8,12 @@ object IslandGeometry {
     /** Where the text of an open card starts: right under the hole. */
     fun textTop(cameraBottom: Float?, pillTop: Float): Float = max(16f, cameraBottom?.let { it - pillTop + 4f } ?: 16f)
 
+    /** Between the pill and a card below it. */
+    const val GAP = 8f
+
+    /** Where the message starts on a card below the pill: under the name, with no camera to clear. */
+    fun cardTextTop(fontScale: Float): Float = EDGE + 24f * fontScale.coerceAtLeast(1f)
+
     /** Above what stands beside the camera, and below everything. */
     const val EDGE = 16f
     const val BOTTOM = 18f
@@ -35,7 +41,7 @@ object IslandGeometry {
             is IslandContent.Navigation -> row(turnRows(content, scale)) + if (content.rest.isBlank()) 0f else 9f + 18f * scale + 14f
             is IslandContent.Trip -> job(content.card, content.text) + if (content.card.facts.isNotEmpty()) facts(content.card) else if (content.card.job == com.shivam.glasslauncher.overlay.notifications.Job.Grocery) 0f else TRACK
             is IslandContent.Live -> job(content.card, content.text) + if (content.card.facts.isNotEmpty()) facts(content.card) else if (content.fraction != null && content.steps.isNotEmpty()) TRACK else 0f
-            is IslandContent.Peek -> content.card?.let { job(it, content.text) + facts(it) } ?: row(messageRows(content, scale) + if (nameBeside(content, scale) == null) 1 else 0)
+            is IslandContent.Peek -> content.card?.let { row(if (IslandText.clean(it.rest(content.text)).isEmpty()) 0 else 1) + facts(it) } ?: row(messageRows(content, scale))
             is IslandContent.Clock, is IslandContent.Progress -> row(2) + if (buttonRow) 48f * scale + 16f else 0f
             else -> row(1) + if (buttonRow) 48f * scale + 16f else 0f
         }
@@ -58,9 +64,6 @@ object IslandGeometry {
         val length = message.length + if (c.chat.isEmpty()) 0 else minOf(c.chat.length, 24) + 2
         return ((length + perLine - 1) / perLine).coerceIn(1, peekMessageLines(fontScale))
     }
-
-    /** What of the sender's name fits beside the camera; null when nothing does. */
-    fun nameBeside(c: IslandContent.Peek, fontScale: Float): String? = if (c.person) IslandText.shortName(c.title, beside(fontScale)) else null
 
     /** "200 m" is large and still fits there; "Head north" isn't a distance. */
     fun distanceBeside(c: IslandContent.Navigation, fontScale: Float): String? =

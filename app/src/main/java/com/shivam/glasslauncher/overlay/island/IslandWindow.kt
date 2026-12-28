@@ -104,7 +104,7 @@ class IslandWindow(
 
     fun update(ui: IslandUi) {
         this.ui = ui
-        val live = setOfNotNull(ui.slots.primary?.id, ui.slots.secondary?.id)
+        val live = setOfNotNull(ui.slots.primary?.id, ui.slots.secondary?.id, ui.slots.third?.id)
         if (promotedId !in live) promotedId = null
         if (expandedId !in live) expandedId = null
         collapsedIds = collapsedIds.filterTo(HashSet()) { it in live }
@@ -118,6 +118,12 @@ class IslandWindow(
         if (locked && s.primary?.kind == IslandKind.Peek) return IslandSlots(s.secondary, null)
         return if (promotedId != null && s.secondary?.id == promotedId) IslandSlots(s.secondary, s.primary) else s
     }
+
+    /** The open message or code below the pill. */
+    private fun card(): IslandActivity? = slots().primary?.takeIf { it.kind.underPill && presentation() == IslandPresentation.Expanded }
+
+    /** What the pill itself shows: with a card below it, everything but that card. */
+    private fun pillSlots(): IslandSlots = slots().let { if (card() == null) it else IslandSlots(it.secondary, it.third) }
 
     private var locked = false
 
@@ -143,9 +149,7 @@ class IslandWindow(
         if (hiddenReason != null) return IslandPresentation.Hidden
         if (!settings.enabled) return IslandPresentation.Hidden
         val p = slots().primary
-        if (p == null) {
-            return if ((settings.showIdlePill && cutout != null) || calibrating) IslandPresentation.Idle else IslandPresentation.Hidden
-        }
+        if (p == null) return atRest()
         // A code has nothing to open on a locked phone, nor once it is copied.
         if (p.kind == IslandKind.Code && (locked || (p.content as? IslandContent.Code)?.copied == true)) return IslandPresentation.Compact
         if (p.id == expandedId) return IslandPresentation.Expanded
@@ -153,18 +157,21 @@ class IslandWindow(
         return IslandPresentation.Compact
     }
 
+    private fun atRest() = if ((settings.showIdlePill && cutout != null) || calibrating) IslandPresentation.Idle else IslandPresentation.Hidden
+
     private fun dp(v: Float) = v * density
 
     private fun render() {
         if (screenW <= 0) return
-        val pres = presentation()
+        val under = card()
+        val slots = pillSlots()
+        val pres = if (under == null) presentation() else if (slots.primary != null) IslandPresentation.Compact else atRest()
         val s = settings
         val c = cutout
         val h = max((c?.height ?: 0f) + dp(12f), dp(34f)) * s.scale.coerceIn(0.6f, 1.8f)
         val cx = (c?.centerX ?: (screenW / 2f)) + dp(s.offsetX)
         val cy = (c?.centerY ?: dp(18f)) + dp(s.offsetY)
         val idleW = h * 3.1f
-        val slots = slots()
         val primary = slots.primary
         val desiredCompactW = when (primary?.kind) {
             // Music keeps the idle pill's size: art and waves fit either side of the camera.
@@ -200,11 +207,20 @@ class IslandWindow(
             Rect(l, pill.top, l + h, pill.bottom)
         } else null
 
-        val visible = pres != IslandPresentation.Hidden
+        val fontScale = context.resources.configuration.fontScale
+        val card = under?.let {
+            val w = min(screenW - 2 * margin, dp(427f))
+            val left = (cx - w / 2f).coerceIn(margin, screenW - margin - w)
+            // Below the camera too, when the user has moved the pill up or made it small.
+            val top = max(cy + h / 2f, c?.let { hole -> hole.centerY + hole.height / 2f } ?: 0f) + dp(IslandGeometry.GAP)
+            Rect(left, top, left + w, top + dp(IslandGeometry.openHeight(it.content, IslandGeometry.cardTextTop(fontScale), fontScale)))
+        }
+
+        val visible = pres != IslandPresentation.Hidden || card != null
         // The window is the only clip boundary: a pill whose spring overshoots past it is cut into a
         // straight edge. The margin must exceed the spring's overshoot (about 4% of the travel).
         val pad = dp(24f)
-        val content = if (bubble != null) Rect(pill.left, pill.top, bubble.right, pill.bottom) else pill
+        val content = (if (bubble != null) Rect(pill.left, pill.top, bubble.right, pill.bottom) else pill).let { if (card != null) union(it, card) else it }
         // Always centred on the camera: the pill is drawn from the window's centre, so when the window
         // shrinks after a spring the pill doesn't jump for a frame (HyperOS showed a doubled pill).
         val cxi = cx.toInt()
@@ -217,9 +233,10 @@ class IslandWindow(
         if (windowRect == Rect.Zero) applyWindow(target, allowShrink = true)
         else if (!windowRect.containsRect(target)) applyWindow(union(windowRect, target), allowShrink = true)
 
-        // Only an expanded island takes touches in the big window; the compact pill uses the hit window.
-        val touchable = pres == IslandPresentation.Expanded
-        updateHitWindow(if (pres == IslandPresentation.Compact) (if (bubble != null) Rect(pill.left, pill.top, bubble.right, pill.bottom) else pill) else null, pill.right)
+        // Only an open island or card takes touches in the big window; the compact pill uses the hit window.
+        val touchable = pres == IslandPresentation.Expanded || card != null
+        // With a card open the big window has the pill as well: a touch on the hit window would count as one outside the card.
+        updateHitWindow(if (pres == IslandPresentation.Compact && card == null) (if (bubble != null) Rect(pill.left, pill.top, bubble.right, pill.bottom) else pill) else null, pill.right)
         val p = window.params
         val newFlags = if (touchable) p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         else p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -227,13 +244,13 @@ class IslandWindow(
             p.flags = newFlags
             window.update()
         }
-        window.setVisible(visible || frame.presentation != IslandPresentation.Hidden)
+        window.setVisible(visible || frame.presentation != IslandPresentation.Hidden || frame.card != null)
         val camera = c?.let { Rect(it.centerX - it.width / 2f, it.centerY - it.height / 2f, it.centerX + it.width / 2f, it.centerY + it.height / 2f) }
-        frame = IslandFrame(pres, ui.copy(slots = slots), pill, bubble, h, camera)
+        frame = IslandFrame(pres, ui.copy(slots = slots), pill, bubble, h, camera, card?.let { it to under })
         if (!visible) main.postDelayed({ if (presentation() == IslandPresentation.Hidden) window.setVisible(false) }, 400)
 
         main.removeCallbacks(autoCollapse)
-        if (pres == IslandPresentation.Expanded) main.postDelayed(autoCollapse, AUTO_COLLAPSE_MS)
+        if (touchable) main.postDelayed(autoCollapse, AUTO_COLLAPSE_MS)
     }
 
     private fun Rect.containsRect(o: Rect) = o.left >= left && o.top >= top && o.right <= right && o.bottom <= bottom
@@ -324,35 +341,48 @@ class IslandWindow(
 
     // --- gestures ---
 
+    override fun onCardTap() {
+        val a = card() ?: return
+        haptic()
+        if (a.kind == IslandKind.Peek) openPeek(a) else openSource(a)
+    }
+
+    private fun openPeek(a: IslandActivity) {
+        a.notificationKey?.let { NotificationHub.open(context, it) }
+        engine.dismiss(a.id)
+    }
+
     override fun onTap(secondary: Boolean) {
-        val s = slots()
+        val s = pillSlots()
         val a = (if (secondary) s.secondary else s.primary) ?: return
         haptic()
-        if (a.kind == IslandKind.Peek) {
-            a.notificationKey?.let { NotificationHub.open(context, it) }
-            engine.dismiss(a.id)
-            return
-        }
+        if (a.kind == IslandKind.Peek) return openPeek(a)
         // The drop trades places with the pill, unless a short alert has the pill.
         if (secondary && s.primary?.kind?.transient == false) {
             promotedId = null
             engine.bringForward(a.id)
             return
         }
-        if (a.kind.tapOpens(expanded = !secondary && presentation() == IslandPresentation.Expanded)) openSource(a) else expand(a, secondary)
+        if (a.kind.tapOpens(expanded = !secondary && pillOpen())) openSource(a) else expand(a, secondary)
     }
 
+    private fun pillOpen() = card() == null && presentation() == IslandPresentation.Expanded
+
     override fun onLongPress(secondary: Boolean) {
-        val s = slots()
+        val s = pillSlots()
         val a = (if (secondary) s.secondary else s.primary) ?: return
-        if (!secondary && presentation() == IslandPresentation.Expanded) return
+        if (!secondary && pillOpen()) return
         haptic()
         expand(a, secondary)
     }
 
     private fun expand(a: IslandActivity, secondary: Boolean) {
+        // A card below the pill makes room for the one that opens.
+        val under = card()
+        if (under?.kind == IslandKind.Peek) engine.dismiss(under.id)
+        if (under != null) engine.bringForward(a.id)
         // The split bubble's activity moves into the main pill.
-        if (secondary) promotedId = a.id
+        else if (secondary) promotedId = a.id
         expandedId = a.id
         collapsedIds = collapsedIds - a.id
         expandedAt = SystemClock.elapsedRealtime()

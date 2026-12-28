@@ -148,11 +148,14 @@ class OverlayController(
             // Preserve the dialer's incoming-call experience while Glass home is in front.
             scope.launch {
                 com.shivam.glasslauncher.overlay.notifications.NotificationHub.posted.collect { e ->
-                    if (homeInFront && com.shivam.glasslauncher.overlay.island.IslandClassifier.classify(e)?.kind == IslandKind.IncomingCall) {
-                        com.shivam.glasslauncher.overlay.notifications.NotificationHub.openFullScreen(service, e.key)
+                    val call = homeInFront && com.shivam.glasslauncher.overlay.island.IslandClassifier.classify(e)?.kind == IslandKind.IncomingCall
+                    if (call || popUpsOurs && PopUps.needsItsScreen(e)) {
+                        val opened = com.shivam.glasslauncher.overlay.notifications.NotificationHub.openFullScreen(service, e.key)
+                        if (call && opened) engine.openedCall = e.key
                     }
                 }
             }
+            scope.launch { com.shivam.glasslauncher.overlay.notifications.NotificationHub.connected.collect { updateHidden() } }
         }
     }
 
@@ -168,6 +171,7 @@ class OverlayController(
     fun previewStandBy(): Boolean = standBy?.preview() != null
 
     fun detach() {
+        systemPopUps(true)
         closeLock()
         standBy?.arm(false)
         standBy?.close()
@@ -181,6 +185,7 @@ class OverlayController(
         island?.destroy()
         island = null
         engine.pictureInPicture.value = null // the engine outlives this
+        engine.inFront.value = null
         engine.release()
         scope.cancel()
     }
@@ -296,6 +301,20 @@ class OverlayController(
         }
         island?.setLocked(locked)
         island?.setHidden(reason)
+        systemPopUps(!PopUps.ours(settingsFlow.value, reason != null, locked, com.shivam.glasslauncher.overlay.notifications.NotificationHub.connected.value))
+    }
+
+    /** Whether the system's pop-ups are off now, so that Glass's are the only ones. */
+    private var popUpsOurs = false
+
+    /** Asks the phone each time instead of remembering: HyperOS or the user may have changed it since. */
+    private fun systemPopUps(on: Boolean) {
+        if (accessibility == null) return
+        val want = if (on) 1 else 0
+        val cr = service.contentResolver
+        popUpsOurs = try {
+            (android.provider.Settings.Global.getInt(cr, PopUps.SETTING, 1) == want || android.provider.Settings.Global.putInt(cr, PopUps.SETTING, want)) && !on
+        } catch (_: RuntimeException) { false }
     }
 
     // --- lock screen notifications (accessibility host only) ---
@@ -491,6 +510,7 @@ class OverlayController(
 
     /** From the accessibility service whenever the foreground app changes. */
     fun onForegroundApp(pkg: String?, excluded: Boolean) {
+        engine.inFront.value = pkg
         engine.signals.updateLocked()
         val game = pkg != null && gameCache.getOrPut(pkg) {
             try {

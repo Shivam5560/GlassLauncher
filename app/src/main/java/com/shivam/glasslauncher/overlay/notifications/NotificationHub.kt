@@ -69,11 +69,13 @@ object NotificationHub {
 
     fun onPosted(service: NotificationListenerService, sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?) {
         val isNew = !raw.containsKey(sbn.key)
+        val before = _entries.value.firstOrNull { it.key == sbn.key }
         raw[sbn.key] = sbn
         val entry = parse(service, sbn, ranking)
         val shown = !isHidden(entry)
         _entries.value = _entries.value.filterNot { it.key == sbn.key } + listOfNotNull(entry.takeIf { shown })
-        if (isNew && shown) _posted.tryEmit(entry)
+        val once = sbn.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
+        if (shown && (isNew || com.shivam.glasslauncher.overlay.PopUps.alerts(before, entry, once))) _posted.tryEmit(entry)
     }
 
     fun onRemoved(sbn: StatusBarNotification) {

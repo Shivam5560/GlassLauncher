@@ -96,10 +96,13 @@ data class IslandFrame(
     val compactHeight: Float,
     /** Physical exclusion bounds, independent of the user's visual offset and scale. */
     val camera: Rect? = null,
+    /** A message or a code below the pill, which has slots of its own in [ui]. */
+    val card: Pair<Rect, IslandActivity>? = null,
 )
 
 interface IslandCallbacks {
     fun onTap(secondary: Boolean)
+    fun onCardTap()
     fun onLongPress(secondary: Boolean)
     /** [sideways]: -1 left, 1 right, 0 up. */
     fun onSwipe(sideways: Int)
@@ -135,13 +138,15 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
     val radius = compactRadius + ((if (music) 61.dp else 40.dp) - compactRadius) * expand
     val shape = GlassShape(radius, 2f + (if (music) 0.53f else 1.4f) * expand)
 
-    // The window stays at its largest size; its empty area only takes touches while expanded, where a tap closes it.
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().pointerInput(expanded) {
-        if (expanded) detectTapGestures { callbacks.onTapOutside() }
+    val open = expanded || frame.card != null
+    // The window stays at its largest size; its empty area only takes touches while something is open, where a tap closes it.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().pointerInput(open) {
+        if (open) detectTapGestures { callbacks.onTapOutside() }
     }) {
         // Screen x -> window x through the window's own (synchronously laid out) width, not a state.
         val windowLeft = centerX - constraints.maxWidth / 2
         val primary = frame.ui.slots.primary
+        CardUnderPill(frame, windowLeft, windowTop, callbacks)
         // A second activity comes out of the pill like a drop. It stays until the pill has swallowed it again.
         val out by animateFloatAsState(if (frame.bubble != null && frame.ui.slots.secondary != null && visible) 1f else 0f, IslandSpring, label = "bubble")
         val held = remember { arrayOfNulls<Pair<Rect, IslandActivity>>(1) }
@@ -196,22 +201,7 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
                         onLongPress = { callbacks.onLongPress(secondary = false) },
                     )
                 }
-                .pointerInput(Unit) {
-                    var dy = 0f
-                    detectDragGestures(
-                        onDragStart = { drag = 0f; dy = 0f },
-                        onDragEnd = {
-                            val far = 56.dp.toPx()
-                            if (dy < -far * 0.6f && -dy > abs(drag)) callbacks.onSwipe(0) else if (abs(drag) > far) callbacks.onSwipe(if (drag > 0) 1 else -1)
-                            drag = 0f
-                        },
-                        onDragCancel = { drag = 0f },
-                    ) { change, amount ->
-                        change.consume()
-                        drag += amount.x
-                        dy += amount.y
-                    }
-                },
+                .swipeFor({ drag = it }, callbacks::onSwipe),
         ) {
             if (primary != null) {
                 if (expand < 0.98f) {
@@ -229,6 +219,57 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
             if (frame.ui.cameraInUse || frame.ui.micInUse) PrivacyDots(frame.ui, frame.compactHeight, expand)
         }
     }
+}
+
+/** [onMove]: how far sideways the finger is, 0 once it lets go; [onSwipe] as in [IslandCallbacks]. */
+private fun Modifier.swipeFor(onMove: (Float) -> Unit, onSwipe: (Int) -> Unit) = pointerInput(Unit) {
+    var dx = 0f
+    var dy = 0f
+    detectDragGestures(
+        onDragStart = { dx = 0f; dy = 0f; onMove(0f) },
+        onDragEnd = {
+            val far = 56.dp.toPx()
+            if (dy < -far * 0.6f && -dy > abs(dx)) onSwipe(0) else if (abs(dx) > far) onSwipe(if (dx > 0) 1 else -1)
+            onMove(0f)
+        },
+        onDragCancel = { onMove(0f) },
+    ) { change, amount ->
+        change.consume()
+        dx += amount.x
+        dy += amount.y
+        onMove(dx)
+    }
+}
+
+/** A message or a code: it comes out from under the pill and goes back there. */
+@Composable
+private fun CardUnderPill(frame: IslandFrame, windowLeft: Int, windowTop: Float, callbacks: IslandCallbacks) {
+    val out by animateFloatAsState(if (frame.card != null) 1f else 0f, IslandSpring, label = "card")
+    val held = remember { arrayOfNulls<Pair<Rect, IslandActivity>>(1) }
+    frame.card?.let { held[0] = it }
+    val (rect, activity) = held[0] ?: return
+    if (out <= 0.005f) return
+    var drag by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val shape = GlassShape(40.dp, 3.4f)
+    Box(
+        Modifier
+            .offset { IntOffset((rect.left - windowLeft + drag * 0.35f).roundToInt(), (rect.top - windowTop).roundToInt()) }
+            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
+            .graphicsLayer {
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                translationY = (frame.pill.top - rect.top) * (1f - out)
+                scaleX = 0.3f + 0.7f * out
+                scaleY = 0.4f + 0.6f * out
+                alpha = (out / 0.35f).coerceIn(0f, 1f)
+            }
+            .clip(shape)
+            .background(Color.Black, shape)
+            .tapFor { callbacks.onCardTap() }
+            .pointerInput(Unit) { detectTapGestures { callbacks.onCardTap() } }
+            .swipeFor({ drag = it }, callbacks::onSwipe)
+            .padding(horizontal = 20.dp),
+    ) { ExpandedContent(activity, frame.ui, IslandGeometry.cardTextTop(density.fontScale).dp) }
 }
 
 /**
