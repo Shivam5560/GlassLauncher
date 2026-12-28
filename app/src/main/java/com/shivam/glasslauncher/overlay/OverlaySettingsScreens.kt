@@ -97,7 +97,6 @@ private fun OverlayRootScreen(nav: SettingsNav, resumeTick: Int, context: androi
         }
         item {
             GlassListGroup(title = "Limits", footer = "These come from Android and HyperOS; Glass can't change them.") {
-                GlassRow("HyperOS pop-up banners", subtitle = "Can't be suppressed: they may appear alongside the island's peek.")
                 GlassRow("Status bar pull", subtitle = "A pull from the middle of the status bar may still open the HyperOS shade. Use the corners for Glass.")
                 GlassRow("Radios", subtitle = "Wi-Fi, Bluetooth, mobile data and airplane mode can't be toggled by apps; Control Center opens the system panels.")
             }
@@ -143,6 +142,9 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
                     )
                 }
                 GlassSwitchRow("Show the pill when idle", s.showIdlePill, { update(s.copy(showIdlePill = it)) }, subtitle = "Covers the camera like iOS; needs a punch-hole camera")
+                GlassSwitchRow("One pop-up, not two", s.onePopUp, { update(s.copy(onePopUp = it)) }, subtitle =
+                    if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED) "HyperOS's own pop-ups are off while the island shows them, and back in games, videos and on the lock screen"
+                    else "Not working: Glass has lost a permission that only a computer can give. Until then, turn off floating notifications in the system settings, app by app")
                 GlassSwitchRow("Camera & mic dots", s.privacyDots, { update(s.copy(privacyDots = it)) }, subtitle = "Best effort; HyperOS shows its own dots too")
             }
         }

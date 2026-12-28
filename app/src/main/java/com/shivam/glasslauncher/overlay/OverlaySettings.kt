@@ -39,6 +39,8 @@ data class IslandSettings(
     val offsetY: Float = 0f,
     /** Size multiplier for the pill. */
     val scale: Float = 1f,
+    /** The system's own pop-ups are off while Glass shows them. */
+    val onePopUp: Boolean = true,
 ) {
     fun isOn(kind: IslandKind) = kind !in disabledKinds
 }
@@ -94,6 +96,7 @@ object OverlayPrefs {
         val dx = floatPreferencesKey("island_dx")
         val dy = floatPreferencesKey("island_dy")
         val scale = floatPreferencesKey("island_scale")
+        val onePopUp = booleanPreferencesKey("island_one_pop_up")
         val cc = booleanPreferencesKey("cc_on")
         val nc = booleanPreferencesKey("nc_on")
         val layout = stringPreferencesKey("cc_layout")
@@ -130,6 +133,7 @@ object OverlayPrefs {
                         offsetX = p[K.dx] ?: d.island.offsetX,
                         offsetY = p[K.dy] ?: d.island.offsetY,
                         scale = p[K.scale] ?: d.island.scale,
+                        onePopUp = p[K.onePopUp] ?: d.island.onePopUp,
                     ),
                     controlCenter = p[K.cc] ?: d.controlCenter,
                     notificationCenter = p[K.nc] ?: d.notificationCenter,
@@ -166,6 +170,7 @@ object OverlayPrefs {
         it[K.dx] = s.offsetX
         it[K.dy] = s.offsetY
         it[K.scale] = s.scale
+        it[K.onePopUp] = s.onePopUp
     }
 
     fun setLockWidgets(context: Context, on: Boolean) = edit(context) { it[K.lockWidgets] = on }
