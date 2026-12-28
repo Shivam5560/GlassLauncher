@@ -93,6 +93,7 @@ object IslandClassifier {
                 content = IslandContent.Trip(e.title.ifBlank { e.appLabel }, e.text, trip.minutes, com.shivam.glasslauncher.overlay.notifications.TripTrack.fraction(e, trip), readJob(e) ?: JobCard(jobOf(e.packageName) ?: Job.Other)),
                 sourcePackage = e.packageName,
                 notificationKey = e.key,
+                part = "${trip.stage}" + if (trip.minutes != null && trip.minutes <= 1) ":now" else "",
             )
         }
         oneTimeCode(e)?.let { c ->

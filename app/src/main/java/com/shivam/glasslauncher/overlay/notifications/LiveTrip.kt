@@ -13,13 +13,16 @@ private val OFFER = Regex("""%\s?off|\boffers?\b|coupon|cashback|discount|\bdeal
 internal fun isOffer(text: String): Boolean = OFFER.containsMatchIn(text.lowercase())
 
 private val STAGES = listOf(
-    TripStage.Here to Regex("has arrived|have arrived|\\barrived\\b|is here|has reached|at your (door|location|pickup|gate)|waiting for you|delivered"),
+    TripStage.Here to Regex("has arrived|have arrived|\\barrived\\b|is here|has reached|at your (door|location|pickup|gate)|waiting for you|(?<!be )delivered"),
+    // "Will be picked up shortly" is still in the kitchen.
+    TripStage.Preparing to Regex("(?:to|will) be picked"),
     TripStage.OnTheWay to Regex("on (the|its|his|her|their) way|picked up|out for delivery|\\baway\\b|en route|heading|(ride|trip) (has )?started"),
     TripStage.Preparing to Regex("prepar|cooking|being packed|\\bpacking\\b|kitchen|accepted|assigned|is confirmed"),
     TripStage.Placed to Regex("placed|confirm|received|booked|searching|looking for|finding"),
     // "Being prepared, arriving in 25 min" isn't on its way yet: this only counts when nothing else is said.
     TripStage.OnTheWay to Regex("arriv|reaching"),
 )
+private val MAKING = Regex("prepar|cooking|pack|kitchen|be picked|assigned")
 private val MINUTES = Regex("""(?:(\d)\s*(?:h|hrs?|hours?)\s*)?(\d{1,3})(?:\s*[-\u2013]\s*(\d{1,3}))?\s*min(?:s|utes?)?\b""")
 
 /**
@@ -37,6 +40,8 @@ fun liveTrip(e: NotifEntry, now: Long = e.postTime): LiveTrip? {
     if (!known && !ABOUT.containsMatchIn(words)) return null
     if (!e.isService && !progress && OFFER.containsMatchIn(words)) return null
     val stage = STAGES.firstOrNull { it.second.containsMatchIn(words) }?.first
+        // A driver who accepted is coming; a kitchen that accepted has not begun.
+        ?.let { if (it == TripStage.Preparing && jobOf(e.packageName) != Job.Ride && !MAKING.containsMatchIn(words)) TripStage.Placed else it }
     val minutes = MINUTES.find(words)?.let { m ->
         val (hours, from, to) = m.destructured
         (hours.toIntOrNull() ?: 0) * 60 + maxOf(from.toInt(), to.toIntOrNull() ?: 0)
