@@ -61,6 +61,21 @@ internal object IslandIcons {
         path("M12,12V7", stroke = Color.White, width = 3f)
     }
 
+    /** Somebody without a photo: no features, only colours. */
+    private fun face(back: Long, hair: Long) = picture("face") {
+        path("M0,0h24v24H0z", Color(back))
+        path("M3,24.5c0,-5.2 4,-7.4 9,-7.4s9,2.2 9,7.4z", Color(0xFFFDFDFD))
+        path("M10,14h4v3.4a2,2 0 0 1 -4,0z", Color(0xFFD9A57C))
+        path("M8,8h8v5a4,4 0 0 1 -8,0z", Color(0xFFF0C09A))
+        path("M7,10c-0.6,-5 2,-7 5,-7s5.6,2 5,7c-1,-2 -2,-3 -5,-3s-4,1 -5,3z", Color(hair))
+    }
+    private val FACES = listOf(
+        face(0xFFF2A7B5, 0xFF3A1F12), face(0xFF7FB7E8, 0xFF2B1A12), face(0xFF9FB7C9, 0xFF1C1512),
+        face(0xFF8FCFAE, 0xFF2B1A12), face(0xFFF3C577, 0xFF4A2A16), face(0xFFB3B4F0, 0xFF1C1512),
+    )
+
+    fun faceOf(name: String): ImageVector = FACES[Math.floorMod(name.trim().lowercase().hashCode(), FACES.size)]
+
     /** Null: Glass does not know what the app is for, so its own icon says more. */
     fun of(job: Job?): ImageVector? = when (job) {
         Job.Ride -> Car

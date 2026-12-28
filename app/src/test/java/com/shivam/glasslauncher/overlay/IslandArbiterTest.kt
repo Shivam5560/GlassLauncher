@@ -6,7 +6,6 @@ import com.shivam.glasslauncher.overlay.island.IslandClassifier
 import com.shivam.glasslauncher.overlay.island.IslandContent
 import com.shivam.glasslauncher.overlay.island.IslandIcons
 import com.shivam.glasslauncher.overlay.island.IslandKind
-import com.shivam.glasslauncher.overlay.island.IslandText
 import com.shivam.glasslauncher.overlay.island.ButtonGlyph
 import com.shivam.glasslauncher.overlay.island.RingerMode
 import com.shivam.glasslauncher.overlay.island.buttonGlyph
@@ -254,7 +253,7 @@ class IslandArbiterTest {
     }
 
     @Test
-    fun aMailHasItsSubjectApartAndAStrangerHasInitials() {
+    fun aMailHasItsSubjectApartAndAStrangerKeepsTheirFace() {
         fun peek(category: String?, text: String) = IslandClassifier.peek(NotifEntry("k", "app", "Mail", "Asha Rao", text, 1, category = category), 0).content as IslandContent.Peek
         val mail = peek("email", "Lunch on Friday\nShall we meet at one?\nAsha")
         assertEquals("Lunch on Friday", mail.subject)
@@ -263,7 +262,7 @@ class IslandArbiterTest {
         assertEquals("" to "Only a subject", peek("email", "Only a subject").let { it.subject to it.text })
         assertEquals("" to "One\ntwo", peek("msg", "One\ntwo").let { it.subject to it.text })
         assertFalse(peek("promo", "Half price").person)
-        assertEquals(listOf("AR", "A", "", "आ", "VH"), listOf("Asha Rao", "asha", "+91 98765 43210", "आशा", "VM-HDFCBK").map(IslandText::initials))
+        assertEquals(IslandIcons.faceOf("Asha Rao"), IslandIcons.faceOf(" asha rao"))
     }
 
     @Test

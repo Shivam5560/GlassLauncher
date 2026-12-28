@@ -1,5 +1,7 @@
 package com.shivam.glasslauncher.overlay
 
+import org.junit.Assert.assertFalse
+import com.shivam.glasslauncher.overlay.island.isFlat
 import com.shivam.glasslauncher.overlay.island.IslandContent
 import com.shivam.glasslauncher.overlay.island.IslandGeometry
 import com.shivam.glasslauncher.overlay.island.IslandText
@@ -35,11 +37,26 @@ class IslandGeometryTest {
     @Test fun aMessageGetsTheRoomItNeeds() {
         fun peek(text: String, subject: String = "", title: String = "Asha", person: Boolean = true) = IslandContent.Peek("Chat", title, text, person = person, subject = subject)
         fun height(p: IslandContent.Peek) = IslandGeometry.openHeight(p, 41f, 1f)
-        assertEquals("one line: a small photo", 16f + 48f + 18f, height(peek("Are we on?")), 0.01f)
-        assertEquals("two lines beside a big one", 41f + 40f + 18f, height(peek("x".repeat(200))), 0.01f)
-        assertEquals("subject and one line", 41f + 40f + 18f, height(peek("x".repeat(200), "Lunch")), 0.01f)
-        assertEquals("a number goes under the camera", 41f - 4f + 62f + 18f, height(peek("x".repeat(200), title = "+91 90000 00000")), 0.01f)
-        assertEquals("so does what no person sent", 41f - 4f + 52f + 18f, height(peek("Ten paper boats", person = false)), 0.01f)
+        assertEquals("one line: a small picture", 16f + 52f + 18f, height(peek("Are we on?")), 0.01f)
+        assertEquals("two lines beside a big one", 41f + 42f + 18f, height(peek("x".repeat(200))), 0.01f)
+        assertEquals("subject and one line", 41f + 42f + 18f, height(peek("x".repeat(200), "Lunch")), 0.01f)
+        assertEquals("a number goes under the camera", 41f + 63f + 18f, height(peek("x".repeat(200), title = "+91 90000 00000")), 0.01f)
+        assertEquals("so does the title of what no person sent", 41f + 42f + 18f, height(peek("Ten paper boats", person = false)), 0.01f)
+    }
+
+    @Test fun besideTheCameraStandsTheDistanceOrTheApp() {
+        assertEquals("200 m", IslandGeometry.distanceBeside(IslandContent.Navigation("200 m", "Left onto Lake Road"), 1f))
+        assertNull(IslandGeometry.distanceBeside(IslandContent.Navigation("Head north on Lake Road", ""), 1f))
+        assertEquals(2, IslandGeometry.turnRows(IslandContent.Navigation("200 m", "Turn left onto Doctor Rajendra Prasad Road"), 1f))
+        assertEquals("Swiggy", IslandText.whose("Swiggy", Job.Food))
+        assertEquals("Train", IslandText.whose("Where is my Train", Job.Train))
+        assertEquals("Google Play", IslandText.whose("Google Play Store"))
+    }
+
+    @Test fun aLetterOnAColourIsNoPhoto() {
+        val letter = IntArray(256) { if (it % 5 == 0) 0xFFFFFF else 0xB09FDB }
+        assertTrue(isFlat(letter))
+        assertFalse(isFlat(IntArray(256) { (it shl 16) or ((it * 7 % 256) shl 8) or (255 - it) }))
     }
 
     @Test fun namesBesideTheCameraKeepWholeWords() {

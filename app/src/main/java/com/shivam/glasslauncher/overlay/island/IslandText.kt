@@ -1,5 +1,7 @@
 package com.shivam.glasslauncher.overlay.island
 
+import com.shivam.glasslauncher.overlay.notifications.Job
+
 /**
  * Text rules for the island, with no Android types so they run in plain JVM unit tests.
  * Rendering is handled in IslandView: every island label is one line (or two where noted) with an
@@ -32,18 +34,26 @@ object IslandText {
     /** The first non-blank of [value] (cleaned) or [fallback]. */
     fun orFallback(value: String?, fallback: String): String = clean(value).ifEmpty { fallback }
 
-    /** Up to two letters for somebody without a photo; none for a phone number. */
-    fun initials(name: String): String = name.split(' ', '-', '.', '_').filter { it.isNotEmpty() && Character.isLetter(it.codePointAt(0)) }
-        .let { if (it.size > 1) listOf(it.first(), it.last()) else it }.joinToString("") { String(Character.toChars(Character.toUpperCase(it.codePointAt(0)))) }
-
     /** As many whole words of a name as fit in [max] characters; null when not even the first does, or for a phone number. */
     fun shortName(name: String, max: Int): String? {
         val whole = clean(name)
-        if (initials(whole).isEmpty()) return null
+        if (whole.none { it.isLetter() }) return null
         if (whole.length <= max) return whole
         val words = whole.split(' ')
         return words.indices.map { words.take(it + 1).joinToString(" ") }.lastOrNull { it.length <= max }?.trimEnd(',', '-', '&', ' ')?.ifEmpty { null }
     }
+
+    /** Beside the camera when it isn't a person: the app, or what it is for when its name is too long. */
+    fun whose(appLabel: String, job: Job? = null): String {
+        val label = clean(appLabel)
+        if (label.length <= 12) return label
+        return JOBS[job] ?: shortName(label, 12) ?: label
+    }
+
+    private val JOBS = mapOf(
+        Job.Ride to "Ride", Job.Food to "Food", Job.Grocery to "Groceries", Job.Parcel to "Parcel", Job.Train to "Train", Job.Payment to "Payment", Job.Score to "Score",
+        Job.Show to "Show", Job.Meeting to "Meeting", Job.Answer to "Answer", Job.Machine to "At home", Job.Recording to "Recording",
+    )
 
     /** Music title line: the track title, else the player's app name, else "Now playing". */
     fun musicTitle(title: String?, appLabel: String?): String =

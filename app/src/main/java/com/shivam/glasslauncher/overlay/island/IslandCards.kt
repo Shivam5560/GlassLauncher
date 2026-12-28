@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -64,8 +65,8 @@ import com.shivam.glasslauncher.ui.glass.glassPressable
 import com.shivam.glasslauncher.ui.glass.numbers
 
 /*
- * The open cards. All of one build: under the camera a picture with the app as a badge, two lines of text and on the right
- * the one thing the card is about, centred on one line. A message has its sender beside the camera. What an app adds (a track, a platform, a PIN) goes below.
+ * The open cards. All of one build: who it is beside the camera, up to three lines under it, a picture as tall as both on
+ * the left and on the right the one thing the card is about.
  */
 
 internal val CardGrey = Color(0xFF98989F)
@@ -119,17 +120,40 @@ private fun big(size: Dp, weight: FontWeight = FontWeight.Medium): TextStyle =
     // In dp: these are large already and must keep to their place at 150% text.
     GlassType.LargeTitle.copy(fontSize = with(LocalDensity.current) { size.toSp() }, fontWeight = weight, letterSpacing = (-0.01).em).numbers
 
-/** What every open card begins with: under the camera a picture, text and the one big thing, all centred on one line. */
+/**
+ * What every open card begins with. [who] stands beside the camera and [text], [rows] lines of it, under it; the [picture]
+ * is as tall as both, and the one big thing on the right is centred on it. So no part of the card is empty.
+ */
 @Composable
-private fun CardRow(textTop: Dp, body: Dp = 52.dp, leading: @Composable () -> Unit, trailing: @Composable () -> Unit, text: @Composable () -> Unit) {
-    val height = IslandGeometry.rowHeight(textTop.value, LocalDensity.current.fontScale, body.value).dp
-    Row(Modifier.fillMaxWidth().height(height).padding(top = textTop - IslandGeometry.TUCK.dp, bottom = IslandGeometry.BOTTOM.dp), verticalAlignment = Alignment.CenterVertically) {
-        leading()
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) { text() }
-        Spacer(Modifier.width(10.dp))
-        trailing()
+private fun CardRow(
+    textTop: Dp, rows: Int, who: String, picture: @Composable (Dp) -> Unit, trailing: (@Composable () -> Unit)? = null,
+    whoStyle: TextStyle = GlassType.Subhead.copy(fontWeight = FontWeight.SemiBold), whoColor: Color = CardGrey, end: String = "", text: @Composable () -> Unit,
+) {
+    val height = IslandGeometry.rowHeight(textTop.value, LocalDensity.current.fontScale, rows).dp
+    Row(Modifier.fillMaxWidth().height(height).padding(top = IslandGeometry.EDGE.dp, bottom = IslandGeometry.BOTTOM.dp), verticalAlignment = Alignment.CenterVertically) {
+        picture(IslandGeometry.face(rows).dp)
+        Spacer(Modifier.width(15.dp))
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(Modifier.fillMaxWidth().height(textTop - IslandGeometry.EDGE.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Nothing here may be wider: the hole is next.
+                IslandLabel(who, Modifier.widthIn(max = 100.dp), style = whoStyle, color = whoColor)
+                Spacer(Modifier.weight(1f))
+                if (end.isNotEmpty()) IslandLabel(end, style = GlassType.Footnote, color = CardGrey)
+            }
+            text()
+        }
+        if (trailing != null) { Spacer(Modifier.width(10.dp)); trailing() }
     }
+}
+
+private val NameStyle @Composable get() = GlassType.Headline.copy(lineHeight = 22.sp)
+
+/** The app beside the camera, in the colour of what it is for. */
+@Composable
+private fun JobRow(a: IslandActivity, card: JobCard, appLabel: String, title: String, text: String, color: Color, textTop: Dp, trailing: @Composable () -> Unit) {
+    val sub = IslandText.clean(card.rest(text))
+    CardRow(textTop, if (sub.isEmpty()) 1 else 2, IslandText.whose(appLabel, card.job), picture = { Portrait(a, card, it) }, trailing = trailing,
+        whoColor = if (color == Color.White) CardGrey else color) { TwoLines(title, sub) }
 }
 
 @Composable
@@ -186,21 +210,28 @@ internal fun JobIcon(card: JobCard?, pkg: String?, size: Dp) {
     else GlassIcon(GlassIcons.Bell, size = size)
 }
 
-/** The person's photo, else their initials on a colour that stays theirs. */
+/** The person's photo; without one, or with only a letter on a colour, a drawn portrait that stays theirs. */
 @Composable
 private fun Person(key: String?, name: String, size: Dp) {
     val entry = entryOf(key)
-    val photo = if (entry?.artwork == com.shivam.glasslauncher.overlay.notifications.NotifArtwork.Avatar) rememberArtwork(entry) else null
-    if (photo != null) return Image(photo, contentDescription = null, modifier = Modifier.size(size).clip(GlassShape.Circle))
-    val letters = IslandText.initials(name)
-    Box(Modifier.size(size).clip(GlassShape.Circle).background(if (letters.isEmpty()) Color(0xFF3A3A40) else FACES[Math.floorMod(name.hashCode(), FACES.size)]), contentAlignment = Alignment.Center) {
-        if (letters.isEmpty()) GlassIcon(GlassIcons.Person, size = size * 0.6f)
-        else IslandLabel(letters, style = big(size * 0.38f, FontWeight.SemiBold))
-    }
+    val photo = (if (entry?.artwork == com.shivam.glasslauncher.overlay.notifications.NotifArtwork.Avatar) rememberArtwork(entry) else null)
+        ?.takeUnless { p -> remember(p) { isLetterTile(p.asAndroidBitmap()) } }
+    if (photo != null) Image(photo, contentDescription = null, modifier = Modifier.size(size).clip(GlassShape.Circle))
+    else Image(IslandIcons.faceOf(name), contentDescription = null, modifier = Modifier.size(size).clip(GlassShape.Circle))
 }
 
-/** Dark enough for white letters. */
-private val FACES = listOf(0xFF3E6FD9, 0xFF2E8B6F, 0xFFB0563C, 0xFF7A5BC7, 0xFF2F86A6, 0xFFB04A78).map { Color(it) }
+private fun isLetterTile(photo: android.graphics.Bitmap): Boolean {
+    val small = android.graphics.Bitmap.createScaledBitmap(photo, 24, 24, true)
+    // The middle, so that a round picture's corners don't count.
+    return isFlat(IntArray(256).also { small.getPixels(it, 0, 16, 4, 4, 16, 16) })
+}
+
+/** Mostly one colour: a letter or a silhouette, not a photo. */
+internal fun isFlat(pixels: IntArray): Boolean {
+    fun far(a: Int, b: Int) = listOf(0, 8, 16).maxOf { kotlin.math.abs((a shr it and 0xFF) - (b shr it and 0xFF)) }
+    val most = pixels.groupBy { it and 0xF0F0F0 }.maxBy { it.value.size }.value.first()
+    return pixels.count { far(it, most) <= 10 } > pixels.size * 0.55f
+}
 
 /** The app, small, in the corner of a bigger picture. */
 @Composable
@@ -211,12 +242,12 @@ private fun Badged(pkg: String?, badge: Dp = 18.dp, picture: @Composable () -> U
 
 /** The person's photo or the picture of the [card]'s job, with the app as a badge; else the app itself. */
 @Composable
-private fun Portrait(a: IslandActivity, card: JobCard) {
+private fun Portrait(a: IslandActivity, card: JobCard, size: Dp) {
     val photo = entryOf(a.notificationKey)?.artwork == com.shivam.glasslauncher.overlay.notifications.NotifArtwork.Avatar
     when {
-        photo -> Badged(a.sourcePackage) { Person(a.notificationKey, "", 52.dp) }
-        IslandIcons.of(card.job) != null -> Badged(a.sourcePackage) { JobIcon(card, a.sourcePackage, 50.dp) }
-        else -> JobIcon(card, a.sourcePackage, 50.dp)
+        photo -> Badged(a.sourcePackage) { Person(a.notificationKey, "", size) }
+        IslandIcons.of(card.job) != null -> Badged(a.sourcePackage) { JobIcon(card, a.sourcePackage, size) }
+        else -> JobIcon(card, a.sourcePackage, size)
     }
 }
 
@@ -296,7 +327,7 @@ private fun Hero(card: JobCard, key: String?, color: Color) {
 
 @Composable
 private fun MinutesRing(minutes: Int?, fraction: Float, color: Color) = Box(contentAlignment = Alignment.Center) {
-    ProgressRing(fraction, color, 56.dp, stroke = 5.dp)
+    ProgressRing(fraction, color, 52.dp, stroke = 5.dp)
     if (minutes != null) IslandLabel("$minutes", style = big(22.dp))
 }
 
@@ -304,13 +335,12 @@ private fun MinutesRing(minutes: Int?, fraction: Float, color: Color) = Box(cont
 internal fun TripCard(a: IslandActivity, c: IslandContent.Trip, textTop: Dp) = Column {
     val color = jobColor(c.card)
     val ring = c.card.job == Job.Grocery
-    CardRow(textTop,
-        leading = { Portrait(a, c.card) },
+    JobRow(a, c.card, entryOf(a.notificationKey)?.appLabel.orEmpty(), IslandText.clean(c.title), c.text, color, textTop,
         trailing = {
             if (ring) MinutesRing(c.minutes, c.fraction, color)
             else if (c.minutes != null) Hero(JobCard(c.card.job, "${c.minutes}", "min"), null, color)
             else if (c.fraction >= 1f) Tick(true, if (color == Color.White) GlassColors.Green else color)
-        }) { TwoLines(IslandText.clean(c.title), IslandText.clean(c.card.rest(c.text))) }
+        })
     if (c.card.facts.isNotEmpty()) Facts(c.card)
     else if (!ring) Track(c.fraction, TripStage.entries.map { it.start }.dropLast(1), color, if (c.card.job == Job.Ride) OverlayIcons.Car else OverlayIcons.Scooter)
 }
@@ -318,8 +348,7 @@ internal fun TripCard(a: IslandActivity, c: IslandContent.Trip, textTop: Dp) = C
 @Composable
 internal fun LiveCard(a: IslandActivity, c: IslandContent.Live, textTop: Dp) = Column {
     val color = jobColor(c.card, c.accent)
-    CardRow(textTop,
-        leading = { Portrait(a, c.card) },
+    JobRow(a, c.card, entryOf(a.notificationKey)?.appLabel.orEmpty(), IslandText.clean(c.title), c.text, color, textTop,
         trailing = {
             when {
                 c.card.hero.isNotEmpty() || c.card.good != null -> Hero(c.card, a.notificationKey, color)
@@ -327,7 +356,7 @@ internal fun LiveCard(a: IslandActivity, c: IslandContent.Live, textTop: Dp) = C
                 c.short.isNotBlank() -> IslandLabel(IslandText.clean(c.short), Modifier.widthIn(max = 130.dp), style = big(if (c.short.length > 6) 24.dp else 34.dp), color = color)
                 c.fraction != null && c.steps.isEmpty() -> ProgressRing(c.fraction, color, 48.dp, stroke = 4.5.dp)
             }
-        }) { TwoLines(IslandText.clean(c.title), IslandText.clean(c.card.rest(c.text))) }
+        })
     if (c.card.facts.isNotEmpty()) Facts(c.card)
     else if (c.fraction != null && c.steps.isNotEmpty()) Track(c.fraction, c.steps, color, null)
 }
@@ -335,32 +364,20 @@ internal fun LiveCard(a: IslandActivity, c: IslandContent.Live, textTop: Dp) = C
 @Composable
 internal fun PeekCard(a: IslandActivity, c: IslandContent.Peek, textTop: Dp) {
     val card = c.card
+    val title = IslandText.orFallback(c.title, c.appLabel)
     if (card != null) return Column {
-        CardRow(textTop, leading = { Portrait(a, card) }, trailing = { Hero(card, a.notificationKey, jobColor(card)) }) {
-            TwoLines(IslandText.orFallback(c.title, c.appLabel), IslandText.clean(card.rest(c.text)))
-        }
+        JobRow(a, card, c.appLabel, title, c.text, jobColor(card), textTop, trailing = { Hero(card, a.notificationKey, jobColor(card)) })
         if (card.facts.isNotEmpty()) Facts(card)
     }
     val scale = LocalDensity.current.fontScale
-    val short = IslandGeometry.nameBeside(c, scale)
+    val name = IslandGeometry.nameBeside(c, scale)
     val rows = IslandGeometry.messageRows(c, scale)
-    if (short == null) return CardRow(textTop, IslandGeometry.messageHeight(rows, scale).dp,
-        leading = { if (c.person) Badged(a.sourcePackage) { Person(a.notificationKey, c.title, 50.dp) } else JobIcon(null, a.sourcePackage, 50.dp) }, trailing = {}) {
-        IslandLabel(IslandText.orFallback(c.title, c.appLabel), style = GlassType.Headline.copy(lineHeight = 22.sp))
+    CardRow(textTop, rows + if (name == null) 1 else 0, name ?: IslandText.whose(c.appLabel),
+        picture = { if (c.person) Badged(a.sourcePackage, 21.dp) { Person(a.notificationKey, c.title, it) } else JobIcon(null, a.sourcePackage, it) },
+        whoStyle = if (name == null) GlassType.Subhead.copy(fontWeight = FontWeight.SemiBold) else NameStyle, whoColor = if (name == null) CardGrey else Color.White, end = "now") {
+        // A number or a long name goes under the camera.
+        if (name == null) IslandLabel(title, style = NameStyle)
         Message(c, rows)
-    }
-    // The name stands beside the camera, so the photo has the whole height and everything is centred on it.
-    Row(Modifier.fillMaxSize().padding(top = IslandGeometry.EDGE.dp, bottom = IslandGeometry.BOTTOM.dp)) {
-        Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) { Badged(a.sourcePackage, 21.dp) { Person(a.notificationKey, c.title, IslandGeometry.face(rows).dp) } }
-        Spacer(Modifier.width(15.dp))
-        Column(Modifier.weight(1f)) {
-            Row(Modifier.fillMaxWidth().height(textTop - IslandGeometry.EDGE.dp), verticalAlignment = Alignment.CenterVertically) {
-                IslandLabel(short, Modifier.widthIn(max = 100.dp), style = GlassType.Headline.copy(lineHeight = 22.sp))
-                Spacer(Modifier.weight(1f))
-                IslandLabel("now", style = GlassType.Footnote, color = CardGrey)
-            }
-            Message(c, rows)
-        }
     }
 }
 
@@ -400,12 +417,14 @@ internal fun CodeCard(a: IslandActivity, c: IslandContent.Code, textTop: Dp) = C
 @Composable
 internal fun CallCard(a: IslandActivity, c: IslandContent.Call, textTop: Dp, plainButtons: @Composable () -> Unit) = Column {
     val round = roundButtons(entryOf(a.notificationKey)?.actions.orEmpty()).isNotEmpty()
-    CardRow(textTop, leading = { Person(a.notificationKey, c.name, 52.dp) }, trailing = { if (round) RoundButtons(a.notificationKey) }) {
+    val name = IslandText.shortName(c.name, IslandGeometry.beside(LocalDensity.current.fontScale))
+    CardRow(textTop, 1, name ?: if (c.incoming) "Calling you" else "Call", picture = { Person(a.notificationKey, c.name, it) }, trailing = { if (round) RoundButtons(a.notificationKey) },
+        whoStyle = if (name == null) GlassType.Subhead else NameStyle, whoColor = if (name == null) CardGrey else Color.White) {
         val quiet = GlassType.Callout
-        if (c.incoming) IslandLabel("Incoming call", style = quiet, color = CardGrey)
+        if (name == null) IslandLabel(IslandText.clean(c.name), style = NameStyle)
+        else if (c.incoming) IslandLabel("Incoming call", style = quiet, color = CardGrey)
         else if (c.since == 0L) IslandLabel("Calling…", style = quiet, color = CardGrey)
         else LiveClock(c.since, false, quiet, GlassColors.Green)
-        IslandLabel(IslandText.clean(c.name), style = GlassType.Headline)
     }
     if (!round) plainButtons()
 }
@@ -413,13 +432,15 @@ internal fun CallCard(a: IslandActivity, c: IslandContent.Call, textTop: Dp, pla
 @Composable
 internal fun ClockCard(a: IslandActivity, c: IslandContent.Clock, textTop: Dp, plainButtons: @Composable () -> Unit) = Column {
     val round = roundButtons(entryOf(a.notificationKey)?.actions.orEmpty()).isNotEmpty()
-    CardRow(textTop, 
-        leading = { if (round) RoundButtons(a.notificationKey) else GlassIcon(IslandIcons.Dial, size = 40.dp, tint = GlassColors.Orange) },
-        trailing = {
-            if (c.hasChronometer) LiveClock(c.base, c.countDown, big(46.dp, FontWeight.Light), GlassColors.Orange)
+    val height = IslandGeometry.rowHeight(textTop.value, LocalDensity.current.fontScale, 2).dp
+    Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
+        if (round) RoundButtons(a.notificationKey) else GlassIcon(IslandIcons.Dial, size = 48.dp, tint = GlassColors.Orange)
+        // The time stands right of the camera, what it is for under it.
+        Column(Modifier.weight(1f).padding(start = 14.dp), horizontalAlignment = Alignment.End) {
+            if (c.hasChronometer) LiveClock(c.base, c.countDown, big(46.dp, FontWeight.Light).copy(lineHeight = 1.em), GlassColors.Orange)
             else IslandLabel(IslandText.clean(c.text), Modifier.widthIn(max = 170.dp), style = big(28.dp), color = GlassColors.Orange)
-        }) {
-        IslandLabel(IslandText.clean(c.label), Modifier.fillMaxWidth(), style = GlassType.Callout.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End), color = GlassColors.Orange)
+            IslandLabel(IslandText.clean(c.label), style = GlassType.Callout, color = GlassColors.Orange)
+        }
     }
     if (!round) plainButtons()
 }
@@ -435,14 +456,15 @@ internal fun TurnArrow(a: IslandActivity, c: IslandContent.Navigation, size: Dp)
 
 @Composable
 internal fun NavigationCard(a: IslandActivity, c: IslandContent.Navigation, textTop: Dp) = Column {
-    CardRow(textTop, 54.dp, leading = {
-        Box(Modifier.size(54.dp).clip(GlassShape.Circle).background(Color(0xFF0D3A4D)), contentAlignment = Alignment.Center) {
-            TurnArrow(a, c, 36.dp)
-        }
-    }, trailing = {}) {
-        IslandLabel(IslandText.clean(c.primary), style = GlassType.Title.copy(fontSize = 25.sp, lineHeight = 28.sp))
+    val scale = LocalDensity.current.fontScale
+    val far = IslandGeometry.distanceBeside(c, scale)
+    val rows = IslandGeometry.turnRows(c, scale)
+    CardRow(textTop, rows, far ?: IslandText.whose(entryOf(a.notificationKey)?.appLabel.orEmpty()), picture = {
+        Box(Modifier.size(it).clip(GlassShape.Circle).background(Color(0xFF0D3A4D)), contentAlignment = Alignment.Center) { TurnArrow(a, c, it * 0.66f) }
+    }, whoStyle = if (far == null) GlassType.Subhead else big(22.dp, FontWeight.SemiBold).copy(lineHeight = 1.1.em), whoColor = if (far == null) CardGrey else Color.White) {
+        if (far == null) IslandLabel(IslandText.clean(c.primary), style = NameStyle)
         val second = IslandText.clean(c.secondary)
-        if (second.isNotEmpty()) IslandLabel(second, style = GlassType.Callout)
+        if (second.isNotEmpty()) IslandLabel(second, style = GlassType.Callout.copy(lineHeight = 20.sp), maxLines = if (far == null) 1 else rows)
     }
     val rest = IslandText.clean(c.rest)
     if (rest.isNotEmpty()) {
@@ -452,8 +474,9 @@ internal fun NavigationCard(a: IslandActivity, c: IslandContent.Navigation, text
 }
 
 @Composable
-internal fun ProgressCard(a: IslandActivity, c: IslandContent.Progress, textTop: Dp) = CardRow(textTop,
-    leading = { Tile(IslandIcons.File, 50.dp) },
+internal fun ProgressCard(a: IslandActivity, c: IslandContent.Progress, textTop: Dp) = CardRow(textTop, 2, IslandText.whose(entryOf(a.notificationKey)?.appLabel.orEmpty()),
+    picture = { Badged(a.sourcePackage) { Tile(IslandIcons.File, it) } },
+    whoColor = Sky,
     trailing = {
         val cancel = roundButtons(entryOf(a.notificationKey)?.actions.orEmpty()).firstOrNull { it.first == ButtonGlyph.Stop }?.second
         val context = LocalContext.current
@@ -468,18 +491,20 @@ internal fun ProgressCard(a: IslandActivity, c: IslandContent.Progress, textTop:
 }
 
 @Composable
-internal fun ChargingCard(c: IslandContent.Charging, watts: String, textTop: Dp) = CardRow(textTop,
-    leading = { Box(Modifier.size(52.dp).clip(GlassShape.Circle).background(Color(0xFF0D3A1A)), contentAlignment = Alignment.Center) { GlassIcon(IslandIcons.Bolt, size = 30.dp, tint = GlassColors.Green) } },
-    trailing = { IslandLabel("${c.level}%", style = big(38.dp), color = GlassColors.Green) },
-) { TwoLines("Charging", watts) }
+internal fun ChargingCard(c: IslandContent.Charging, watts: String, textTop: Dp) = CardRow(textTop, 1, "Charging",
+    picture = { Box(Modifier.size(it).clip(GlassShape.Circle).background(Color(0xFF0D3A1A)), contentAlignment = Alignment.Center) { GlassIcon(IslandIcons.Bolt, size = 30.dp, tint = GlassColors.Green) } },
+    trailing = { IslandLabel("${c.level}%", style = big(38.dp), color = GlassColors.Green) }, whoStyle = NameStyle, whoColor = Color.White,
+) { IslandLabel(watts, style = GlassType.Callout, color = CardGrey) }
 
 @Composable
 internal fun EarbudsCard(c: IslandContent.Earbuds, textTop: Dp) {
-    val color = if (c.level <= IslandEngine.LOW_EARBUDS) GlassColors.Red else GlassColors.Green
-    CardRow(textTop,
-        leading = { Tile(IslandIcons.Buds, 50.dp) },
-        trailing = { Box(contentAlignment = Alignment.Center) { ProgressRing(c.level / 100f, color, 56.dp, stroke = 5.dp); IslandLabel("${c.level}", style = big(20.dp)) } },
-    ) { TwoLines(IslandText.clean(c.name), if (c.level <= IslandEngine.LOW_EARBUDS) "Battery low" else "Connected") }
+    val low = c.level <= IslandEngine.LOW_EARBUDS
+    val color = if (low) GlassColors.Red else GlassColors.Green
+    val name = IslandText.shortName(c.name, IslandGeometry.beside(LocalDensity.current.fontScale))?.takeIf { it == IslandText.clean(c.name) }
+    CardRow(textTop, 1, name ?: if (low) "Battery low" else "Connected", picture = { Tile(IslandIcons.Buds, it) },
+        trailing = { Box(contentAlignment = Alignment.Center) { ProgressRing(c.level / 100f, color, 52.dp, stroke = 5.dp); IslandLabel("${c.level}", style = big(20.dp)) } },
+        whoStyle = if (name == null) GlassType.Subhead else NameStyle, whoColor = if (name == null) CardGrey else Color.White,
+    ) { if (name == null) IslandLabel(IslandText.clean(c.name), style = NameStyle) else IslandLabel(if (low) "Battery low" else "Connected", style = GlassType.Callout, color = CardGrey) }
 }
 
 /** The bell swings once. */
