@@ -15,6 +15,8 @@ data class Moving3d(
     val preferred: Boolean,
     /** False: a still picture, nothing plays. */
     val moves: Boolean = true,
+    /** The colours it comes in: those of [TINTS], or one of its own. */
+    val tints: List<String> = TINTS,
 ) {
     val id = idOf(scene, tint)
 
@@ -30,8 +32,9 @@ data class Moving3d(
         fun parse(json: String): List<GlassWallpaper> {
             val designs = JSONObject(json).getJSONArray("designs")
             return (0 until designs.length()).map { designs.getJSONObject(it) }.flatMap { d ->
-                TINTS.map { tint ->
-                    val m = Moving3d(d.getString("scene"), tint, d.getString("say"), tint == d.getString("tint"), !d.optBoolean("still"))
+                val tints = TINTS.filter { d.getJSONObject("exposure").has(it) }.ifEmpty { listOf(d.getString("tint")) }
+                tints.map { tint ->
+                    val m = Moving3d(d.getString("scene"), tint, d.getString("say"), tint == d.getString("tint"), !d.optBoolean("still"), tints)
                     GlassWallpaper(m.id, d.getString("name"), if (m.moves) CATEGORY else STILL_CATEGORY, design = m)
                 }
             }

@@ -148,6 +148,15 @@
     "Sage": 0.2099,
     "Graphite": 0.2339
    }
+  },
+  {
+   "scene": "koi",
+   "name": "Koi pond",
+   "say": "Koi glide under lily pads, and their bodies bend with every turn.",
+   "tint": "Own",
+   "exposure": {
+    "Own": 0.5
+   }
   }
  ]
 }

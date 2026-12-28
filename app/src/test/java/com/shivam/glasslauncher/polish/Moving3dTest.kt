@@ -10,11 +10,14 @@ class Moving3dTest {
     private val dir = listOf(File("src/main/assets/wallpapers3d"), File("app/src/main/assets/wallpapers3d")).first { it.isDirectory }
     private val all = Moving3d.parse(File(dir, "index.json").readText())
 
-    @Test fun fiveScenesAndSixStillsInThreeColours() {
-        assertEquals(33, all.map { it.id }.toSet().size)
+    @Test fun sixScenesAndSixStillsInTheirColours() {
+        assertEquals(34, all.map { it.id }.toSet().size)
         assertTrue(all.all { it.id.matches(Regex("[a-z0-9]+")) && it.category == (if (it.design!!.moves) Moving3d.CATEGORY else Moving3d.STILL_CATEGORY) })
-        assertEquals(listOf("bloomblue", "tilesgraphite", "ribbonsblue", "marblessage", "isleblue"), all.filter { it.design!!.preferred && it.design!!.moves }.map { it.id })
+        assertEquals(listOf("bloomblue", "tilesgraphite", "ribbonsblue", "marblessage", "isleblue", "koiown"), all.filter { it.design!!.preferred && it.design!!.moves }.map { it.id })
         assertEquals(listOf("petalsblue", "silkgraphite", "dropsgraphite", "reedsage", "dunesblue", "planetblue"), all.filter { it.design!!.preferred && !it.design!!.moves }.map { it.id })
+        // The pond has the colours of a pond; the others come in all three.
+        assertEquals(listOf("Own"), all.first { it.id == "koiown" }.design!!.tints)
+        assertTrue(all.filter { it.id != "koiown" }.all { it.design!!.tints == Moving3d.TINTS })
         val others = File(dir, "../wallpapers/index.json").readText()
         assertTrue(all.none { "\"${it.id}\"" in others })
     }

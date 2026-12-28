@@ -5,7 +5,7 @@ Scope: bundled wallpaper customization and everyday rendering reliability. Work 
 
 ## User experience
 
-- Five moving 3D scenes and six "Quiet light" stills (below), and twenty original designs, each in light and dark, across seven collections. The new Obsidian,
+- Six moving 3D scenes and six "Quiet light" stills (below), and twenty original designs, each in light and dark, across seven collections. The new Obsidian,
   Aurora Silk, Warm Stone and Quiet Landscape collections add eight designs / sixteen images.
 - Favorites persist in the existing polish DataStore and participate in JSON backup/restore.
 - The studio previews the saved default home page with real app icons, folders, dock and built-in
@@ -49,7 +49,8 @@ fully decode every full-size image and thumbnail and verify dimensions.
 
 ## Moving 3D
 
-Five three.js scenes (Bloom, Rising tiles, Ribbons, Marbles, Night island), each in Blue, Sage and Graphite. One dark
+Six three.js scenes: Bloom, Rising tiles, Ribbons, Marbles and Night island, each in Blue, Sage and Graphite, and Koi pond,
+which has only its own colours (`own` in scenes.js, tint "Own" in index.json; `max` holds its exposure). One dark
 picture serves light and dark mode; "Follow the day" and "Auto light/dark" are not offered for them.
 
 - The wallpaper is an ordinary still, so glass, lock screen and sharing work as with any other. It is the frame the scene
@@ -78,6 +79,9 @@ Measured on the Turbo 5 (28 Dec 2026, Night island, whole phone's CPU; coming Ho
 
 Live stayed: as smooth to the eye, leans with the phone, and every colour works without 3 MB of clips each. "Keep it moving"
 costs 34% CPU for as long as Home is looked at (video: 27%), which is why it is off.
+
+Koi pond against Rising tiles, the same way for both (28 Dec 2026, 3.5 s of the opening, three arrivals each): CPU 36–37% and 37%,
+late frames 3.1% and 2.3%, 99% of frames within 30–34 ms and 25–27 ms. Its flower and fish rest clear of a large clock.
 
 "Quiet light" (Folded light, Silk, Liquid drops, Reeded glass, Night dunes, Planet edge; `tools/wallpapers/quiet.js`) is made the
 same way and in the same colours, but nothing plays: `still` in index.json.

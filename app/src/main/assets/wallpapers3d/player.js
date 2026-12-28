@@ -19,7 +19,7 @@ addEventListener('visibilitychange',()=>{if(document.hidden)halt()});
 (async()=>{try{
   const q=new URLSearchParams(location.hash.slice(1)),index=await(await fetch('index.json')).json(),d=index.designs.find(x=>x.scene===q.get('scene')),c=document.querySelector('canvas');
   c.addEventListener('webglcontextlost',()=>{halt();say('lost')});
-  one=stage(c,SCENES.find(x=>x.id===d.scene),index.tints[q.get('tint')],d.exposure[q.get('tint')],[index.width,index.height],q.get('crop').split(',').map(Number));
+  one=stage(c,SCENES.find(x=>x.id===d.scene),index.tints[q.get('tint')]||[],d.exposure[q.get('tint')],[index.width,index.height],q.get('crop').split(',').map(Number));
   one.size(...q.get('size').split(',').map(Number));
   await one.ready();one.draw(REST,1);say('ready');
 }catch(x){console.error('glass3d '+x)}})();
