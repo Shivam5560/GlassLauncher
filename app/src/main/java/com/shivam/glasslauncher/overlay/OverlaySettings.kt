@@ -41,6 +41,10 @@ data class IslandSettings(
     val scale: Float = 1f,
     /** The system's own pop-ups are off while Glass shows them. */
     val onePopUp: Boolean = true,
+    /** Names whose cards stay longer, as the phone's contacts write them. */
+    val importantPeople: Set<String> = emptySet(),
+    /** Packages whose messages never pop up. */
+    val quietApps: Set<String> = emptySet(),
 ) {
     fun isOn(kind: IslandKind) = kind !in disabledKinds
 }
@@ -97,6 +101,8 @@ object OverlayPrefs {
         val dy = floatPreferencesKey("island_dy")
         val scale = floatPreferencesKey("island_scale")
         val onePopUp = booleanPreferencesKey("island_one_pop_up")
+        val people = stringSetPreferencesKey("island_people")
+        val quiet = stringSetPreferencesKey("island_quiet_apps")
         val cc = booleanPreferencesKey("cc_on")
         val nc = booleanPreferencesKey("nc_on")
         val layout = stringPreferencesKey("cc_layout")
@@ -134,6 +140,8 @@ object OverlayPrefs {
                         offsetY = p[K.dy] ?: d.island.offsetY,
                         scale = p[K.scale] ?: d.island.scale,
                         onePopUp = p[K.onePopUp] ?: d.island.onePopUp,
+                        importantPeople = p[K.people].orEmpty(),
+                        quietApps = p[K.quiet].orEmpty(),
                     ),
                     controlCenter = p[K.cc] ?: d.controlCenter,
                     notificationCenter = p[K.nc] ?: d.notificationCenter,
@@ -171,6 +179,8 @@ object OverlayPrefs {
         it[K.dy] = s.offsetY
         it[K.scale] = s.scale
         it[K.onePopUp] = s.onePopUp
+        it[K.people] = s.importantPeople
+        it[K.quiet] = s.quietApps
     }
 
     fun setLockWidgets(context: Context, on: Boolean) = edit(context) { it[K.lockWidgets] = on }

@@ -209,11 +209,12 @@ object NotificationHub {
             publicTitle = n.publicVersion?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
             publicText = n.publicVersion?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
             actions = n.actions.orEmpty().mapIndexed { i, a ->
-                NotifAction(i, a.title?.toString().orEmpty(), a.remoteInputs?.any { it.allowFreeFormInput } == true)
+                NotifAction(i, a.title?.toString().orEmpty(), a.remoteInputs?.any { it.allowFreeFormInput } == true, a.semanticAction)
             }.filter { it.title.isNotBlank() },
             isLiveUpdate = x.getBoolean("android.requestPromotedOngoing", false) || n.flags and FLAG_PROMOTED_ONGOING != 0 || template == "ProgressStyle",
             steps = if (progressMax > 0) points.map { (it.toFloat() / progressMax).coerceIn(0f, 1f) } else emptyList(),
             accent = n.color,
+            fromMe = template == "MessagingStyle" && message != null && message.first == null,
         )
     }
 
@@ -311,6 +312,12 @@ object NotificationHub {
             map.forEach { (k, t) -> ed.putLong(k, t) }
             ed.apply()
         }
+    }
+
+    /** Takes a notification away; Android posts it again after [ms], also over a restart of the phone. */
+    fun remindLater(key: String, ms: Long): Boolean {
+        val l = listener?.takeIf { raw.containsKey(key) } ?: return false
+        return try { l.snoozeNotification(key, ms); dropNow(listOf(key)); true } catch (e: Exception) { Log.w(TAG, "snooze failed", e); false }
     }
 
     fun dismissAll(keys: List<String>) {

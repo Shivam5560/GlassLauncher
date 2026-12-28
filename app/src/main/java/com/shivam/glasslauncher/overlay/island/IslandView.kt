@@ -98,6 +98,7 @@ data class IslandFrame(
     val camera: Rect? = null,
     /** A message or a code below the pill, which has slots of its own in [ui]. */
     val card: Pair<Rect, IslandActivity>? = null,
+    val stage: CardStage = CardStage.Short,
 )
 
 interface IslandCallbacks {
@@ -106,6 +107,13 @@ interface IslandCallbacks {
     fun onLongPress(secondary: Boolean)
     /** [sideways]: -1 left, 1 right, 0 up. */
     fun onSwipe(sideways: Int)
+    /** The card under the pill was pulled down. */
+    fun onPull()
+    fun onStage(stage: CardStage)
+    fun onButton(button: CardButton)
+    /** False when the app did not take the answer. */
+    fun onReply(text: String): Boolean
+    fun onRemind(ms: Long)
     fun onTapOutside()
 }
 
@@ -222,14 +230,14 @@ fun IslandSurface(frame: IslandFrame, centerX: Int, windowTop: Float, callbacks:
 }
 
 /** [onMove]: how far sideways the finger is, 0 once it lets go; [onSwipe] as in [IslandCallbacks]. */
-private fun Modifier.swipeFor(onMove: (Float) -> Unit, onSwipe: (Int) -> Unit) = pointerInput(Unit) {
+private fun Modifier.swipeFor(onMove: (Float) -> Unit, onSwipe: (Int) -> Unit, onPull: () -> Unit = {}) = pointerInput(Unit) {
     var dx = 0f
     var dy = 0f
     detectDragGestures(
         onDragStart = { dx = 0f; dy = 0f; onMove(0f) },
         onDragEnd = {
             val far = 56.dp.toPx()
-            if (dy < -far * 0.6f && -dy > abs(dx)) onSwipe(0) else if (abs(dx) > far) onSwipe(if (dx > 0) 1 else -1)
+            if (dy < -far * 0.6f && -dy > abs(dx)) onSwipe(0) else if (dy > far * 0.6f && dy > abs(dx)) onPull() else if (abs(dx) > far) onSwipe(if (dx > 0) 1 else -1)
             onMove(0f)
         },
         onDragCancel = { onMove(0f) },
@@ -248,6 +256,9 @@ private fun CardUnderPill(frame: IslandFrame, windowLeft: Int, windowTop: Float,
     val held = remember { arrayOfNulls<Pair<Rect, IslandActivity>>(1) }
     frame.card?.let { held[0] = it }
     val (rect, activity) = held[0] ?: return
+    // Kept while a call covers the card, so nothing typed is lost.
+    var draft by remember(activity.id) { mutableStateOf("") }
+    val tall by androidx.compose.runtime.key(activity.id) { animateFloatAsState(rect.height, IslandSpring, label = "cardH") }
     if (out <= 0.005f) return
     var drag by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
@@ -255,7 +266,7 @@ private fun CardUnderPill(frame: IslandFrame, windowLeft: Int, windowTop: Float,
     Box(
         Modifier
             .offset { IntOffset((rect.left - windowLeft + drag * 0.35f).roundToInt(), (rect.top - windowTop).roundToInt()) }
-            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
+            .size(with(density) { rect.width.toDp() }, with(density) { tall.toDp() })
             .graphicsLayer {
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                 translationY = (frame.pill.top - rect.top) * (1f - out)
@@ -265,11 +276,15 @@ private fun CardUnderPill(frame: IslandFrame, windowLeft: Int, windowTop: Float,
             }
             .clip(shape)
             .background(Color.Black, shape)
-            .tapFor { callbacks.onCardTap() }
-            .pointerInput(Unit) { detectTapGestures { callbacks.onCardTap() } }
-            .swipeFor({ drag = it }, callbacks::onSwipe)
+            .tapFor(hold = callbacks::onPull) { callbacks.onCardTap() }
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { callbacks.onPull() }) { callbacks.onCardTap() } }
+            .swipeFor({ drag = it }, callbacks::onSwipe, callbacks::onPull)
             .padding(horizontal = 20.dp),
-    ) { ExpandedContent(activity, frame.ui, IslandGeometry.cardTextTop(density.fontScale).dp) }
+    ) {
+        val content = activity.content
+        if (content is IslandContent.Peek && frame.stage != CardStage.Short) PulledCard(activity, content, frame.stage, draft, { draft = it }, callbacks)
+        else ExpandedContent(activity, frame.ui, IslandGeometry.cardTextTop(density.fontScale).dp)
+    }
 }
 
 /**
@@ -326,6 +341,7 @@ private fun Leading(a: IslandActivity, ui: IslandUi, size: Dp) {
         is IslandContent.Ringer -> SwingingBell(size, ringerIcon(c.mode), quiet = c.mode != RingerMode.Normal)
         is IslandContent.Code -> if (c.copied) GlassIcon(GlassIcons.Check, size = size, tint = Green) else if (c.code.isEmpty()) GlassIcon(GlassIcons.Lock, size = size * 0.9f, tint = CardGrey) else Tile(IslandIcons.Key, size)
         is IslandContent.Earbuds -> Tile(IslandIcons.Buds, size)
+        is IslandContent.Quick -> Unit
         is IslandContent.Live -> if (c.card.job == com.shivam.glasslauncher.overlay.notifications.Job.Recording) Dot(GlassColors.Red, Modifier.padding(2.dp), size * 0.55f)
             else JobIcon(c.card, a.sourcePackage, size)
     }
@@ -359,6 +375,7 @@ private fun Trailing(a: IslandActivity, ui: IslandUi, h: Dp) {
                 else -> IslandLabel(IslandText.clean(c.title), Modifier.padding(start = 4.dp), style = small, color = color)
             }
         }
+        is IslandContent.Quick -> Unit
         is IslandContent.Peek -> IslandLabel(IslandText.orFallback(c.title, c.appLabel), Modifier.padding(start = 4.dp), style = small, color = Color.White, maxLines = 1)
         is IslandContent.Ringer -> IslandLabel(ringerLabel(c.mode), style = small, color = if (c.mode == RingerMode.Normal) Color.White else GlassColors.Red, maxLines = 1)
     }
@@ -382,6 +399,7 @@ private fun ExpandedContent(a: IslandActivity, ui: IslandUi, textTop: Dp) {
         is IslandContent.Peek -> PeekCard(a, c, textTop)
         is IslandContent.Code -> CodeCard(a, c, textTop)
         is IslandContent.Earbuds -> EarbudsCard(c, textTop)
+        is IslandContent.Quick -> QuickCard(a)
         is IslandContent.Ringer -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             GlassIcon(ringerIcon(c.mode), size = 30.dp, tint = if (c.mode == RingerMode.Normal) Color.White else GlassColors.Red)
             Spacer(Modifier.width(10.dp))

@@ -1,11 +1,27 @@
 package com.shivam.glasslauncher.overlay.island
 
+import android.content.Intent
+import android.provider.AlarmClock
+import android.provider.MediaStore
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.shivam.glasslauncher.overlay.notifications.rememberTorch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -190,9 +208,9 @@ private fun RoundButtons(key: String?) {
 }
 
 @Composable
-private fun Pill(text: String, fill: Color, ink: Color, onClick: () -> Unit) {
+private fun Pill(text: String, fill: Color, ink: Color, modifier: Modifier = Modifier.height(46.dp).widthIn(min = 70.dp, max = 130.dp), onClick: () -> Unit) {
     Box(
-        Modifier.height(46.dp).widthIn(min = 70.dp, max = 130.dp).clip(GlassShape.Circle).background(fill).glassPressable(onClick, shape = GlassShape.Circle).padding(horizontal = 20.dp),
+        modifier.clip(GlassShape.Circle).background(fill).glassPressable(onClick, shape = GlassShape.Circle).padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
     ) { IslandLabel(text, style = GlassType.Headline.copy(fontSize = 16.sp), color = ink) }
 }
@@ -377,24 +395,135 @@ internal fun PeekCard(a: IslandActivity, c: IslandContent.Peek, textTop: Dp) {
     }
     val rows = IslandGeometry.messageRows(c, LocalDensity.current.fontScale)
     CardRow(textTop, rows, title,
-        picture = { if (c.person) Badged(a.sourcePackage, 21.dp) { Person(a.notificationKey, c.title, it) } else JobIcon(null, a.sourcePackage, it) },
-        whoStyle = NameStyle, whoColor = Color.White, end = "now", camera = false) { Message(c, rows) }
+        picture = { From(a, c, it) }, whoStyle = NameStyle, whoColor = Color.White, end = newness(c), camera = false) { Message(c, rows) }
 }
 
-/** A mail's subject and how it begins, or a message with the group it was written in; [rows] lines in all. */
+private fun newness(c: IslandContent.Peek) = if (c.count > 1) "${c.count} new" else "now"
+
 @Composable
-private fun Message(c: IslandContent.Peek, rows: Int) {
+private fun From(a: IslandActivity, c: IslandContent.Peek, size: Dp) =
+    if (c.person) Badged(a.sourcePackage, 21.dp) { Person(a.notificationKey, c.title, size) } else if (c.card != null) Portrait(a, c.card, size) else JobIcon(null, a.sourcePackage, size)
+
+/** The card pulled down: the whole message, and under it what to do with it, always in the same place. */
+@Composable
+internal fun PulledCard(a: IslandActivity, c: IslandContent.Peek, stage: CardStage, draft: String, onDraft: (String) -> Unit, calls: IslandCallbacks) {
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val textTop = IslandGeometry.cardTextTop(scale).dp
+    val name = IslandText.orFallback(c.title, c.appLabel)
+    if (stage == CardStage.Sent) return CardRow(textTop, 2, "Sent to $name", picture = { Tick(true, GlassColors.Green, it) }, whoStyle = NameStyle, whoColor = Color.White, camera = false) {
+        IslandLabel(IslandText.clean(draft), style = GlassType.Callout, color = CardGrey)
+    }
+    var failed by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(top = IslandGeometry.EDGE.dp, bottom = IslandGeometry.BOTTOM.dp)) {
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            From(a, c, IslandGeometry.face(2).dp)
+            Spacer(Modifier.width(15.dp))
+            Column(Modifier.weight(1f)) {
+                Row(Modifier.fillMaxWidth().height(textTop - IslandGeometry.EDGE.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IslandLabel(name, Modifier.weight(1f), style = NameStyle)
+                    if (failed) IslandLabel("Not sent", style = GlassType.Footnote, color = GlassColors.Red)
+                    else if (c.count > 1) IslandLabel(newness(c), style = GlassType.Footnote, color = CardGrey)
+                    if (stage != CardStage.Write) {
+                        Spacer(Modifier.width(12.dp))
+                        // Small to look at, large enough for a finger.
+                        Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.requiredSize(48.dp).semantics { contentDescription = "Remind me later" }
+                                .glassPressable({ calls.onStage(if (stage == CardStage.Later) CardStage.Open else CardStage.Later) }, shape = GlassShape.Circle), contentAlignment = Alignment.Center) {
+                                GlassIcon(OverlayIcons.Clock, size = 22.dp, tint = if (stage == CardStage.Later) Sky else CardGrey)
+                            }
+                        }
+                    }
+                }
+                val rows = IslandGeometry.wholeRows(c, scale)
+                // Only a letter scrolls: a scrolling text would take the swipe that puts the card away.
+                Column(if (rows > IslandGeometry.MOST_ROWS) Modifier.verticalScroll(rememberScrollState()) else Modifier) { Message(c, rows, whole = true) }
+            }
+        }
+        Spacer(Modifier.height(IslandGeometry.EDGE.dp))
+        Row(Modifier.fillMaxWidth().height((IslandGeometry.BUTTONS * scale).dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val half = Modifier.weight(1f).fillMaxHeight()
+            when (stage) {
+                CardStage.Later -> {
+                    val (label, ms) = remember { Cards.later(java.time.LocalDateTime.now()) }
+                    Pill("In an hour", Line, Color.White, half) { calls.onRemind(Cards.HOUR_MS) }
+                    Pill("$label at 8", Line, Color.White, half) { calls.onRemind(ms) }
+                }
+                CardStage.Write -> AnswerField(name, draft, { failed = false; onDraft(it) }) { if (draft.isNotBlank()) failed = !calls.onReply(draft.trim()) }
+                else -> {
+                    val buttons = entryOf(a.notificationKey)?.let(Cards::buttons) ?: listOf(CardButton("Clear", CardAct.Clear), CardButton("Open", CardAct.Open))
+                    buttons.forEachIndexed { i, b ->
+                        val main = i == buttons.lastIndex
+                        Pill(b.title, if (!main) Line else if (c.missed) GlassColors.Green else Color.White, if (main) Color.Black else Color.White, half) { calls.onButton(b) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Nothing is sent but by the blue arrow: the keyboard's own key only closes the keyboard. */
+@Composable
+private fun AnswerField(name: String, text: String, onText: (String) -> Unit, onSend: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    // The keyboard only comes to a window that has the focus, and this one gets it a moment later.
+    LaunchedEffect(windowFocused) { if (windowFocused) { try { focus.requestFocus() } catch (_: Exception) { }; keyboard?.show() } }
+    val style = GlassType.Headline.copy(fontWeight = FontWeight.Normal, color = Color.White)
+    Row(Modifier.fillMaxSize().clip(GlassShape.Circle).background(Line).padding(start = 18.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (text.isEmpty()) IslandLabel("Reply to $name", style = style, color = CardGrey)
+            BasicTextField(text, onText, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Reply to $name" }, textStyle = style, singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), cursorBrush = SolidColor(Sky))
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.fillMaxHeight().padding(vertical = 5.dp).aspectRatio(1f).clip(GlassShape.Circle).background(if (text.isBlank()) CardGrey.copy(alpha = 0.4f) else Color(0xFF0A84FF))
+            .semantics { contentDescription = "Send" }.glassPressable(onSend, shape = GlassShape.Circle, enabled = text.isNotBlank()), contentAlignment = Alignment.Center) {
+            GlassIcon(OverlayIcons.ArrowUp, size = 22.dp, tint = Color.White)
+        }
+    }
+}
+
+/** Under the empty pill: torch, a five-minute timer and the recorder. */
+@Composable
+internal fun QuickCard(a: IslandActivity) {
+    val context = LocalContext.current
+    val (torch, switchTorch) = rememberTorch()
+    fun start(intent: Intent) {
+        try { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+        IslandEngine.get(context).dismiss(a.id)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = IslandGeometry.EDGE.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        QuickButton("Torch", OverlayIcons.FlashlightFill, torch, switchTorch)
+        QuickButton("5 minutes", IslandIcons.Dial, false) {
+            start(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, 300).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+        }
+        QuickButton("Record", OverlayIcons.Mic, false) { start(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION)) }
+    }
+}
+
+@Composable
+private fun QuickButton(label: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.size(60.dp).clip(GlassShape.Circle).background(if (on) Color.White else Line).semantics { contentDescription = if (on) "$label, on" else label }.glassPressable(onClick, shape = GlassShape.Circle),
+        contentAlignment = Alignment.Center) { GlassIcon(icon, size = 28.dp, tint = if (on) Color.Black else Color.White) }
+    Spacer(Modifier.height(6.dp))
+    IslandLabel(label, style = GlassType.Footnote, color = CardGrey)
+}
+
+/** A mail's subject and how it begins, or a message with the group it was written in; [rows] lines in all, or the [whole] of it. */
+@Composable
+private fun Message(c: IslandContent.Peek, rows: Int, whole: Boolean = false) {
     if (rows == 0) return
     val style = GlassType.Callout.copy(lineHeight = 20.sp)
     if (c.subject.isNotEmpty()) IslandLabel(IslandText.clean(c.subject), style = style.copy(fontWeight = FontWeight.SemiBold))
-    val text = IslandText.clean(c.text)
+    val text = if (whole) IslandText.truncate(c.text.trim(), 5000) else IslandText.clean(c.text)
     if (text.isEmpty()) return
     val line = androidx.compose.ui.text.buildAnnotatedString {
         if (c.chat.isNotEmpty()) { pushStyle(androidx.compose.ui.text.SpanStyle(color = CardGrey)); append(IslandText.clean(c.chat, 24) + ": "); pop() }
         append(text)
     }
-    androidx.compose.material3.Text(line, style = style, color = if (c.subject.isEmpty()) Color(0xFFE4E4E8) else CardGrey,
-        maxLines = if (c.subject.isEmpty()) rows else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    androidx.compose.material3.Text(line, style = style, color = if (c.missed) GlassColors.Red else if (c.subject.isEmpty() || whole) Color(0xFFE4E4E8) else CardGrey,
+        maxLines = if (whole) Int.MAX_VALUE else if (c.subject.isEmpty()) rows else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
 
 @Composable

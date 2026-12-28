@@ -23,7 +23,8 @@ enum class IslandKind(val priority: Int, val transient: Boolean, val title: Stri
     Stopwatch(55, false, "Stopwatch"),
     Live(52, false, "Other live apps"),
     Progress(50, false, "Downloads & uploads"),
-    Music(40, false, "Music");
+    Music(40, false, "Music"),
+    Quick(42, true, "Quick buttons: hold the empty pill", autoExpand = true);
 
     /**
      * As on iOS, a tap opens the app and a hold opens the card. Charging and the ringer switch have no app: there a tap
@@ -32,7 +33,7 @@ enum class IslandKind(val priority: Int, val transient: Boolean, val title: Stri
     fun tapOpens(expanded: Boolean): Boolean = expanded || (this != Charging && this != Ringer && this != Code)
 
     /** As an iOS banner: open, it is a card of its own below the pill, and the pill goes on with what was live. */
-    val underPill: Boolean get() = this == Peek || this == Code
+    val underPill: Boolean get() = this == Peek || this == Code || this == Quick
 }
 
 enum class RingerMode { Normal, Vibrate, Silent }
@@ -59,7 +60,13 @@ sealed interface IslandContent {
         val chat: String = "",
         /** Of a mail; [text] is then the mail itself. */
         val subject: String = "",
+        /** Messages of this chat since the card came. */
+        val count: Int = 1,
+        /** A call nobody took, from [title]. */
+        val missed: Boolean = false,
     ) : IslandContent
+    /** The empty pill, held: torch, timer and recorder. */
+    data object Quick : IslandContent
     data class Code(val code: String, val spaced: String, val from: String, val purpose: String, val copied: Boolean = false) : IslandContent
     /** [level] is the one number Bluetooth gives; the earbuds' own app keeps left, right and case to itself. */
     data class Earbuds(val name: String, val level: Int) : IslandContent

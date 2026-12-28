@@ -28,10 +28,10 @@ object PopUps {
 
     /**
      * Whether a change of a notification is news: apps put the next message of a chat into the one that is there.
-     * [before] is null when the user has swiped it away in Glass; [once]: the app asked for no new alert.
+     * [before] is null when the user has swiped it away in Glass; [once]: the app asked for no new alert. An answer of the user's own is none.
      */
     fun alerts(before: NotifEntry?, now: NotifEntry, once: Boolean): Boolean =
-        !once && now.isClearable && !now.isOngoing && (before == null || before.text != now.text || before.title != now.title)
+        !once && !now.fromMe && now.isClearable && !now.isOngoing && (before == null || before.text != now.text || before.title != now.title)
 
     /**
      * Whether the screen of this call is what the user looks at. Of an app that has more than calls ([front] may be its

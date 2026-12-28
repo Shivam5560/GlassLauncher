@@ -37,6 +37,7 @@ object IslandGeometry {
         return when (content) {
             is IslandContent.Music -> 234f
             is IslandContent.Ringer -> 64f
+            is IslandContent.Quick -> EDGE + 60f + 6f + 18f * scale + EDGE
             is IslandContent.Code -> textTop + 58f + (if (content.purpose.isEmpty()) 0f else 18f * scale) + 16f
             is IslandContent.Navigation -> row(turnRows(content, scale)) + if (content.rest.isBlank()) 0f else 9f + 18f * scale + 14f
             is IslandContent.Trip -> job(content.card, content.text) + if (content.card.facts.isNotEmpty()) facts(content.card) else if (content.card.job == com.shivam.glasslauncher.overlay.notifications.Job.Grocery) 0f else TRACK
@@ -45,6 +46,28 @@ object IslandGeometry {
             is IslandContent.Clock, is IslandContent.Progress -> row(2) + if (buttonRow) 48f * scale + 16f else 0f
             else -> row(1) + if (buttonRow) 48f * scale + 16f else 0f
         }
+    }
+
+    /** The buttons of a pulled card, or the field in their place. */
+    const val BUTTONS = 46f
+    /** Longer messages scroll. */
+    const val MOST_ROWS = 9
+
+    /** Lines of the whole message with its own line breaks. */
+    fun wholeRows(c: IslandContent.Peek, fontScale: Float): Int {
+        val perLine = (42f / fontScale.coerceAtLeast(1f)).toInt()
+        val chat = if (c.chat.isEmpty()) 0 else c.chat.length + 2
+        val text = c.text.trim().split('\n').mapIndexed { i, line -> ((line.length + if (i == 0) chat else 0) + perLine - 1) / perLine }.sumOf { it.coerceAtLeast(1) }
+        return (if (c.text.isBlank()) 0 else text) + if (c.subject.isEmpty()) 0 else 1
+    }
+
+    /** Height of the card under the pill; writing takes the place of the buttons, so the card keeps still. */
+    fun cardHeight(content: IslandContent, fontScale: Float, stage: CardStage): Float {
+        val scale = fontScale.coerceAtLeast(1f)
+        val top = cardTextTop(scale)
+        if (stage == CardStage.Short || content !is IslandContent.Peek) return openHeight(content, top, scale)
+        if (stage == CardStage.Sent) return rowHeight(top, scale, 2)
+        return max(EDGE + face(2), top + 20f * scale * wholeRows(content, scale).coerceAtMost(MOST_ROWS)) + EDGE + BUTTONS * scale + BOTTOM
     }
 
     private const val TRACK = 34f + 16f

@@ -147,7 +147,7 @@ class IslandArbiterTest {
             assertEquals(alone.secondary?.id, s.third?.id)
         }
         assertNull(IslandArbiter.resolve(listOf(message, timer)).third)
-        assertEquals(setOf(IslandKind.Peek, IslandKind.Code), IslandKind.entries.filter { it.underPill }.toSet())
+        assertEquals(setOf(IslandKind.Peek, IslandKind.Code, IslandKind.Quick), IslandKind.entries.filter { it.underPill }.toSet())
     }
 
     @Test

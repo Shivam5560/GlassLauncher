@@ -40,9 +40,10 @@ import kotlinx.coroutines.delay
 object OverlayScreens {
     const val ROOT = "overlays"
     const val ISLAND = "overlays_island"
+    const val PEOPLE = "overlays_people"
     const val CONTROL_CENTER = "overlays_cc"
     const val NOTIFICATION_CENTER = "overlays_nc"
-    val ALL = setOf(ROOT, ISLAND, CONTROL_CENTER, NOTIFICATION_CENTER)
+    val ALL = setOf(ROOT, ISLAND, PEOPLE, CONTROL_CENTER, NOTIFICATION_CENTER)
 }
 
 @Composable
@@ -51,6 +52,7 @@ fun OverlaySettingsScreen(nav: SettingsNav, screen: String, resumeTick: Int, toa
     LaunchedEffect(resumeTick) { OverlayRuntime.refresh() }
     when (screen) {
         OverlayScreens.ISLAND -> IslandSettingsScreen(nav, resumeTick, toast)
+        OverlayScreens.PEOPLE -> PeopleScreen(nav)
         OverlayScreens.CONTROL_CENTER -> ControlCenterSettingsScreen(nav, resumeTick, toast)
         OverlayScreens.NOTIFICATION_CENTER -> NotificationCenterSettingsScreen(nav, resumeTick, toast)
         else -> OverlayRootScreen(nav, resumeTick, context)
@@ -92,12 +94,12 @@ private fun OverlayRootScreen(nav: SettingsNav, resumeTick: Int, context: androi
             GlassListGroup {
                 GlassRow("Dynamic Island", subtitle = if (s.island.enabled) "On" else "Off", icon = OverlayIcons.Island, iconTint = Color(0xFF1C1C1E), onClick = { nav.push(OverlayScreens.ISLAND) })
                 GlassRow("Control Center", subtitle = if (s.controlCenter) "Swipe down from the top-right corner" else "Off", icon = OverlayIcons.ControlCenter, iconTint = GlassColors.Accent, onClick = { nav.push(OverlayScreens.CONTROL_CENTER) })
-                GlassRow("Notification Center", subtitle = if (s.notificationCenter) "Swipe down from the top-left corner" else "Off", icon = GlassIcons.Bell, iconTint = GlassColors.Red, onClick = { nav.push(OverlayScreens.NOTIFICATION_CENTER) })
+                GlassRow("Notification Center", subtitle = if (s.notificationCenter) "Swipe down from the top, left of the camera or on it" else "Off", icon = GlassIcons.Bell, iconTint = GlassColors.Red, onClick = { nav.push(OverlayScreens.NOTIFICATION_CENTER) })
             }
         }
         item {
             GlassListGroup(title = "Limits", footer = "These come from Android and HyperOS; Glass can't change them.") {
-                GlassRow("Status bar pull", subtitle = "A pull from the middle of the status bar may still open the HyperOS shade. Use the corners for Glass.")
+                GlassRow("Status bar pull", subtitle = "HyperOS's own notifications still open on the lock screen, in games, fullscreen video and apps you excluded.")
                 GlassRow("Radios", subtitle = "Wi-Fi, Bluetooth, mobile data and airplane mode can't be toggled by apps; Control Center opens the system panels.")
             }
         }
@@ -163,8 +165,10 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
             }
         }
         item {
-            GlassListGroup(title = "Notification readability", footer = "The camera has its own reserved area. Expanded titles and messages sit underneath it; compact text stays beside the lens. Tap a notification to open its app.") {
+            GlassListGroup(title = "Notification readability", footer = "The camera has its own reserved area. Expanded titles and messages sit underneath it; compact text stays beside the lens. Tap a message to open its app, pull it down for its buttons and to be reminded later.") {
                 GlassSliderRow("Reading time", s.peekSeconds.toFloat(), 4f..15f, { "${it.toInt()} seconds" }) { update(s.copy(peekSeconds = it.toInt())) }
+                GlassRow("Important people", subtitle = if (s.importantPeople.isEmpty()) "Their messages stay longer" else s.importantPeople.sorted().joinToString(), icon = GlassIcons.Person, onClick = { nav.push(OverlayScreens.PEOPLE) })
+                GlassRow("Apps that never pop up", subtitle = if (s.quietApps.isEmpty()) "None" else if (s.quietApps.size == 1) "1 app" else "${s.quietApps.size} apps", icon = OverlayIcons.BellSlash, onClick = { nav.push("quiet") })
                 GlassRow("Preview notification", icon = GlassIcons.Bell, onClick = {
                     if (s.enabled && s.isOn(IslandKind.Peek)) com.shivam.glasslauncher.overlay.island.IslandEngine.get(context).showNotificationDemo()
                     else toast.show("Turn on the island and Notification peek to preview")
@@ -176,6 +180,41 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
                 IslandKind.entries.forEach { k ->
                     GlassSwitchRow(k.title, s.isOn(k), { on ->
                         update(s.copy(disabledKinds = if (on) s.disabledKinds - k else s.disabledKinds + k))
+                    })
+                }
+            }
+        }
+    }
+}
+
+/** Whose messages stay longer, picked from the phone's contacts. */
+@Composable
+private fun PeopleScreen(nav: SettingsNav) {
+    val context = LocalContext.current
+    val saved by OverlayPrefs.state(context).collectAsState()
+    val chosen = saved.island.importantPeople
+    var query by remember { mutableStateOf("") }
+    val names by androidx.compose.runtime.produceState(emptyList<String>()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Contacts.all(context).map { it.first.trim() }.filter { it.isNotEmpty() }.distinct() }
+    }
+    // Those chosen first, as they were when the screen opened: a row must not jump away under the finger.
+    val first = remember { chosen }
+    val list = remember(names, query) { (first.sorted() + names.filter { it !in first }).filter { it.contains(query.trim(), ignoreCase = true) } }
+    ScreenScaffold("Important people", nav) {
+        item {
+            GlassListGroup(footer = "Their messages and missed calls stay on screen for half a minute, as long as the app shows the name you have saved. " +
+                if (names.isEmpty()) "Glass needs to see your contacts for this list." else "The names stay on this phone.") {
+                androidx.compose.foundation.layout.Box(Modifier.padding(10.dp)) {
+                    com.shivam.glasslauncher.ui.glass.GlassTextField(query, { query = it }, placeholder = "Search contacts", variant = GlassVariant.Clear)
+                }
+            }
+        }
+        items(list.chunked(12).size) { i ->
+            GlassListGroup {
+                list.chunked(12)[i].forEach { name ->
+                    GlassSwitchRow(name, name in chosen, { on ->
+                        val island = OverlayPrefs.state(context).value.island
+                        OverlayPrefs.setIsland(context, island.copy(importantPeople = if (on) island.importantPeople + name else island.importantPeople - name))
                     })
                 }
             }
@@ -232,7 +271,7 @@ private fun ControlCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, toast
             }
         }
         item {
-            GlassListGroup(title = "Corner swipe zones", footer = "A pull from the middle of the status bar may still open the HyperOS shade; Android doesn't let apps block it. The corners pause in games, fullscreen video and apps excluded from gestures.") {
+            GlassListGroup(title = "Corner swipe zones", footer = "For the right corner. Notifications always have the whole left half of the status bar. The zones pause in games, fullscreen video and apps excluded from gestures.") {
                 GlassSliderRow("Corner width", cornerW, 0.15f..0.45f, { "${(it * 100).toInt()}% of screen" }) { cornerW = it }
                 GlassSliderRow("Corner height", cornerH, 16f..56f, { "${it.toInt()} dp" }) { cornerH = it }
             }
@@ -275,7 +314,7 @@ private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, 
     val listener = remember(resumeTick) { BadgeStore.isAccessGranted(context) }
     ScreenScaffold("Notification Center", nav) {
         item {
-            GlassListGroup(footer = "Swipe down from the top-left corner. Notifications are grouped per app into stacks: tap a stack to expand it, swipe a card to dismiss, use action buttons and reply inline. The current music is pinned at the top.") {
+            GlassListGroup(footer = "Swipe down from the top, left of the camera or on the pill; right of it is HyperOS's control centre. Notifications are grouped per app into stacks: tap a stack to expand it, swipe a card to dismiss, use action buttons and reply inline. The current music is pinned at the top.") {
                 GlassSwitchRow("Notification Center", s.notificationCenter, { OverlayPrefs.setNotificationCenter(context, it) })
                 GlassRow(
                     "Notification access",
@@ -336,7 +375,7 @@ private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, 
                         SystemChecks.launchFirst(activity, listOf(android.content.Intent(Settings.ACTION_SETTINGS)))
                     }
                 })
-                GlassRow("Status bar pull", subtitle = "A pull from the middle of the status bar may still open the HyperOS shade.")
+                GlassRow("Status bar pull", subtitle = "HyperOS's own notifications still open in games, fullscreen video and apps you excluded.")
             }
         }
     }
