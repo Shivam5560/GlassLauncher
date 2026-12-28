@@ -53,7 +53,7 @@ object IslandGeometry {
 
     /** What of the sender's name fits beside the camera; null when nothing does: then it goes under it. */
     fun nameBeside(c: IslandContent.Peek, fontScale: Float): String? =
-        if (c.person) IslandText.shortName(c.title, (12f / fontScale.coerceAtLeast(1f)).toInt()) else null
+        if (c.person) IslandText.shortName(c.title, (11f / fontScale.coerceAtLeast(1f)).toInt()) else null
 
     fun messageHeight(rows: Int, fontScale: Float): Float = max(52f, (22f + 20f * rows) * fontScale.coerceAtLeast(1f))
 
