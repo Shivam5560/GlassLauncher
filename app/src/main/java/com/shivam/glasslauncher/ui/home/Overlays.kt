@@ -60,7 +60,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.shivam.glasslauncher.data.AppCategory
 import com.shivam.glasslauncher.data.AppEntry
+import com.shivam.glasslauncher.data.FolderFill
 import com.shivam.glasslauncher.data.FolderItem
 import com.shivam.glasslauncher.data.HomeLayout
 import com.shivam.glasslauncher.data.Slot
@@ -71,6 +74,7 @@ import com.shivam.glasslauncher.ui.glass.GlassAlertAction
 import com.shivam.glasslauncher.ui.glass.GlassButton
 import com.shivam.glasslauncher.ui.glass.GlassColors
 import com.shivam.glasslauncher.ui.glass.GlassIcon
+import com.shivam.glasslauncher.ui.glass.glassPressable
 import com.shivam.glasslauncher.ui.glass.GlassIcons
 import com.shivam.glasslauncher.ui.glass.GlassMorph
 import com.shivam.glasslauncher.ui.glass.GlassScrim
@@ -219,6 +223,8 @@ fun ContextMenuOverlay(
     }
     val close = { ui.menu = null }
     val placed = entry != null && entry.key in layout.placedKeys()
+    /** The menu of an own folder has turned to what fills it: 1 the ways, 2 the kinds of apps. */
+    var filling by remember(target, current != null) { mutableStateOf(0) }
     val lift = remember(target) { com.shivam.glasslauncher.ui.glass.MenuLift() }
 
     Box(Modifier.fillMaxSize()) {
@@ -278,7 +284,21 @@ fun ContextMenuOverlay(
                     }
                     if (shortcuts.isNotEmpty()) com.shivam.glasslauncher.ui.glass.GlassMenuDivider()
                     val slot = target.slot
-                    if (target.folder != null) {
+                    if (target.folder != null && filling > 0) {
+                        val fill = target.folder.fill
+                        fun choose(next: String?) { close(); vm.setFill(target.folder.id, next) }
+                        if (filling == 1) {
+                            FillRow("By hand", "You put the apps in", fill == null) { choose(null) }
+                            FillRow("Newly installed", "The nine newest", fill == FolderFill.NEW) { choose(FolderFill.NEW) }
+                            FillRow("Used most", "Nine from the last seven days", fill == FolderFill.USED) { choose(FolderFill.USED) }
+                            val kind = fill?.takeIf { it != FolderFill.NEW && it != FolderFill.USED }
+                            FillRow("One kind of app", kind?.let(FolderFill::title) ?: "Such as games or shopping", kind != null) { filling = 2 }
+                        } else AppCategory.entries.forEach { c ->
+                            val count = ctx.apps.values.count { it.category == c }
+                            if (count > 0) FillRow(c.title, if (count == 1) "1 app" else "$count apps", fill == c.name) { choose(c.name) }
+                        }
+                    } else if (target.folder != null) {
+                        MenuRow("Fill this Folder", GlassIcons.Plus) { filling = 1 }
                         MenuRow("Rename Folder", GlassIcons.Pencil) {
                             close(); ui.rename = RenameTarget(null, target.folder.id, target.folder.name, target.anchor)
                         }
@@ -290,6 +310,8 @@ fun ContextMenuOverlay(
                             MenuRow("Move to category", GlassIcons.Grid) { close(); ui.drawer.moveApp = entry }
                         }
                         when {
+                            slot is Slot.InFolder && layout.findFolder(slot.folderId)?.fill != null ->
+                                if (!placed) MenuRow("Add to Home Screen", GlassIcons.Plus) { close(); vm.addToHome(entry.key); ui.toast.show("Added to Home Screen") }
                             slot is Slot.InFolder -> MenuRow("Remove from Folder", GlassIcons.Minus) { close(); vm.removeFromFolder(slot, entry.key) }
                             slot != null -> MenuRow("Remove from Home", GlassIcons.Minus) { close(); callbacks.remove(slot) }
                             !placed -> MenuRow("Add to Home Screen", GlassIcons.Plus) { close(); vm.addToHome(entry.key); ui.toast.show("Added to Home Screen") }
@@ -300,6 +322,18 @@ fun ContextMenuOverlay(
                 }
             }
         }
+    }
+}
+
+/** One way to fill a folder; the one in use has a tick. */
+@Composable
+private fun FillRow(title: String, about: String, chosen: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().glassPressable(onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            GlassText(title, style = GlassType.Body.copy(fontSize = 16.sp), maxLines = 1)
+            GlassText(about, style = GlassType.Footnote, secondary = true, maxLines = 1)
+        }
+        if (chosen) { Spacer(Modifier.width(12.dp)); GlassIcon(GlassIcons.Check, size = 20.dp) }
     }
 }
 

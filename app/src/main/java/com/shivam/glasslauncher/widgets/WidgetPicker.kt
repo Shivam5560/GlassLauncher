@@ -87,6 +87,18 @@ fun WidgetPickerSheet(widgets: WidgetUiState) {
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            val home = target as? PickerTarget.Home
+            if (home != null && query.isBlank()) item("folders") {
+                GlassListGroup(title = "Folders that fill themselves", footer = "Hold a folder on Home to choose another kind, such as games or shopping.") {
+                    fun add(fill: String) {
+                        com.shivam.glasslauncher.GlassApp.from(context).layout.update { com.shivam.glasslauncher.data.LayoutOps.addSmartFolder(it, home.page, fill) }
+                        widgets.picker = null
+                        widgets.toast.show("${com.shivam.glasslauncher.data.FolderFill.title(fill)} folder added")
+                    }
+                    GlassRow("Newly installed", subtitle = "The nine newest apps", icon = com.shivam.glasslauncher.ui.glass.GlassIcons.Grid, onClick = { add(com.shivam.glasslauncher.data.FolderFill.NEW) })
+                    GlassRow("Used most", subtitle = "Nine from the last seven days", icon = com.shivam.glasslauncher.ui.glass.GlassIcons.Clock, onClick = { add(com.shivam.glasslauncher.data.FolderFill.USED) })
+                }
+            }
             items(ours, key = { it.name }) { kind ->
                 CompositionLocalProvider(LocalWidgetEnv provides previewEnv) {
                     OurWidgetCard(kind) { size -> target?.let { widgets.addOurs(kind, size, it) } }

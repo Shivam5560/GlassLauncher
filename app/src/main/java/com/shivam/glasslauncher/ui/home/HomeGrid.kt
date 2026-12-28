@@ -24,6 +24,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -214,6 +215,8 @@ fun HomeCell(
         null -> false
     }
     val isSource = drag.holds(item)
+    // The touch handlers live as long as the item's id: a folder that was renamed or refilled must not hand over its old self.
+    val now by rememberUpdatedState(item)
     val mergeScale by animateFloatAsState(if (merge) 1.14f else 1f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "merge")
     // An icon that comes to this cell stands where it had moved already.
     val aside = key(item?.id) { animateOffsetAsState(giving?.let { cellsAway(slot, it) } ?: Offset.Zero, spring(dampingRatio = 0.76f, stiffness = 320f), label = "aside") }
@@ -249,9 +252,10 @@ fun HomeCell(
                         editMode = ctx.editMode,
                         coordinates = { coords[0] },
                         onTap = {
-                            when (item) {
-                                is AppItem -> ctx.apps[item.appKey]?.let { callbacks.launch(it, androidBounds()) }
-                                is FolderItem -> bounds()?.let { callbacks.openFolder(item, it) }
+                            when (val it = now) {
+                                is AppItem -> ctx.apps[it.appKey]?.let { app -> callbacks.launch(app, androidBounds()) }
+                                is FolderItem -> bounds()?.let { b -> callbacks.openFolder(it, b) }
+                                null -> Unit
                             }
                         },
                         onLongPress = {
@@ -259,8 +263,8 @@ fun HomeCell(
                             val b = bounds() ?: return@iconGestures
                             callbacks.showMenu(
                                 MenuTarget(
-                                    entry = (item as? AppItem)?.let { ctx.apps[it.appKey] },
-                                    folder = item as? FolderItem,
+                                    entry = (now as? AppItem)?.let { ctx.apps[it.appKey] },
+                                    folder = now as? FolderItem,
                                     slot = slot,
                                     anchor = b,
                                 ),
@@ -269,7 +273,7 @@ fun HomeCell(
                         onDragStart = { window, local ->
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             callbacks.startDrag(
-                                DragInfo(item, slot, (item as? AppItem)?.let { ctx.apps[it.appKey] }, local, with(density) { iconSize.toPx() }),
+                                DragInfo(now ?: item, slot, (item as? AppItem)?.let { ctx.apps[it.appKey] }, local, with(density) { iconSize.toPx() }),
                                 window,
                             )
                         },

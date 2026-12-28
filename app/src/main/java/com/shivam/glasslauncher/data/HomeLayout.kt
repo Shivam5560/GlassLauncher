@@ -19,7 +19,45 @@ data class AppItem(val appKey: String) : HomeItem {
     override val id: String get() = "app:$appKey"
 }
 
-data class FolderItem(override val id: String, val name: String, val apps: List<String>) : HomeItem
+data class FolderItem(
+    override val id: String, val name: String, val apps: List<String>,
+    /** What fills it ([FolderFill]); null: the user does. */
+    val fill: String? = null,
+    /** While it fills itself: the apps the user had put in, for the way back. */
+    val byHand: List<String> = emptyList(),
+) : HomeItem
+
+/** An app as [FolderFill] sees it. */
+data class FillApp(val key: String, val category: AppCategory, val installed: Long)
+
+/** The folders that fill themselves: the newest apps, the most used, or an [AppCategory] by its name. */
+object FolderFill {
+    const val NEW = "new"
+    const val USED = "used"
+    private const val SIZE = 9
+
+    fun isKnown(fill: String) = fill == NEW || fill == USED || AppCategory.entries.any { it.name == fill }
+
+    fun title(fill: String?): String = when (fill) {
+        null -> "Folder"
+        NEW -> "New"
+        USED -> "Most used"
+        else -> AppCategory.valueOf(fill).title.substringBefore(" &")
+    }
+
+    /** [ranked]: app keys, most used first. */
+    fun pick(fill: String, apps: List<FillApp>, ranked: List<String>): List<String> {
+        val keys = apps.mapTo(HashSet()) { it.key }
+        return when (fill) {
+            NEW -> apps.sortedByDescending { it.installed }.take(SIZE).map { it.key }
+            USED -> ranked.filter { it in keys }.take(SIZE)
+            else -> {
+                val rank = ranked.withIndex().associate { it.value to it.index }
+                apps.filter { it.category.name == fill }.sortedBy { rank[it.key] ?: Int.MAX_VALUE }.map { it.key }
+            }
+        }
+    }
+}
 
 /**
  * A widget on a home page. It owns [rect] (cells) on [page]; icons never sit in those cells and
@@ -72,11 +110,12 @@ data class HomeLayout(
     fun findFolder(id: String): FolderItem? =
         (pages.asSequence().flatten() + dock.asSequence()).filterIsInstance<FolderItem>().firstOrNull { it.id == id }
 
+    /** What has a place on Home; an app in a folder that fills itself is only visiting. */
     fun placedKeys(): Set<String> = buildSet {
         (pages.flatten() + dock).forEach { item ->
             when (item) {
                 is AppItem -> add(item.appKey)
-                is FolderItem -> addAll(item.apps)
+                is FolderItem -> if (item.fill == null) addAll(item.apps)
                 null -> Unit
             }
         }
@@ -88,6 +127,7 @@ data class HomeLayout(
             is AppItem -> JSONObject().put("t", "app").put("k", item.appKey)
             is FolderItem -> JSONObject().put("t", "folder").put("id", item.id).put("n", item.name)
                 .put("apps", JSONArray(item.apps))
+                .apply { if (item.fill != null) put("fill", item.fill).put("byHand", JSONArray(item.byHand)) }
         }
         val root = JSONObject()
         root.put("version", version)
@@ -117,7 +157,9 @@ data class HomeLayout(
                     "app" -> AppItem(o.getString("k"))
                     "folder" -> {
                         val arr = o.getJSONArray("apps")
-                        FolderItem(o.getString("id"), o.optString("n", "Folder"), List(arr.length()) { arr.getString(it) })
+                        FolderItem(o.getString("id"), o.optString("n", "Folder"), List(arr.length()) { arr.getString(it) },
+                            fill = o.optString("fill").takeIf { it.isNotEmpty() && FolderFill.isKnown(it) },
+                            byHand = o.optJSONArray("byHand")?.let { own -> List(own.length()) { own.getString(it) } }.orEmpty())
                     }
                     else -> null
                 }
@@ -285,22 +327,26 @@ object LayoutOps {
                 replaceFolder(slot.folderId) { f ->
                     val key = f.apps.getOrNull(slot.index) ?: return@replaceFolder f
                     removed = AppItem(key)
+                    // It would be back at the next look.
+                    if (f.fill != null) return@replaceFolder f
                     collapse(f.copy(apps = f.apps.toMutableList().also { it.removeAt(slot.index) }))
                 }
                 removed
             }
             is Slot.Outside -> {
                 // Clear the app's existing place in this working copy (no page is dropped until build()).
-                for (row in pages) for (i in row.indices) row[i] = filterItem(row[i]) { it != slot.appKey }
-                for (i in dock.indices) dock[i] = filterItem(dock[i]) { it != slot.appKey }
+                for (row in pages) for (i in row.indices) if (!row[i].fillsItself) row[i] = filterItem(row[i]) { it != slot.appKey }
+                for (i in dock.indices) if (!dock[i].fillsItself) dock[i] = filterItem(dock[i]) { it != slot.appKey }
                 known = known + slot.appKey
                 null
             }
         }
     }
 
-    /** A folder with one app becomes that app; an empty folder disappears. */
-    private fun collapse(f: FolderItem): HomeItem? = when (f.apps.size) {
+    private val HomeItem?.fillsItself get() = this is FolderItem && fill != null
+
+    /** A folder with one app becomes that app; an empty folder disappears. One that fills itself waits for the next app. */
+    private fun collapse(f: FolderItem): HomeItem? = if (f.fill != null) f else when (f.apps.size) {
         0 -> null
         1 -> AppItem(f.apps[0])
         else -> f
@@ -327,7 +373,7 @@ object LayoutOps {
     private fun filterItem(item: HomeItem?, keep: (String) -> Boolean): HomeItem? = when (item) {
         null -> null
         is AppItem -> if (keep(item.appKey)) item else null
-        is FolderItem -> collapse(item.copy(apps = item.apps.filter(keep)))
+        is FolderItem -> collapse(item.copy(apps = item.apps.filter(keep), byHand = item.byHand.filter(keep)))
     }
 
     /** Fresh layout: [dockKeys] go in the dock, everything else fills pages in order. */
@@ -380,8 +426,10 @@ object LayoutOps {
         }
     }
 
-    fun move(layout: HomeLayout, from: Slot, target: DropTarget, folderName: String = "Folder"): HomeLayout {
-        val moving = layout.itemAt(from) ?: return layout
+    fun move(layout: HomeLayout, held: Slot, target: DropTarget, folderName: String = "Folder"): HomeLayout {
+        val moving = layout.itemAt(held) ?: return layout
+        // Out of a folder that fills itself comes a copy, as from the drawer.
+        val from = if (held is Slot.InFolder && layout.findFolder(held.folderId).fillsItself) Slot.Outside((moving as AppItem).appKey) else held
         // Dropping onto itself is a no-op.
         if (target is DropTarget.Cell && from == Slot.Page(target.page, target.index)) return layout
         if (target is DropTarget.DockCell && from == Slot.Dock(target.index)) return layout
@@ -396,7 +444,7 @@ object LayoutOps {
             is DropTarget.DockCell -> target.merge
         }
 
-        if (merge && targetItem != null && moving is AppItem) {
+        if (merge && targetItem != null && !targetItem.fillsItself && moving is AppItem) {
             w.removeAt(from)
             // The source removal can collapse a folder and shift nothing else; re-read the target.
             val current = when (target) {
@@ -481,6 +529,37 @@ object LayoutOps {
         return w.build()
     }
 
+    /** A folder that fills itself in the first free place from [page] on. */
+    fun addSmartFolder(layout: HomeLayout, page: Int, fill: String): HomeLayout {
+        val w = Working(layout)
+        w.placeInFirstFree(FolderItem("folder-" + UUID.randomUUID().toString().take(8), FolderFill.title(fill), emptyList(), fill), page.coerceIn(layout.pages.indices))
+        return w.build()
+    }
+
+    /** Changes who fills a folder; null gives the user's own apps back, but for those that have a place on Home by now. */
+    fun setFill(layout: HomeLayout, folderId: String, fill: String?): HomeLayout {
+        val w = Working(layout)
+        val placed = layout.placedKeys()
+        w.replaceFolder(folderId) { f ->
+            val name = if (f.name == FolderFill.title(f.fill) || f.name == "Folder") FolderFill.title(fill) else f.name
+            when {
+                f.fill == fill -> f
+                fill != null -> f.copy(name = name, fill = fill, byHand = if (f.fill == null) f.apps else f.byHand)
+                else -> collapse(f.copy(name = name, fill = null, byHand = emptyList(), apps = f.byHand.filter { it !in placed }.ifEmpty { f.apps.filter { it !in placed } }))
+            }
+        }
+        return w.build()
+    }
+
+    /** Fills the folders that fill themselves; one [pick] finds nothing for stays as it is. */
+    fun fillFolders(layout: HomeLayout, pick: (String) -> List<String>): HomeLayout {
+        val w = Working(layout)
+        (layout.pages.flatten() + layout.dock).filterIsInstance<FolderItem>().forEach { f ->
+            if (f.fill != null) w.replaceFolder(f.id) { it.copy(apps = pick(f.fill).ifEmpty { it.apps }) }
+        }
+        return w.build()
+    }
+
     fun setLabel(layout: HomeLayout, key: String, label: String?): HomeLayout =
         layout.copy(labels = if (label.isNullOrBlank()) layout.labels - key else layout.labels + (key to label.trim()))
 
@@ -489,7 +568,7 @@ object LayoutOps {
         val w = Working(layout)
         w.replaceFolder(folderId) { f ->
             val list = f.apps.toMutableList()
-            if (from !in list.indices) return@replaceFolder f
+            if (f.fill != null || from !in list.indices) return@replaceFolder f
             val k = list.removeAt(from)
             list.add(to.coerceIn(0, list.size), k)
             f.copy(apps = list)

@@ -43,6 +43,14 @@ class UsageTracker(private val context: Context, private val scope: CoroutineSco
         return scores.entries.sortedByDescending { it.value }.map { it.key }
     }
 
+    /** Packages by their time on screen in the last seven days, most first; null without usage access. Slow: call off the main thread. */
+    fun weekly(now: Long = System.currentTimeMillis()): List<String>? {
+        if (!com.shivam.glasslauncher.gestures.GestureGuard.canSeeForeground(context)) return null
+        val usage = context.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return null
+        return usage.queryAndAggregateUsageStats(now - 7 * 86_400_000L, now).values
+            .filter { it.totalTimeInForeground > 60_000 }.sortedByDescending { it.totalTimeInForeground }.map { it.packageName }.ifEmpty { null }
+    }
+
     fun scoreBoost(appKey: String): Int {
         val now = System.currentTimeMillis()
         var s = 0.0
