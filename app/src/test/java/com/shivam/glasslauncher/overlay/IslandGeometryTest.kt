@@ -31,9 +31,13 @@ class IslandGeometryTest {
         assertEquals(3, IslandGeometry.peekMessageLines(1.5f))
     }
 
-    @Test fun peekFitsShortMessages() {
-        assertEquals(20f, IslandGeometry.peekHeight(41f, 1f, "x".repeat(200)) - IslandGeometry.peekHeight(41f, 1f, "Are we on?"), 0.01f)
-        assertEquals("never lower than a button with air", 98f, IslandGeometry.peekHeight(16f, 1f, ""), 0.01f)
+    @Test fun aMessageGetsTheRoomItNeeds() {
+        fun peek(text: String, subject: String = "", person: Boolean = true) = IslandContent.Peek("Chat", "Asha", text, person = person, subject = subject)
+        fun height(p: IslandContent.Peek) = IslandGeometry.openHeight(p, 41f, 1f)
+        assertEquals("one line is lower than the picture", 41f + 9f + 48f + 19f, height(peek("Are we on?")), 0.01f)
+        assertEquals("two lines and the name", 41f + 9f + 62f + 19f, height(peek("x".repeat(200))), 0.01f)
+        assertEquals("subject and one line", 41f + 9f + 62f + 19f, height(peek("x".repeat(200), "Lunch")), 0.01f)
+        assertEquals("no picture, no text", 41f + 9f + 22f + 19f, height(peek("", person = false)), 0.01f)
     }
 
     @Test fun buttonsInWordsGetTheirOwnRow() {

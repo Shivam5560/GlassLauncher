@@ -2,9 +2,11 @@ package com.shivam.glasslauncher.overlay
 
 import com.shivam.glasslauncher.overlay.notifications.Fact
 import com.shivam.glasslauncher.overlay.notifications.Job
+import com.shivam.glasslauncher.overlay.notifications.JobCard
 import com.shivam.glasslauncher.overlay.notifications.NotifEntry
 import com.shivam.glasslauncher.overlay.notifications.oneTimeCode
 import com.shivam.glasslauncher.overlay.notifications.readJob
+import com.shivam.glasslauncher.overlay.notifications.rest
 import com.shivam.glasslauncher.overlay.notifications.senderName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,5 +123,14 @@ class JobReaderTest {
     @Test fun bankSenders() {
         assertEquals("HDFCBK", senderName("VM-HDFCBK-S"))
         assertEquals("Asha", senderName("Asha"))
+    }
+
+    @Test fun theSmallLineLeavesOutWhatIsShownLarge() {
+        fun rest(text: String, vararg f: Fact, hero: String = "") = JobCard(Job.Other, hero = hero, facts = f.toList(), secretHero = hero.isNotEmpty()).rest(text)
+        assertEquals("White hatchback", rest("White hatchback BR01AB1234. PIN 7304", Fact("Plate", "BR 01 AB 1234"), Fact("PIN", "7304", true)))
+        assertEquals("", rest("Platform no. 4, Coach B2, Seat 31 Lower", Fact("Platform", "4"), Fact("Coach", "B2"), Fact("Seat", "31"), Fact("Berth", "Lower")))
+        assertEquals("Running shoes", rest("Running shoes. Delivery code: 4821", hero = "4821"))
+        assertEquals("Leaves 21:35", rest("Leaves 21:35, Platform 4", Fact("Platform", "4")))
+        assertEquals("4 min away · White hatchback", rest("4 min away · White hatchback"))
     }
 }

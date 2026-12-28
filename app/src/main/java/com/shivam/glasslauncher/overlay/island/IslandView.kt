@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shivam.glasslauncher.ui.glass.numbers
-import com.shivam.glasslauncher.overlay.OverlayAppIcon
 import com.shivam.glasslauncher.overlay.OverlayIcons
 import com.shivam.glasslauncher.overlay.ProgressRing
 import com.shivam.glasslauncher.overlay.formatDuration
@@ -276,18 +275,18 @@ private fun CompactRow(a: IslandActivity, ui: IslandUi, compactHeightPx: Float, 
 private fun Leading(a: IslandActivity, ui: IslandUi, size: Dp) {
     when (val c = a.content) {
         is IslandContent.Music -> AlbumArt(ui.media, size)
-        is IslandContent.Charging -> GlassIcon(OverlayIcons.Bolt, size = size * 0.9f, tint = Green)
-        is IslandContent.Call -> GlassIcon(GlassIcons.Phone, size = size * 0.85f, tint = Green)
-        is IslandContent.Clock -> GlassIcon(OverlayIcons.Timer, size = size * 0.9f, tint = Orange)
-        is IslandContent.Navigation -> GlassIcon(OverlayIcons.Navigate, size = size * 0.8f, tint = Blue)
+        is IslandContent.Charging -> GlassIcon(IslandIcons.Bolt, size = size * 0.9f, tint = Green)
+        is IslandContent.Call -> GlassIcon(IslandIcons.Phone, size = size * 0.85f, tint = Green)
+        is IslandContent.Clock -> GlassIcon(IslandIcons.Dial, size = size * 0.9f, tint = Orange)
+        is IslandContent.Navigation -> TurnArrow(a, c, size)
         is IslandContent.Progress -> GlassIcon(if (c.upload) OverlayIcons.ArrowUp else OverlayIcons.ArrowDown, size = size * 0.85f, tint = Blue)
-        is IslandContent.Trip -> a.sourcePackage?.let { OverlayAppIcon(it, size) }
-        is IslandContent.Peek -> a.sourcePackage?.let { OverlayAppIcon(it, size) } ?: GlassIcon(GlassIcons.Bell, size = size)
+        is IslandContent.Trip -> JobIcon(c.card, a.sourcePackage, size)
+        is IslandContent.Peek -> JobIcon(c.card, a.sourcePackage, size)
         is IslandContent.Ringer -> SwingingBell(size, ringerIcon(c.mode), quiet = c.mode != RingerMode.Normal)
-        is IslandContent.Code -> if (c.copied) GlassIcon(GlassIcons.Check, size = size, tint = Green) else GlassIcon(if (c.code.isEmpty()) GlassIcons.Lock else OverlayIcons.Key, size = size * 0.9f, tint = if (c.code.isEmpty()) CardGrey else Blue)
-        is IslandContent.Earbuds -> GlassIcon(OverlayIcons.Earbuds, size = size)
+        is IslandContent.Code -> if (c.copied) GlassIcon(GlassIcons.Check, size = size, tint = Green) else if (c.code.isEmpty()) GlassIcon(GlassIcons.Lock, size = size * 0.9f, tint = CardGrey) else Tile(IslandIcons.Key, size)
+        is IslandContent.Earbuds -> Tile(IslandIcons.Buds, size)
         is IslandContent.Live -> if (c.card.job == com.shivam.glasslauncher.overlay.notifications.Job.Recording) Dot(GlassColors.Red, Modifier.padding(2.dp), size * 0.55f)
-            else a.sourcePackage?.let { OverlayAppIcon(it, size) }
+            else JobIcon(c.card, a.sourcePackage, size)
     }
 }
 

@@ -7,8 +7,14 @@ object IslandGeometry {
     /** Where the text of an open card starts: right under the hole. */
     fun textTop(cameraBottom: Float?, pillTop: Float): Float = max(16f, cameraBottom?.let { it - pillTop + 4f } ?: 16f)
 
-    /** The row every open card begins with: a round button's height with air, or two lines of text under the camera. */
-    fun rowHeight(textTop: Float, fontScale: Float): Float = max(98f, textTop + 44f * fontScale.coerceAtLeast(1f) + 14f)
+    /** Air between the header beside the camera and what is under it, and below that. */
+    const val GAP = 9f
+    const val BOTTOM = 19f
+    /** The sender's picture. */
+    const val FACE = 48f
+
+    /** Header and first row of an open card: a picture of [body] dp or two lines of text. */
+    fun rowHeight(textTop: Float, fontScale: Float, body: Float = 52f): Float = textTop + GAP + max(body, 44f * fontScale.coerceAtLeast(1f)) + BOTTOM
 
     /** Height of an open card in dp; [buttonRow]: its buttons are words and need a row of their own. */
     fun openHeight(content: IslandContent, textTop: Float, fontScale: Float, buttonRow: Boolean = false): Float {
@@ -19,10 +25,10 @@ object IslandGeometry {
             is IslandContent.Music -> 234f
             is IslandContent.Ringer -> 64f
             is IslandContent.Code -> textTop + 58f + (if (content.purpose.isEmpty()) 0f else 18f * scale) + 16f
-            is IslandContent.Navigation -> max(row, textTop + 50f * scale + 12f) + if (content.rest.isBlank()) 0f else 9f + 18f * scale + 14f
+            is IslandContent.Navigation -> rowHeight(textTop, scale, max(54f, 50f * scale)) + if (content.rest.isBlank()) 0f else 9f + 18f * scale + 14f
             is IslandContent.Trip -> row + if (content.card.facts.isNotEmpty()) facts(content.card) else if (content.card.job == com.shivam.glasslauncher.overlay.notifications.Job.Grocery) 0f else TRACK
             is IslandContent.Live -> row + if (content.card.facts.isNotEmpty()) facts(content.card) else if (content.fraction != null && content.steps.isNotEmpty()) TRACK else 0f
-            is IslandContent.Peek -> content.card?.let { row + facts(it) } ?: peekHeight(textTop, scale, IslandText.clean(content.text))
+            is IslandContent.Peek -> content.card?.let { row + facts(it) } ?: peekHeight(textTop, scale, content)
             else -> row + if (buttonRow) 48f * scale + 16f else 0f
         }
     }
@@ -34,12 +40,18 @@ object IslandGeometry {
 
     fun peekMessageLines(fontScale: Float): Int = if (fontScale > 1.2f) 3 else 2
 
-    /** Name (one line) and message beside the picture. */
-    fun peekHeight(textTop: Float, fontScale: Float, message: String): Float {
-        val scale = fontScale.coerceAtLeast(1f)
-        // ponytail: ~32 characters per line at 1x beside the picture; measure the text if previews still pad oddly.
-        val perLine = (32f / scale).toInt().coerceAtLeast(8)
-        val lines = if (message.isEmpty()) 0 else ((message.length + perLine - 1) / perLine).coerceIn(1, peekMessageLines(scale))
-        return max(98f, textTop + (22f + 20f * lines) * scale + 18f)
+    /** Lines of the message itself; a mail has its subject above and keeps to one. */
+    fun messageLines(c: IslandContent.Peek, fontScale: Float): Int {
+        val message = IslandText.clean(c.text)
+        if (message.isEmpty()) return 0
+        if (c.subject.isNotEmpty()) return 1
+        // ponytail: ~40 characters per line at 1x beside a picture, 46 without; measure the text if a last line is ever cut too early.
+        val perLine = ((if (c.person) 40f else 46f) / fontScale.coerceAtLeast(1f)).toInt().coerceAtLeast(8)
+        return ((message.length + perLine - 1) / perLine).coerceIn(1, peekMessageLines(fontScale))
+    }
+
+    fun peekHeight(textTop: Float, fontScale: Float, c: IslandContent.Peek): Float {
+        val text = (22f + 20f * (messageLines(c, fontScale) + if (c.subject.isEmpty()) 0 else 1)) * fontScale.coerceAtLeast(1f)
+        return textTop + GAP + max(if (c.person) FACE else 0f, text) + BOTTOM
     }
 }

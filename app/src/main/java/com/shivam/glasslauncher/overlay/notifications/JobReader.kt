@@ -183,6 +183,17 @@ fun oneTimeCode(e: NotifEntry): OneTimeCode? =
     if (!e.isClearable || e.isOngoing || e.isGroupSummary || e.isMedia || e.progressMax > 0 || jobOf(e.packageName).let { it != null && it != Job.Payment }) null
     else oneTimeCode(if (e.title.any { it.isDigit() } || STRONG.containsMatchIn(e.title)) "${e.title}. ${e.text}" else e.text)
 
+/** [text] without what the card already shows large: "White hatchback BR01AB1234. PIN 7304" is "White hatchback". */
+internal fun JobCard.rest(text: String): String {
+    val shown = facts.map { it.value } + listOfNotNull(hero.takeIf { secretHero && it.isNotEmpty() })
+    if (shown.isEmpty()) return text
+    val left = shown.fold(text) { t, v ->
+        val value = v.filter { it.isLetterOrDigit() }.toList().joinToString("[\\s,-]*") { Regex.escape(it.toString()) }
+        t.replace(Regex("(?:\\b(?:delivery code|code|pin|otp|platform|pf|coach|seats?|gate|screen|berth|plate)\\b[\\s.:#]*(?:(?:no|is)\\b[\\s.:#]*)?)?(?<![\\p{L}\\d])$value(?![\\p{L}\\d])", RegexOption.IGNORE_CASE), "")
+    }
+    return left.split(Regex("[\\s]*[,;·|\\n]+[\\s]*|\\.(?:\\s+|$)")).map { it.trim() }.filter { p -> p.any { it.isLetterOrDigit() } }.joinToString(", ")
+}
+
 /** [text] without the PINs and delivery codes of this card. */
 internal fun JobCard.mask(text: String): String =
     (facts.filter { it.secret }.map { it.value } + listOfNotNull(hero.takeIf { secretHero && it.isNotEmpty() })).fold(text) { t, s -> t.replace(s, "••••") }

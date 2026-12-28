@@ -2,6 +2,7 @@ package com.shivam.glasslauncher.overlay.island
 
 import com.shivam.glasslauncher.overlay.notifications.Job
 import com.shivam.glasslauncher.overlay.notifications.JobCard
+import com.shivam.glasslauncher.overlay.notifications.NotifArtwork
 import com.shivam.glasslauncher.overlay.notifications.NotifEntry
 import com.shivam.glasslauncher.overlay.notifications.jobOf
 import com.shivam.glasslauncher.overlay.notifications.oneTimeCode
@@ -24,6 +25,8 @@ object IslandClassifier {
     val MAPS_PACKAGES = setOf("com.google.android.apps.maps")
 
     private const val CATEGORY_CALL = "call"
+    private const val CATEGORY_EMAIL = "email"
+    private const val CATEGORY_MESSAGE = "msg"
     private const val CATEGORY_NAVIGATION = "navigation"
     private const val CATEGORY_STOPWATCH = "stopwatch"
     private const val CATEGORY_PROGRESS = "progress"
@@ -174,11 +177,21 @@ object IslandClassifier {
             (e.title.isNotBlank() || e.text.isNotBlank()) &&
             classify(e)?.takeIf { on(it.kind) } == null
 
+    private fun peekOf(e: NotifEntry): IslandContent.Peek {
+        // Mail apps send "subject, new line, the mail".
+        val lines = if (e.category == CATEGORY_EMAIL) e.text.trim().split('\n', limit = 2) else emptyList()
+        return IslandContent.Peek(
+            e.appLabel, e.title.ifBlank { e.appLabel }, lines.getOrNull(1) ?: e.text, readJob(e)?.takeIf { it.job != Job.Other },
+            person = e.conversation != null || e.artwork == NotifArtwork.Avatar || e.category == CATEGORY_EMAIL || e.category == CATEGORY_MESSAGE,
+            chat = e.subtitle, subject = if (lines.size == 2) lines[0] else "",
+        )
+    }
+
     fun peek(e: NotifEntry, now: Long): IslandActivity = IslandActivity(
         id = "peek:${e.key}:${e.postTime}",
         kind = IslandKind.Peek,
         since = now,
-        content = IslandContent.Peek(e.appLabel, e.title.ifBlank { e.appLabel }, e.text, readJob(e)?.takeIf { it.job != Job.Other }),
+        content = peekOf(e),
         sourcePackage = e.packageName,
         notificationKey = e.key,
     )

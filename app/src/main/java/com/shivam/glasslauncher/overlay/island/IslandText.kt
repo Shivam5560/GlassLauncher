@@ -32,6 +32,10 @@ object IslandText {
     /** The first non-blank of [value] (cleaned) or [fallback]. */
     fun orFallback(value: String?, fallback: String): String = clean(value).ifEmpty { fallback }
 
+    /** Up to two letters for somebody without a photo; none for a phone number. */
+    fun initials(name: String): String = name.split(' ', '-', '.', '_').filter { it.isNotEmpty() && Character.isLetter(it.codePointAt(0)) }
+        .let { if (it.size > 1) listOf(it.first(), it.last()) else it }.joinToString("") { String(Character.toChars(Character.toUpperCase(it.codePointAt(0)))) }
+
     /** Music title line: the track title, else the player's app name, else "Now playing". */
     fun musicTitle(title: String?, appLabel: String?): String =
         clean(title).ifEmpty { orFallback(appLabel, NOW_PLAYING) }

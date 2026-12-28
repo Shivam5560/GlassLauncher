@@ -48,7 +48,15 @@ sealed interface IslandContent {
         val fraction: Float get() = if (indeterminate || max <= 0) 0f else (progress.toFloat() / max).coerceIn(0f, 1f)
     }
     data class Trip(val title: String, val text: String, val minutes: Int?, val fraction: Float, val card: JobCard = JobCard(Job.Other)) : IslandContent
-    data class Peek(val appLabel: String, val title: String, val text: String, val card: JobCard? = null) : IslandContent
+    data class Peek(
+        val appLabel: String, val title: String, val text: String, val card: JobCard? = null,
+        /** From somebody: their picture stands beside it. */
+        val person: Boolean = false,
+        /** The group it was written in. */
+        val chat: String = "",
+        /** Of a mail; [text] is then the mail itself. */
+        val subject: String = "",
+    ) : IslandContent
     data class Code(val code: String, val spaced: String, val from: String, val purpose: String, val copied: Boolean = false) : IslandContent
     /** [level] is the one number Bluetooth gives; the earbuds' own app keeps left, right and case to itself. */
     data class Earbuds(val name: String, val level: Int) : IslandContent

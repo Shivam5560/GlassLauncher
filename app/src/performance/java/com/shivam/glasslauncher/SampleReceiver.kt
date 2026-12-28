@@ -20,7 +20,7 @@ class SampleReceiver : BroadcastReceiver() {
         val now = System.currentTimeMillis()
         NotificationHub.sample(NotifEntry(
             key = "sample-$id", packageName = s("pkg").ifEmpty { context.packageName }, appLabel = s("label").ifEmpty { "Sample" },
-            title = s("title"), text = s("text"), subText = s("sub"), critical = s("short"), postTime = now,
+            title = s("title"), text = s("text").replace("|", "\n"), subtitle = s("chat"), subText = s("sub"), critical = s("short"), postTime = now,
             isOngoing = ongoing, isClearable = !ongoing, category = i.getStringExtra("category"), template = i.getStringExtra("template"),
             callType = i.getIntExtra("call", 0), progress = i.getIntExtra("progress", 0), progressMax = i.getIntExtra("max", 0),
             usesChronometer = i.hasExtra("clock"), chronometerCountDown = i.getIntExtra("clock", 0) > 0, whenTime = now + i.getIntExtra("clock", 0) * 1000L,

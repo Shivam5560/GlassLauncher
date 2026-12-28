@@ -4,11 +4,14 @@ import com.shivam.glasslauncher.overlay.island.IslandActivity
 import com.shivam.glasslauncher.overlay.island.IslandArbiter
 import com.shivam.glasslauncher.overlay.island.IslandClassifier
 import com.shivam.glasslauncher.overlay.island.IslandContent
+import com.shivam.glasslauncher.overlay.island.IslandIcons
 import com.shivam.glasslauncher.overlay.island.IslandKind
+import com.shivam.glasslauncher.overlay.island.IslandText
 import com.shivam.glasslauncher.overlay.island.ButtonGlyph
 import com.shivam.glasslauncher.overlay.island.RingerMode
 import com.shivam.glasslauncher.overlay.island.buttonGlyph
 import com.shivam.glasslauncher.overlay.island.roundButtons
+import com.shivam.glasslauncher.overlay.island.turnsLeft
 import com.shivam.glasslauncher.overlay.island.withoutSecrets
 import com.shivam.glasslauncher.overlay.notifications.NotifAction
 import com.shivam.glasslauncher.overlay.notifications.NotifEntry
@@ -240,6 +243,27 @@ class IslandArbiterTest {
         assertNull(IslandClassifier.classify(e("vpn", pkg = "com.tailscale.ipn", ongoing = true, title = "Connected", text = "Running in the background")))
         val bare = IslandClassifier.classify(e("b").copy(isLiveUpdate = true))?.content as IslandContent.Live
         assertNull("no bar, no track", bare.fraction)
+    }
+
+    @Test
+    fun everyKnownJobHasItsPictureAndTheArrowTurnsTheRightWay() {
+        com.shivam.glasslauncher.overlay.notifications.Job.entries.forEach { assertEquals(it.name, it == com.shivam.glasslauncher.overlay.notifications.Job.Other, IslandIcons.of(it) == null) }
+        assertEquals(true, turnsLeft("200 m", "Turn left onto Wright Road"))
+        assertEquals(false, turnsLeft("200 m · Slight right"))
+        assertNull(turnsLeft("200 m", "Continue on Bright Street"))
+    }
+
+    @Test
+    fun aMailHasItsSubjectApartAndAStrangerHasInitials() {
+        fun peek(category: String?, text: String) = IslandClassifier.peek(NotifEntry("k", "app", "Mail", "Asha Rao", text, 1, category = category), 0).content as IslandContent.Peek
+        val mail = peek("email", "Lunch on Friday\nShall we meet at one?\nAsha")
+        assertEquals("Lunch on Friday", mail.subject)
+        assertEquals("Shall we meet at one?\nAsha", mail.text)
+        assertTrue(mail.person)
+        assertEquals("" to "Only a subject", peek("email", "Only a subject").let { it.subject to it.text })
+        assertEquals("" to "One\ntwo", peek("msg", "One\ntwo").let { it.subject to it.text })
+        assertFalse(peek("promo", "Half price").person)
+        assertEquals(listOf("AR", "A", "", "आ", "VH"), listOf("Asha Rao", "asha", "+91 98765 43210", "आशा", "VM-HDFCBK").map(IslandText::initials))
     }
 
     @Test
