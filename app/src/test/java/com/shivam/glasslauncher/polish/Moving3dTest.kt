@@ -10,10 +10,11 @@ class Moving3dTest {
     private val dir = listOf(File("src/main/assets/wallpapers3d"), File("app/src/main/assets/wallpapers3d")).first { it.isDirectory }
     private val all = Moving3d.parse(File(dir, "index.json").readText())
 
-    @Test fun fiveScenesInThreeColours() {
-        assertEquals(15, all.map { it.id }.toSet().size)
-        assertTrue(all.all { it.id.matches(Regex("[a-z0-9]+")) && it.category == Moving3d.CATEGORY })
-        assertEquals(listOf("bloomblue", "tilesgraphite", "ribbonsblue", "marblessage", "isleblue"), all.filter { it.moving!!.preferred }.map { it.id })
+    @Test fun fiveScenesAndSixStillsInThreeColours() {
+        assertEquals(33, all.map { it.id }.toSet().size)
+        assertTrue(all.all { it.id.matches(Regex("[a-z0-9]+")) && it.category == (if (it.design!!.moves) Moving3d.CATEGORY else Moving3d.STILL_CATEGORY) })
+        assertEquals(listOf("bloomblue", "tilesgraphite", "ribbonsblue", "marblessage", "isleblue"), all.filter { it.design!!.preferred && it.design!!.moves }.map { it.id })
+        assertEquals(listOf("petalsblue", "silkgraphite", "dropsgraphite", "reedsage", "dunesblue", "planetblue"), all.filter { it.design!!.preferred && !it.design!!.moves }.map { it.id })
         val others = File(dir, "../wallpapers/index.json").readText()
         assertTrue(all.none { "\"${it.id}\"" in others })
     }
@@ -34,7 +35,7 @@ class Moving3dTest {
         assertEquals(listOf("three.min.js", "scenes.js", "stage.js", "player.js"), scripts)
         assertTrue(scripts.all { File(dir, it).isFile })
         val scenes = File(dir, "scenes.js").readText()
-        assertTrue(all.all { "id:'${it.moving!!.scene}'" in scenes })
+        assertTrue(all.filter { it.design!!.moves }.all { "id:'${it.design!!.scene}'" in scenes })
         assertTrue("http" !in page && listOf("scenes.js", "stage.js", "player.js").none { "http" in File(dir, it).readText() })
     }
 

@@ -76,6 +76,78 @@
     "Sage": 0.3516,
     "Graphite": 0.4558
    }
+  },
+  {
+   "scene": "petals",
+   "name": "Folded light",
+   "say": "Sheets of coloured glass fan out from the dock.",
+   "tint": "Blue",
+   "still": true,
+   "exposure": {
+    "Blue": 0.5357,
+    "Sage": 0.389,
+    "Graphite": 0.4552
+   }
+  },
+  {
+   "scene": "silk",
+   "name": "Silk",
+   "say": "Large soft folds, lit from the upper left.",
+   "tint": "Graphite",
+   "still": true,
+   "exposure": {
+    "Blue": 0.5372,
+    "Sage": 0.4066,
+    "Graphite": 0.469
+   }
+  },
+  {
+   "scene": "drops",
+   "name": "Liquid drops",
+   "say": "Clear drops bend the light behind them, like the island.",
+   "tint": "Graphite",
+   "still": true,
+   "exposure": {
+    "Blue": 0.7948,
+    "Sage": 0.3232,
+    "Graphite": 0.522
+   }
+  },
+  {
+   "scene": "reed",
+   "name": "Reeded glass",
+   "say": "Slow colour behind ribbed glass; calm under icons.",
+   "tint": "Sage",
+   "still": true,
+   "exposure": {
+    "Blue": 0.8883,
+    "Sage": 0.4688,
+    "Graphite": 0.7308
+   }
+  },
+  {
+   "scene": "dunes",
+   "name": "Night dunes",
+   "say": "Ridges of sand under a low moon, sky left free.",
+   "tint": "Blue",
+   "still": true,
+   "exposure": {
+    "Blue": 1.676,
+    "Sage": 1.0508,
+    "Graphite": 1.5166
+   }
+  },
+  {
+   "scene": "planet",
+   "name": "Planet edge",
+   "say": "The lit edge of a planet, seen from space.",
+   "tint": "Blue",
+   "still": true,
+   "exposure": {
+    "Blue": 0.2725,
+    "Sage": 0.2099,
+    "Graphite": 0.2339
+   }
   }
  ]
 }

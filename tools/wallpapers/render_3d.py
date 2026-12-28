@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Renders the "Moving 3D" wallpapers with the three.js scenes the app itself plays, in headless Chrome.
+"""Renders the "Moving 3D" wallpapers, with the three.js scenes the app itself plays, and the "Quiet light" stills
+(quiet.js), in headless Chrome.
 
 Output (committed), in app/src/main/assets/wallpapers3d:
   <scene><tint>_dark.webp, _dark_thumb.webp   the picture each scene rests on, 1440x3200 and 270x600
   index.json                                  names, colours and the measured exposure of each
 
-Usage: python3 tools/wallpapers/render_3d.py
+Usage: python3 tools/wallpapers/render_3d.py [--only silk,dunes]   (the others stay as they are)
 Requires: Pillow, Google Chrome (or CHROME=<path>).
 """
 import argparse
@@ -36,11 +37,15 @@ TINTS = {
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default=OUT)
+    parser.add_argument("--only", type=lambda s: s.split(","))
     args = parser.parse_args()
     out = args.output
     os.makedirs(out, exist_ok=True)
     index = {"width": W, "height": H, "tints": TINTS, "designs": []}
-    render({"stills": True, "tints": TINTS, "width": W, "height": H}, out, index)
+    if args.only:
+        with open(os.path.join(out, "index.json")) as f:
+            index["designs"] = [d for d in json.load(f)["designs"] if d["scene"] not in args.only]
+    render({"stills": True, "only": args.only, "tints": TINTS, "width": W, "height": H}, out, index)
     with open(os.path.join(out, "index.json"), "w") as f:
         json.dump(index, f, indent=1, ensure_ascii=False)
         f.write("\n")
@@ -65,8 +70,8 @@ def render(job, out, index):
             name = urlparse(self.path).path.lstrip("/")
             if name == "job":
                 return self.answer(json.dumps(job).encode(), "application/json")
-            folder = HERE if name == "render_3d.html" else OUT
-            if name not in ("render_3d.html", "three.min.js", "scenes.js", "stage.js"):
+            folder = HERE if name in ("render_3d.html", "quiet.js") else OUT
+            if name not in ("render_3d.html", "three.min.js", "scenes.js", "stage.js", "quiet.js"):
                 return self.send_error(404)
             with open(os.path.join(folder, name), encoding="utf-8") as f:
                 text = f.read()

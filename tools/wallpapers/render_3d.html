@@ -1,16 +1,16 @@
-<!doctype html><meta charset="utf-8"><body><script src="three.min.js"></script><script src="scenes.js"></script><script src="stage.js"></script><script>
+<!doctype html><meta charset="utf-8"><body><script src="three.min.js"></script><script src="scenes.js"></script><script src="stage.js"></script><script src="quiet.js"></script><script>
 // Opened by render_3d.py in headless Chrome: draws what the server asks for and posts the pictures back.
 const post=(p,b)=>fetch(p,{method:'POST',body:b}),png=c=>c.toDataURL();
-const open_=(d,colours,exposure,w,h,full)=>{const c=document.createElement('canvas'),s=stage(c,d,colours,exposure,full);s.size(w,h);return{...s,c,end(){s.ren.dispose();s.ren.forceContextLoss()}}};
+const open_=(d,colours,exposure,w,h,full)=>{const c=document.createElement('canvas'),s=d.make?stage(c,d,colours,exposure,full):flat(c,d,colours);s.ren.toneMappingExposure=exposure;s.size(w,h);return{...s,c,end(){s.ren.dispose();s.ren.forceContextLoss()}}};
 // As bright as white labels allow: contrast 4.5 against the brightest tenth of the places where Home has text.
 const measure=(d,colours,full)=>{const W=200,H=Math.round(W*full[1]/full[0]),s=open_(d,colours,1,W,H,full),gl=s.ren.getContext(),px=new Uint8Array(W*H*4),lin=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4;
   const top=(x0,x1,y0,y1)=>{const L=[];for(let y=Math.round(H*y0);y<H*y1;y++)for(let x=Math.round(W*x0);x<W*x1;x++){const i=((H-1-y)*W+x)*4;L.push(.2126*lin(px[i])+.7152*lin(px[i+1])+.0722*lin(px[i+2]))}L.sort((a,b)=>a-b);return L[Math.floor(L.length*.9)]};
   let u=1,label=0;for(let n=0;n<8;n++){s.ren.toneMappingExposure=u;s.draw(REST,1);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,px);
-    label=Math.max(top(.52,.96,.565,.81),top(.36,.64,.525,.548));const k=Math.min(.165/Math.max(label,.004),.26/Math.max(top(.2,.8,.09,.25),.004));if(Math.abs(k-1)<.03)break;u=Math.min(4,Math.max(.04,u*k**.85))}
+    label=Math.max(top(.52,.96,.565,.81),top(.36,.64,.525,.548));const k=Math.min(.165/Math.max(label,.004),.26/Math.max(top(.2,.8,.09,.25),.004));if(Math.abs(k-1)<.03)break;u=Math.min(d.make?4:2.2,Math.max(.04,u*k**.85))}
   s.end();return{exposure:+u.toFixed(4),contrast:+(1.05/(label+.05)).toFixed(2)}};
 (async()=>{try{const job=await(await fetch('job')).json(),full=[job.width,job.height];
-  if(job.stills)for(const d of SCENES){const found={};
+  if(job.stills)for(const d of[...SCENES,...WALLS].filter(d=>!job.only||job.only.includes(d.id))){const found={};
     for(const[tint,colours]of Object.entries(job.tints)){const m=found[tint]=measure(d,colours,full),s=open_(d,colours,m.exposure,full[0]*2,full[1]*2,full);s.draw(REST,1);await post(`still?id=${d.id}${tint.toLowerCase()}`,png(s.c));s.end()}
-    await post('design',JSON.stringify({scene:d.id,name:d.name,say:d.say,tint:d.tint,found}))}
+    await post('design',JSON.stringify({scene:d.id,name:d.name,say:d.say,tint:d.tint,...(d.make?{}:{still:true}),found}))}
   await post('done','')}catch(x){await post('error',String(x.stack||x))}})();
 </script>

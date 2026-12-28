@@ -176,7 +176,7 @@ class Polish(private val app: GlassApp) {
         val s = settings.flow.first()
         val id = s.wallpaperId ?: return@withLock
         if (!s.wallpaperAutoDark && !s.wallpaperFollowDay) return@withLock
-        if (wallpapers.moving(id) != null) return@withLock // The same picture by day and night.
+        if (wallpapers.design(id) != null) return@withLock // The same picture by day and night.
         if (s.wallpaperFollowDay) {
             wakeForNextPart()
             // A new wallpaper makes HyperOS recolour itself and can rebuild open apps: never while someone is looking.

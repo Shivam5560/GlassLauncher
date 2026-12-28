@@ -3,8 +3,8 @@ package com.shivam.glasslauncher.polish
 import org.json.JSONObject
 
 /**
- * What moves in a "Moving 3D" wallpaper: one three.js scene in one colour. The wallpaper itself is an ordinary picture,
- * the frame the scene rests on. Both come from `tools/wallpapers/render_3d.py`, see `assets/wallpapers3d`.
+ * One three.js design in one colour: a "Moving 3D" scene that Home plays, or a "Quiet light" one that only ever is a
+ * picture. The wallpaper itself is an ordinary picture, for a scene the frame it rests on. All come from `tools/wallpapers/render_3d.py`, see `assets/wallpapers3d`.
  */
 data class Moving3d(
     val scene: String,
@@ -13,23 +13,26 @@ data class Moving3d(
     val say: String,
     /** The colour shown first. */
     val preferred: Boolean,
+    /** False: a still picture, nothing plays. */
+    val moves: Boolean = true,
 ) {
     val id = idOf(scene, tint)
 
     companion object {
         const val CATEGORY = "Moving 3D"
+        const val STILL_CATEGORY = "Quiet light"
         const val DIR = "wallpapers3d"
         val TINTS = listOf("Blue", "Sage", "Graphite")
 
         fun idOf(scene: String, tint: String) = scene + tint.lowercase()
 
-        /** Every scene in every colour, from index.json. */
+        /** Every design in every colour, from index.json. */
         fun parse(json: String): List<GlassWallpaper> {
             val designs = JSONObject(json).getJSONArray("designs")
             return (0 until designs.length()).map { designs.getJSONObject(it) }.flatMap { d ->
                 TINTS.map { tint ->
-                    val m = Moving3d(d.getString("scene"), tint, d.getString("say"), tint == d.getString("tint"))
-                    GlassWallpaper(m.id, d.getString("name"), CATEGORY, moving = m)
+                    val m = Moving3d(d.getString("scene"), tint, d.getString("say"), tint == d.getString("tint"), !d.optBoolean("still"))
+                    GlassWallpaper(m.id, d.getString("name"), if (m.moves) CATEGORY else STILL_CATEGORY, design = m)
                 }
             }
         }

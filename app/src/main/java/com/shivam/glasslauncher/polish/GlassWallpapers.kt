@@ -10,10 +10,10 @@ import android.util.Log
 import java.io.File
 import org.json.JSONObject
 
-/** One Glass wallpaper; each has a light and a dark version. [user] = added from Photos. [moving] = Home can set it in motion; dark only. */
+/** One Glass wallpaper; each has a light and a dark version. [user] = added from Photos. [design] = drawn with three.js, in three colours; dark only. */
 data class GlassWallpaper(val id: String, val name: String, val category: String,
     val focusX: Float = 0.5f, val focusY: Float = 0.5f, val user: Boolean = false,
-    val moving: Moving3d? = null)
+    val design: Moving3d? = null)
 
 /**
  * The original wallpapers rendered by `tools/wallpapers/generate_wallpapers.py` and bundled in
@@ -48,12 +48,15 @@ class GlassWallpapers(private val context: Context) {
 
     private val scenes: List<GlassWallpaper> by lazy {
         try { Moving3d.parse(context.assets.open("${Moving3d.DIR}/index.json").use { String(it.readBytes()) }) }
-        catch (e: Exception) { Log.w("GlassWallpapers", "No moving wallpapers", e); emptyList() }
+        catch (e: Exception) { Log.w("GlassWallpapers", "No three.js wallpapers", e); emptyList() }
     }
 
-    fun moving(id: String?): Moving3d? = scenes.firstOrNull { it.id == id }?.moving
+    fun design(id: String?): Moving3d? = scenes.firstOrNull { it.id == id }?.design
 
-    /** The moving ones, the other bundled wallpapers, then the user's in the order they were added. Reads a small directory: call off the main thread. */
+    /** The scene that Home plays for this wallpaper. */
+    fun moving(id: String?): Moving3d? = design(id)?.takeIf { it.moves }
+
+    /** The three.js ones, the other bundled wallpapers, then the user's in the order they were added. Reads a small directory: call off the main thread. */
     val all: List<GlassWallpaper> get() = scenes + bundled + userWallpapers()
 
     /** Read once, then kept until an import or removal changes the folder. */
@@ -88,7 +91,7 @@ class GlassWallpapers(private val context: Context) {
 
     /** Bundled files come from assets; a user wallpaper added as one picture uses it for both modes. */
     private fun decode(id: String, name: String, opts: BitmapFactory.Options?): Bitmap? = try {
-        if (moving(id) != null) context.assets.open("${Moving3d.DIR}/${name.replace("_light", "_dark")}").use { BitmapFactory.decodeStream(it, null, opts) }
+        if (design(id) != null) context.assets.open("${Moving3d.DIR}/${name.replace("_light", "_dark")}").use { BitmapFactory.decodeStream(it, null, opts) }
         else if (!UserWallpaperNames.isUser(id)) context.assets.open("wallpapers/$name").use { BitmapFactory.decodeStream(it, null, opts) }
         else {
             val f = File(userDir, name).takeIf { it.exists() } ?: File(userDir, name.replace("_dark", "_light"))
