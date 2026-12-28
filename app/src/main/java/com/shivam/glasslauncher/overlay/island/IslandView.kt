@@ -330,7 +330,7 @@ private fun ExpandedContent(a: IslandActivity, ui: IslandUi, textTop: Dp) {
     when (val c = a.content) {
         is IslandContent.Music -> MusicCard(c, ui.media)
         is IslandContent.Charging -> ChargingCard(
-            c, c.watts?.let { "About " + ChargingEstimate.format(it) } ?: if (ui.battery.wattsSupported) "Measuring…" else "This phone doesn't report the current", textTop,
+            c, c.watts?.let(ChargingEstimate::format) ?: if (ui.battery.wattsSupported) "Measuring…" else "This phone doesn't report the current", textTop,
         )
         is IslandContent.Call -> CallCard(a, c, textTop, words)
         is IslandContent.Clock -> ClockCard(a, c, textTop, words)

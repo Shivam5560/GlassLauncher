@@ -2,6 +2,7 @@ package com.shivam.glasslauncher.overlay
 
 import com.shivam.glasslauncher.overlay.island.IslandContent
 import com.shivam.glasslauncher.overlay.island.IslandGeometry
+import com.shivam.glasslauncher.overlay.island.IslandText
 import com.shivam.glasslauncher.overlay.notifications.Fact
 import com.shivam.glasslauncher.overlay.notifications.Job
 import com.shivam.glasslauncher.overlay.notifications.JobCard
@@ -32,12 +33,21 @@ class IslandGeometryTest {
     }
 
     @Test fun aMessageGetsTheRoomItNeeds() {
-        fun peek(text: String, subject: String = "", person: Boolean = true) = IslandContent.Peek("Chat", "Asha", text, person = person, subject = subject)
+        fun peek(text: String, subject: String = "", title: String = "Asha", person: Boolean = true) = IslandContent.Peek("Chat", title, text, person = person, subject = subject)
         fun height(p: IslandContent.Peek) = IslandGeometry.openHeight(p, 41f, 1f)
-        assertEquals("one line is lower than the picture", 41f + 9f + 48f + 19f, height(peek("Are we on?")), 0.01f)
-        assertEquals("two lines and the name", 41f + 9f + 62f + 19f, height(peek("x".repeat(200))), 0.01f)
-        assertEquals("subject and one line", 41f + 9f + 62f + 19f, height(peek("x".repeat(200), "Lunch")), 0.01f)
-        assertEquals("no picture, no text", 41f + 9f + 22f + 19f, height(peek("", person = false)), 0.01f)
+        assertEquals("one line: a small photo", 16f + 48f + 18f, height(peek("Are we on?")), 0.01f)
+        assertEquals("two lines beside a big one", 41f + 40f + 18f, height(peek("x".repeat(200))), 0.01f)
+        assertEquals("subject and one line", 41f + 40f + 18f, height(peek("x".repeat(200), "Lunch")), 0.01f)
+        assertEquals("a number goes under the camera", 41f - 4f + 62f + 18f, height(peek("x".repeat(200), title = "+91 90000 00000")), 0.01f)
+        assertEquals("so does what no person sent", 41f - 4f + 52f + 18f, height(peek("Ten paper boats", person = false)), 0.01f)
+    }
+
+    @Test fun namesBesideTheCameraKeepWholeWords() {
+        assertEquals("Asha Rao", IslandText.shortName("Asha Rao", 12))
+        assertEquals("The Paper", IslandText.shortName("The Paper Company", 12))
+        assertEquals("Mum", IslandText.shortName("Mum & Grandfather", 5))
+        assertNull(IslandText.shortName("Venkatanarasimha", 12))
+        assertNull(IslandText.shortName("+91 90000 00000", 20))
     }
 
     @Test fun buttonsInWordsGetTheirOwnRow() {

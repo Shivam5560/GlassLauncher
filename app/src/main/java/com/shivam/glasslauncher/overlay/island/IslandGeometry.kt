@@ -7,14 +7,14 @@ object IslandGeometry {
     /** Where the text of an open card starts: right under the hole. */
     fun textTop(cameraBottom: Float?, pillTop: Float): Float = max(16f, cameraBottom?.let { it - pillTop + 4f } ?: 16f)
 
-    /** Air between the header beside the camera and what is under it, and below that. */
-    const val GAP = 9f
-    const val BOTTOM = 19f
-    /** The sender's picture. */
-    const val FACE = 48f
+    /** The first row starts this much above the line where text clears the camera: its text is centred and lower still. */
+    const val TUCK = 4f
+    const val BOTTOM = 18f
+    /** Above what stands beside the camera. */
+    const val EDGE = 16f
 
-    /** Header and first row of an open card: a picture of [body] dp or two lines of text. */
-    fun rowHeight(textTop: Float, fontScale: Float, body: Float = 52f): Float = textTop + GAP + max(body, 44f * fontScale.coerceAtLeast(1f)) + BOTTOM
+    /** First row of an open card: a picture of [body] dp or two lines of text. */
+    fun rowHeight(textTop: Float, fontScale: Float, body: Float = 52f): Float = textTop - TUCK + max(body, 44f * fontScale.coerceAtLeast(1f)) + BOTTOM
 
     /** Height of an open card in dp; [buttonRow]: its buttons are words and need a row of their own. */
     fun openHeight(content: IslandContent, textTop: Float, fontScale: Float, buttonRow: Boolean = false): Float {
@@ -40,18 +40,29 @@ object IslandGeometry {
 
     fun peekMessageLines(fontScale: Float): Int = if (fontScale > 1.2f) 3 else 2
 
-    /** Lines of the message itself; a mail has its subject above and keeps to one. */
-    fun messageLines(c: IslandContent.Peek, fontScale: Float): Int {
+    /** Lines under the name: a mail's subject and one more, or the message. */
+    fun messageRows(c: IslandContent.Peek, fontScale: Float): Int {
         val message = IslandText.clean(c.text)
+        if (c.subject.isNotEmpty()) return if (message.isEmpty()) 1 else 2
         if (message.isEmpty()) return 0
-        if (c.subject.isNotEmpty()) return 1
-        // ponytail: ~40 characters per line at 1x beside a picture, 46 without; measure the text if a last line is ever cut too early.
-        val perLine = ((if (c.person) 40f else 46f) / fontScale.coerceAtLeast(1f)).toInt().coerceAtLeast(8)
-        return ((message.length + perLine - 1) / perLine).coerceIn(1, peekMessageLines(fontScale))
+        // ponytail: ~38 characters per line at 1x; measure the text if a last line is ever cut too early.
+        val perLine = (38f / fontScale.coerceAtLeast(1f)).toInt()
+        val length = message.length + if (c.chat.isEmpty()) 0 else minOf(c.chat.length, 24) + 2
+        return ((length + perLine - 1) / perLine).coerceIn(1, peekMessageLines(fontScale))
     }
 
+    /** What of the sender's name fits beside the camera; null when nothing does: then it goes under it. */
+    fun nameBeside(c: IslandContent.Peek, fontScale: Float): String? =
+        if (c.person) IslandText.shortName(c.title, (12f / fontScale.coerceAtLeast(1f)).toInt()) else null
+
+    fun messageHeight(rows: Int, fontScale: Float): Float = max(52f, (22f + 20f * rows) * fontScale.coerceAtLeast(1f))
+
+    /** The sender's photo: as tall as the text beside it. */
+    fun face(rows: Int): Float = if (rows > 1) 64f else 48f
+
     fun peekHeight(textTop: Float, fontScale: Float, c: IslandContent.Peek): Float {
-        val text = (22f + 20f * (messageLines(c, fontScale) + if (c.subject.isEmpty()) 0 else 1)) * fontScale.coerceAtLeast(1f)
-        return textTop + GAP + max(if (c.person) FACE else 0f, text) + BOTTOM
+        val rows = messageRows(c, fontScale)
+        if (nameBeside(c, fontScale) == null) return rowHeight(textTop, fontScale, messageHeight(rows, fontScale))
+        return max(EDGE + face(rows), textTop + 20f * rows * fontScale.coerceAtLeast(1f)) + BOTTOM
     }
 }

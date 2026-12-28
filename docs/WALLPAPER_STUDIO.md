@@ -5,7 +5,7 @@ Scope: bundled wallpaper customization and everyday rendering reliability. Work 
 
 ## User experience
 
-- Five moving 3D scenes (below), and twenty original designs, each in light and dark, across seven collections. The new Obsidian,
+- Five moving 3D scenes and six "Quiet light" stills (below), and twenty original designs, each in light and dark, across seven collections. The new Obsidian,
   Aurora Silk, Warm Stone and Quiet Landscape collections add eight designs / sixteen images.
 - Favorites persist in the existing polish DataStore and participate in JSON backup/restore.
 - The studio previews the saved default home page with real app icons, folders, dock and built-in
@@ -79,8 +79,11 @@ Measured on the Turbo 5 (28 Dec 2026, Night island, whole phone's CPU; coming Ho
 Live stayed: as smooth to the eye, leans with the phone, and every colour works without 3 MB of clips each. "Keep it moving"
 costs 34% CPU for as long as Home is looked at (video: 27%), which is why it is off.
 
+"Quiet light" (Folded light, Silk, Liquid drops, Reeded glass, Night dunes, Planet edge; `tools/wallpapers/quiet.js`) is made the
+same way and in the same colours, but nothing plays: `still` in index.json.
+
 ```sh
-python3 tools/wallpapers/render_3d.py    # all stills and index.json
+python3 tools/wallpapers/render_3d.py    # all stills and index.json; --only silk,dunes for some
 ```
 
 Needs Google Chrome and Pillow. The same scenes and the same page code (`assets/wallpapers3d/scenes.js`, `stage.js`) draw the

@@ -36,6 +36,15 @@ object IslandText {
     fun initials(name: String): String = name.split(' ', '-', '.', '_').filter { it.isNotEmpty() && Character.isLetter(it.codePointAt(0)) }
         .let { if (it.size > 1) listOf(it.first(), it.last()) else it }.joinToString("") { String(Character.toChars(Character.toUpperCase(it.codePointAt(0)))) }
 
+    /** As many whole words of a name as fit in [max] characters; null when not even the first does, or for a phone number. */
+    fun shortName(name: String, max: Int): String? {
+        val whole = clean(name)
+        if (initials(whole).isEmpty()) return null
+        if (whole.length <= max) return whole
+        val words = whole.split(' ')
+        return words.indices.map { words.take(it + 1).joinToString(" ") }.lastOrNull { it.length <= max }?.trimEnd(',', '-', '&', ' ')?.ifEmpty { null }
+    }
+
     /** Music title line: the track title, else the player's app name, else "Now playing". */
     fun musicTitle(title: String?, appLabel: String?): String =
         clean(title).ifEmpty { orFallback(appLabel, NOW_PLAYING) }
