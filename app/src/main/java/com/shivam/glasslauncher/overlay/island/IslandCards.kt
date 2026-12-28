@@ -127,17 +127,19 @@ private fun big(size: Dp, weight: FontWeight = FontWeight.Medium): TextStyle =
 @Composable
 private fun CardRow(
     textTop: Dp, rows: Int, who: String, picture: @Composable (Dp) -> Unit, trailing: (@Composable () -> Unit)? = null,
-    whoStyle: TextStyle = GlassType.Subhead.copy(fontWeight = FontWeight.SemiBold), whoColor: Color = CardGrey, end: String = "", text: @Composable () -> Unit,
+    whoStyle: TextStyle = GlassType.Subhead.copy(fontWeight = FontWeight.SemiBold), whoColor: Color = CardGrey, end: String = "",
+    /** The hole is beside [who]; false on a card below the pill. */
+    camera: Boolean = true, text: @Composable () -> Unit,
 ) {
     val height = IslandGeometry.rowHeight(textTop.value, LocalDensity.current.fontScale, rows).dp
     Row(Modifier.fillMaxWidth().height(height).padding(top = IslandGeometry.EDGE.dp, bottom = IslandGeometry.BOTTOM.dp), verticalAlignment = Alignment.CenterVertically) {
         picture(IslandGeometry.face(rows).dp)
         Spacer(Modifier.width(15.dp))
-        Column(Modifier.weight(1f).fillMaxHeight()) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = if (camera) Arrangement.Top else Arrangement.Center) {
             Row(Modifier.fillMaxWidth().height(textTop - IslandGeometry.EDGE.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Nothing here may be wider: the hole is next.
-                IslandLabel(who, Modifier.widthIn(max = 100.dp), style = whoStyle, color = whoColor)
-                Spacer(Modifier.weight(1f))
+                // Nothing beside the camera may be wider: the hole is next.
+                IslandLabel(who, if (camera) Modifier.widthIn(max = 100.dp) else Modifier.weight(1f), style = whoStyle, color = whoColor)
+                if (camera) Spacer(Modifier.weight(1f)) else if (end.isNotEmpty()) Spacer(Modifier.width(10.dp))
                 if (end.isNotEmpty()) IslandLabel(end, style = GlassType.Footnote, color = CardGrey)
             }
             text()
@@ -366,19 +368,17 @@ internal fun PeekCard(a: IslandActivity, c: IslandContent.Peek, textTop: Dp) {
     val card = c.card
     val title = IslandText.orFallback(c.title, c.appLabel)
     if (card != null) return Column {
-        JobRow(a, card, c.appLabel, title, c.text, jobColor(card), textTop, trailing = { Hero(card, a.notificationKey, jobColor(card)) })
+        val sub = IslandText.clean(card.rest(c.text))
+        CardRow(textTop, if (sub.isEmpty()) 0 else 1, title, picture = { Portrait(a, card, it) }, trailing = { Hero(card, a.notificationKey, jobColor(card)) },
+            whoStyle = NameStyle, whoColor = Color.White, camera = false) {
+            if (sub.isNotEmpty()) IslandLabel(sub, style = GlassType.Callout, color = CardGrey)
+        }
         if (card.facts.isNotEmpty()) Facts(card)
     }
-    val scale = LocalDensity.current.fontScale
-    val name = IslandGeometry.nameBeside(c, scale)
-    val rows = IslandGeometry.messageRows(c, scale)
-    CardRow(textTop, rows + if (name == null) 1 else 0, name ?: IslandText.whose(c.appLabel),
+    val rows = IslandGeometry.messageRows(c, LocalDensity.current.fontScale)
+    CardRow(textTop, rows, title,
         picture = { if (c.person) Badged(a.sourcePackage, 21.dp) { Person(a.notificationKey, c.title, it) } else JobIcon(null, a.sourcePackage, it) },
-        whoStyle = if (name == null) GlassType.Subhead.copy(fontWeight = FontWeight.SemiBold) else NameStyle, whoColor = if (name == null) CardGrey else Color.White, end = "now") {
-        // A number or a long name goes under the camera.
-        if (name == null) IslandLabel(title, style = NameStyle)
-        Message(c, rows)
-    }
+        whoStyle = NameStyle, whoColor = Color.White, end = "now", camera = false) { Message(c, rows) }
 }
 
 /** A mail's subject and how it begins, or a message with the group it was written in; [rows] lines in all. */
@@ -400,11 +400,9 @@ private fun Message(c: IslandContent.Peek, rows: Int) {
 @Composable
 internal fun CodeCard(a: IslandActivity, c: IslandContent.Code, textTop: Dp) = Column {
     val engine = IslandEngine.get(LocalContext.current)
-    // Who sent it stands beside the camera, never under it.
     Row(Modifier.fillMaxWidth().height(textTop).padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Tile(IslandIcons.Key, 24.dp)
-        IslandLabel(IslandText.clean(c.from), Modifier.padding(start = 9.dp).widthIn(max = 116.dp), style = GlassType.Subhead)
-        Spacer(Modifier.weight(1f))
+        IslandLabel(IslandText.clean(c.from), Modifier.padding(horizontal = 9.dp).weight(1f), style = GlassType.Subhead)
         IslandLabel("One-time code", style = GlassType.Footnote, color = CardGrey)
     }
     Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {

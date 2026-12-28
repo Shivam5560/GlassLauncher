@@ -134,6 +134,23 @@ class IslandArbiterTest {
     }
 
     @Test
+    fun aCardBelowThePillLeavesThePillAsItWas() {
+        val message = act(IslandKind.Peek, id = "peek:1")
+        val code = act(IslandKind.Code, id = "code:1")
+        val timer = act(IslandKind.Timer, id = "timer:1")
+        val music = act(IslandKind.Music, id = "music:x")
+        val alone = IslandArbiter.resolve(listOf(timer, music))
+        for (card in listOf(message, code)) {
+            val s = IslandArbiter.resolve(listOf(timer, music, card))
+            assertEquals(card.id, s.primary?.id)
+            assertEquals(alone.primary?.id, s.secondary?.id)
+            assertEquals(alone.secondary?.id, s.third?.id)
+        }
+        assertNull(IslandArbiter.resolve(listOf(message, timer)).third)
+        assertEquals(setOf(IslandKind.Peek, IslandKind.Code), IslandKind.entries.filter { it.underPill }.toSet())
+    }
+
+    @Test
     fun priorityOrderMatchesDesign() {
         val order = IslandKind.entries.sortedByDescending { it.priority }
         assertEquals(IslandKind.IncomingCall, order.first())

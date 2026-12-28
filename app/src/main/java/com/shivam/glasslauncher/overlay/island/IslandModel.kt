@@ -30,6 +30,9 @@ enum class IslandKind(val priority: Int, val transient: Boolean, val title: Stri
      * opens the card, and the settings only from the open card. A code is wanted here, not in the message it came with.
      */
     fun tapOpens(expanded: Boolean): Boolean = expanded || (this != Charging && this != Ringer && this != Code)
+
+    /** As an iOS banner: open, it is a card of its own below the pill, and the pill goes on with what was live. */
+    val underPill: Boolean get() = this == Peek || this == Code
 }
 
 enum class RingerMode { Normal, Vibrate, Silent }
@@ -100,8 +103,11 @@ fun IslandActivity.withoutSecrets(): IslandActivity = when (val c = content) {
     else -> this
 }
 
-/** [next] and [previous]: what a sideways swipe on the pill brings forward; null when nothing else is live. */
-data class IslandSlots(val primary: IslandActivity?, val secondary: IslandActivity?, val next: String? = null, val previous: String? = null) {
+/**
+ * [next] and [previous]: what a sideways swipe on the pill brings forward; null when nothing else is live.
+ * [third]: what stands beside [secondary] in the pill while [primary] is a card below it.
+ */
+data class IslandSlots(val primary: IslandActivity?, val secondary: IslandActivity?, val next: String? = null, val previous: String? = null, val third: IslandActivity? = null) {
     val isSplit: Boolean get() = primary != null && secondary != null
     companion object { val EMPTY = IslandSlots(null, null) }
 }
@@ -132,11 +138,16 @@ object IslandArbiter {
         val running = candidates.filterNot { it.kind.transient }
         val from = running.indexOfFirst { it.id == front }.coerceAtLeast(0)
         val round = running.drop(from) + running.take(from)
-        if (primary.kind.transient) return IslandSlots(primary, round.firstOrNull())
+        if (primary.kind.transient) return IslandSlots(primary, round.firstOrNull(), third = partner(round))
         val main = round.first()
-        val secondary = round.drop(1).firstOrNull { it.kind != main.kind || it.sourcePackage != main.sourcePackage }
-        return IslandSlots(main, secondary, next = round.getOrNull(1)?.id, previous = round.last().id.takeIf { round.size > 1 })
+        val secondary = partner(round)
+        val third = secondary?.let { s -> partner(listOf(s) + round.drop(1).filter { it.id != s.id }) }
+        return IslandSlots(main, secondary, next = round.getOrNull(1)?.id, previous = round.last().id.takeIf { round.size > 1 }, third = third)
     }
+
+    /** What may stand beside the first of [round]: something of another kind or from another app. */
+    private fun partner(round: List<IslandActivity>): IslandActivity? =
+        round.drop(1).firstOrNull { it.kind != round[0].kind || it.sourcePackage != round[0].sourcePackage }
 
     /** Dismissals only last while their activity exists; drop ids that are gone. */
     fun pruneDismissed(dismissed: Set<String>, activities: List<IslandActivity>): Set<String> {
