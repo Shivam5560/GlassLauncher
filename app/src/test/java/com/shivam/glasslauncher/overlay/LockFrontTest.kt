@@ -36,6 +36,15 @@ class LockFrontTest {
         assertFalse(f.next(statusBar = false, row = false, now = 1100))
     }
 
+    @Test fun theControlCentreClosesWhenItsDateTurnsBack() {
+        val f = LockFront()
+        for (left in listOf(null, 366, 288, 245, 230, 225, 223, 223, 227)) assertFalse(f.closing(left, slop = 20))
+        for (left in listOf(306, 369)) assertTrue(f.closing(left, slop = 20))
+        assertFalse(f.closing(223, slop = 20)) // let go of, it stays open
+        assertFalse(f.closing(null, slop = 20))
+        assertFalse(f.closing(366, slop = 20)) // opened anew
+    }
+
     @Test fun aSystemWithoutTheseViewsKeepsTheCards() {
         val f = LockFront()
         for (t in 0L..5L) assertTrue(f.next(statusBar = false, row = false, now = t * 1000))
