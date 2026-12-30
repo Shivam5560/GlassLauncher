@@ -880,7 +880,7 @@ fun LauncherScreen(
                         ui = ui,
                         vm = vm,
                         label = { ctx.label(it) },
-                        onLaunch = { e, b -> callbacks.launch(e, b) },
+                        callbacks = callbacks,
                     )
                     ContextMenuOverlay(ui, vm, layout, ctx, callbacks)
                     RenameOverlay(ui, vm)
