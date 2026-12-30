@@ -530,15 +530,19 @@ class OverlayController(
     }
 
     /**
-     * What SystemUI shows of its lock screen: its status bar and the row of buttons at the bottom (see [LockFront]).
-     * They need no text, only view ids. Both are gone behind the PIN pad, the control centre and the shade.
+     * What SystemUI shows of its lock screen: its status bar and the row at the bottom (see [LockFront]).
+     * They need no text, only view ids. Both are gone behind the PIN pad and the control centre; the row still counts
+     * as visible under the latter, whose own status bar goes as soon as it starts to close.
+     * The ids are those of HyperOS 4.0.2, which renamed them all: if Glass's clock stays over the control centre again
+     * after an update, look here first.
      */
     private fun lockScreenSeen(): Pair<Boolean, Boolean> {
         val service = accessibility ?: return true to true
         return try {
             val roots = service.windows.filter { it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.mapNotNull { it.root }
             fun shown(id: String) = roots.any { r -> r.findAccessibilityNodeInfosByViewId("com.android.systemui:id/$id")?.any { it.isVisibleToUser } == true }
-            (shown("keyguard_header") && !shown("keyguard_bouncer_container")) to shown("keyguard_bottom_area")
+            (shown("keyguard_status_bar") && !shown("keyguard_bouncer_container")) to
+                (shown("keyguard_indication_text_bottom") && !shown("normal_control_center_status_bar"))
         } catch (_: Exception) { true to true }
     }
 
