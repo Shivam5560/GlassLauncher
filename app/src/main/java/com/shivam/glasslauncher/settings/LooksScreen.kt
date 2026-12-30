@@ -115,7 +115,7 @@ fun LookStrip(say: (String) -> Unit, chosen: Look? = null, onHold: ((Look) -> Un
                 delay(700)
                 val picture = runCatching { shot.toImageBitmap().asAndroidBitmap() }.getOrNull()
                 shooting = false
-                if (looks.save(name, picture)) "Saved as $name" else "Saved as $name, without the wallpaper: Glass can't read it"
+                if (looks.save(name, picture)) "Saved as $name" else "Saved as $name, without the wallpaper: Koi can't read it"
             }
         })
         if (canUndo) LookTile("Go back", icon = GlassIcons.ChevronLeft, onClick = { work.run("Back to how it was") { looks.undo() } })

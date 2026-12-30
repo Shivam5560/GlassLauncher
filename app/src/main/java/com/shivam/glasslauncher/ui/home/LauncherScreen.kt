@@ -543,7 +543,7 @@ fun LauncherScreen(
             override fun remove(slot: Slot) { vm.removeFromHome(slot) }
             override fun lockScreen() {
                 if (!vm.lockScreen()) {
-                    ui.toast.show("Double-tap to lock needs Glass Gestures.", "Set up") { openSettings("check") }
+                    ui.toast.show("Double-tap to lock needs Koi Gestures.", "Set up") { openSettings("check") }
                 }
             }
         }
@@ -552,7 +552,7 @@ fun LauncherScreen(
     launchHolder[0] = { e, b -> callbacks.launch(e, b) }
 
     // Settings → Home gestures.
-    fun needsGestures() = ui.toast.show("This gesture needs Glass Gestures.", "Set up") { openSettings("check") }
+    fun needsGestures() = ui.toast.show("This gesture needs Koi Gestures.", "Set up") { openSettings("check") }
     fun runAction(b: GestureBinding, at: Offset) {
         val service = com.shivam.glasslauncher.gestures.GlassGestureService.instance
         when (b.action) {

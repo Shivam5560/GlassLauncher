@@ -20,8 +20,8 @@ class PauseService : Service() {
             .createNotificationChannel(NotificationChannel(CHANNEL, "Payment pause", NotificationManager.IMPORTANCE_MIN))
         startForeground(
             1,
-            Notification.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Glass Gestures is paused").setContentText("Tap for Back and Home buttons. Swipes return when you leave the payment app.")
+            Notification.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher_monochrome)
+                .setContentTitle("Koi Gestures is paused").setContentText("Tap for Back and Home buttons. Swipes return when you leave the payment app.")
                 // The whole of it: HyperOS folds it up, and an action of its own would not be seen.
                 .setContentIntent(showButtons()).build(),
         )

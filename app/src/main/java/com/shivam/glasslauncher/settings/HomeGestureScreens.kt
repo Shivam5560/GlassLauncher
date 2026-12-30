@@ -81,11 +81,11 @@ private fun ActionPicker(nav: SettingsNav, settings: LauncherSettings, gesture: 
     val current = HomeGestureMap.of(settings.homeGestures, gesture)
     ScreenScaffold(gesture.title, nav) {
         item("actions") {
-            GlassListGroup(footer = if (gesturesOn) null else "Actions marked \"needs Glass Gestures\" work once the accessibility service is on (Settings → System check).") {
+            GlassListGroup(footer = if (gesturesOn) null else "Actions marked \"needs Koi Gestures\" work once the accessibility service is on (Settings → System check).") {
                 HomeAction.entries.forEach { a ->
                     GlassRow(
                         a.title,
-                        subtitle = if (a.needsService && !gesturesOn) "Needs Glass Gestures" else null,
+                        subtitle = if (a.needsService && !gesturesOn) "Needs Koi Gestures" else null,
                         onClick = {
                             if (a == HomeAction.LaunchApp) nav.push("homegestureapp:${gesture.name}")
                             else {

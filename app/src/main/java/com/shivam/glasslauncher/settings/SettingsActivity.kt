@@ -177,7 +177,7 @@ fun ScreenScaffold(title: String, nav: SettingsNav, subtitle: String? = null, co
             GlassIconButton(if (nav.canPop) GlassIcons.ChevronLeft else GlassIcons.Close,
                 onClick = { nav.pop() }, size = 44.dp, contentDescription = if (nav.canPop) "Back" else "Close settings")
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                GlassText(if (collapsed) title else "GLASS", style = if (collapsed) GlassType.Headline else GlassType.Caption.copy(letterSpacing = 3.sp),
+                GlassText(if (collapsed) title else "KOI", style = if (collapsed) GlassType.Headline else GlassType.Caption.copy(letterSpacing = 3.sp),
                     color = ink.copy(alpha = if (collapsed) 1f else 0.65f), maxLines = 1)
             }
             Spacer(Modifier.width(44.dp))

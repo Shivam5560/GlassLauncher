@@ -134,7 +134,7 @@ private fun CategoriesSheet(state: DrawerUiState, vm: LauncherViewModel, layout:
 private fun SortingSheet(state: DrawerUiState, vm: LauncherViewModel, layout: HomeLayout) {
     GlassSheet(visible = state.sheet == DrawerSheet.Sorting, title = "Sorting", onDismiss = { state.sheet = null }, heightFraction = 0.45f) {
         Column(Modifier.padding(horizontal = 14.dp)) {
-            GlassListGroup(footer = "Folders and shortcuts stay first. Most used learns from launches through Glass only.") {
+            GlassListGroup(footer = "Folders and shortcuts stay first. Most used learns from launches through Koi only.") {
                 DrawerSort.entries.forEach { s ->
                     GlassRow(s.title, onClick = { vm.updateDrawer { DrawerOps.setSort(it, s) }; state.sheet = null }, showChevron = false) {
                         if (layout.drawer.sort == s) GlassIcon(GlassIcons.Check, size = 18.dp, tint = currentAccent())
@@ -218,7 +218,7 @@ private fun AddShortcutSheet(state: DrawerUiState, vm: LauncherViewModel, ctx: H
             if (!access) {
                 item("noaccess") {
                     GlassListGroup(footer = "Android shares app shortcuts only with the default Home app (docs/CONSTRAINTS.md).") {
-                        GlassRow("Set Glass as your Home app first", icon = GlassIcons.Home, iconTint = GlassColors.Orange)
+                        GlassRow("Set Koi as your Home app first", icon = GlassIcons.Home, iconTint = GlassColors.Orange)
                     }
                 }
             } else {

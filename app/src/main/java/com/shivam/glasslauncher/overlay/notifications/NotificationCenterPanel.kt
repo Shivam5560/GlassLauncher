@@ -209,7 +209,7 @@ fun NotificationCenterPanel(host: PanelHost, progress: Float) {
                             Column(Modifier.padding(16.dp)) {
                                 GlassText("Notification access is off", style = GlassType.Headline)
                                 GlassText(
-                                    "Glass needs notification access to list, group, dismiss and reply to notifications, and to show music. Allow restricted settings first if Android greys it out.",
+                                    "Koi needs notification access to list, group, dismiss and reply to notifications, and to show music. Allow restricted settings first if Android greys it out.",
                                     style = GlassType.Callout, secondary = true,
                                 )
                                 Spacer(Modifier.height(10.dp))

@@ -190,7 +190,7 @@ class IslandEngine private constructor(context: Context) {
     fun showNotificationDemo() {
         val now = SystemClock.elapsedRealtime()
         peeks = peeks.filterNot { it.chat == "demo" } + CardUp(IslandActivity("demo-notification", IslandKind.Peek, System.currentTimeMillis(),
-            IslandContent.Peek("Glass Launcher", "A little more space for what matters", "Your notification stays below the camera, with a clear title and room to read."),
+            IslandContent.Peek("Koi", "A little more space for what matters", "Your notification stays below the camera, with a clear title and room to read."),
             sourcePackage = ctx.packageName), now + 10_000L, "demo")
         recompute()
     }

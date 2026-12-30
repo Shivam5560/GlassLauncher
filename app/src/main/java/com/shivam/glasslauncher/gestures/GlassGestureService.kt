@@ -560,7 +560,7 @@ class GlassGestureService : AccessibilityService() {
                 val canTell = app.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
                 val waiting = canTell && withContext(Dispatchers.IO) { GestureGuard.isAppWaiting(app, payment) }
                 if (!GestureGuard.isPaused(app)) return@launch
-                if (waiting) android.widget.Toast.makeText(app, "Gestures paused for this payment. For Back and Home, pull down and tap \"Glass Gestures is paused\".", android.widget.Toast.LENGTH_LONG).show()
+                if (waiting) android.widget.Toast.makeText(app, "Gestures paused for this payment. For Back and Home, pull down and tap \"Koi Gestures is paused\".", android.widget.Toast.LENGTH_LONG).show()
                 else showSystemButtons(app)
             }
         }

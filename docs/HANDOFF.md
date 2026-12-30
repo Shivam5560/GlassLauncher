@@ -1,5 +1,8 @@
 # Handoff — premium glass and reliability pass (29 Oct 2026)
 
+**30 Dec 2026: the app is called Koi now** (owner's choice, with the koi icon from `tools/icon/koi.py`). Only what people see was renamed:
+package, classes and saved keys keep "Glass", so updates keep the layout and permissions. "Liquid Glass", "Glass tuning" and "Glass blend" are the look, not the name.
+
 The current pass integrates three agents in the shared working tree before the combined build.
 Baseline was `a02f6e2`; its Fade hit-testing and Smart Stack cancellation/snap fixes are preserved.
 The owner authorized widget/menu polish, performance fixes, removal of the retired icon module,

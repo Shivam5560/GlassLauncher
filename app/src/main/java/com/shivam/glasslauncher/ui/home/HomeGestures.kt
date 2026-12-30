@@ -50,7 +50,7 @@ enum class HomeAction(val title: String, val needsService: Boolean = false) {
     EditHome("Edit Home Screen"),
     Today("Today view"),
     AppLibrary("App Library"),
-    Settings("Glass settings"),
+    Settings("Koi settings"),
     LaunchApp("Open an app"),
 }
 

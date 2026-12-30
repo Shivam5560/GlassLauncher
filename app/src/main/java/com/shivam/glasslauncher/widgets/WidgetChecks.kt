@@ -67,12 +67,12 @@ object WidgetChecks {
             ),
             CheckResult(
                 "appwidgets", "Third-party widgets",
-                "Hosted with AppWidgetHost. Some widgets ask you to allow Glass to create widgets the first time you add one, and some open their own setup screen.",
+                "Hosted with AppWidgetHost. Some widgets ask you to allow Koi to create widgets the first time you add one, and some open their own setup screen.",
                 CheckStatus.Info, "Asked per widget", null, CheckFix.None,
             ),
             CheckResult(
                 "photos", "Photos widget",
-                "Uses the system Photo Picker, so Glass needs no storage permission and only sees the photos you pick.",
+                "Uses the system Photo Picker, so Koi needs no storage permission and only sees the photos you pick.",
                 CheckStatus.Ok, "No permission needed", null, CheckFix.None,
             ),
         )

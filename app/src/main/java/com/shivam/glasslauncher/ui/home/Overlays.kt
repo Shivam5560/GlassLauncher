@@ -261,7 +261,7 @@ fun ContextMenuOverlay(
                             val locked = vm.isLocked(entry)
                             GlassMenuTile(if (locked) "Unlock" else "Lock", GlassIcons.Lock) {
                                 close(); vm.setLocked(entry.key, !locked)
-                                ui.toast.show(if (locked) "Unlocked" else "Locked when opened from Glass. Notifications and Recents can still open it.")
+                                ui.toast.show(if (locked) "Unlocked" else "Locked when opened from Koi. Notifications and Recents can still open it.")
                             }
                             GlassMenuTile("Info", GlassIcons.Info) { close(); vm.actions.appInfo(entry) }
                         }
@@ -277,7 +277,7 @@ fun ContextMenuOverlay(
                     if (entry != null && !vm.actions.hasShortcutAccess()) {
                         // docs/CONSTRAINTS.md: shortcuts only work while Glass is the default Home app.
                         GlassText(
-                            "App shortcuts appear when Glass is your default Home app.",
+                            "App shortcuts appear when Koi is your default Home app.",
                             Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             style = GlassType.Footnote,
                             secondary = true,

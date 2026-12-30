@@ -80,7 +80,7 @@ private fun OverlayRootScreen(nav: SettingsNav, resumeTick: Int, context: androi
     val gestures = remember(resumeTick) { GlassGestureService.isEnabled(context) }
     ScreenScaffold("Island & Centers", nav) {
         item {
-            GlassListGroup(footer = "Everything here is drawn by Glass Gestures (an accessibility overlay). Without it the island can still use \"Display over other apps\", but the corner swipes and panels can't.") {
+            GlassListGroup(footer = "Everything here is drawn by Koi Gestures (an accessibility overlay). Without it the island can still use \"Display over other apps\", but the corner swipes and panels can't.") {
                 GlassRow(
                     "Overlay host",
                     subtitle = host.title,
@@ -98,7 +98,7 @@ private fun OverlayRootScreen(nav: SettingsNav, resumeTick: Int, context: androi
             }
         }
         item {
-            GlassListGroup(title = "Limits", footer = "These come from Android and HyperOS; Glass can't change them.") {
+            GlassListGroup(title = "Limits", footer = "These come from Android and HyperOS; Koi can't change them.") {
                 GlassRow("Status bar pull", subtitle = "HyperOS's own notifications still open on the lock screen, in games, fullscreen video and apps you excluded.")
                 GlassRow("Radios", subtitle = "Wi-Fi, Bluetooth, mobile data and airplane mode can't be toggled by apps; Control Center opens the system panels.")
             }
@@ -127,7 +127,7 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
     ScreenScaffold("Dynamic Island", nav) {
         item {
             GlassListGroup(footer = "A black pill around the punch-hole camera that shows live activities. Tap to open the app, hold for the card. With several apps live, swipe sideways for the next one and up to hide one. HyperOS's own island stays off. Hidden in fullscreen video and in games.") {
-                GlassSwitchRow("Enable Glass island", s.enabled, { update(s.copy(enabled = it)) })
+                GlassSwitchRow("Enable Koi island", s.enabled, { update(s.copy(enabled = it)) })
                 GlassRow(
                     "Drawn by",
                     subtitle = host.title,
@@ -138,7 +138,7 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
                 if (host != IslandHost.Accessibility && !canOverlay) {
                     GlassRow(
                         "Allow display over other apps",
-                        subtitle = "Fallback while Glass Gestures is off (drawn below the status bar)",
+                        subtitle = "Fallback while Koi Gestures is off (drawn below the status bar)",
                         icon = GlassIcons.Plus,
                         onClick = opener(activity, OverlayChecks.overlayPermissionIntent(context)),
                     )
@@ -146,7 +146,7 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
                 GlassSwitchRow("Show the pill when idle", s.showIdlePill, { update(s.copy(showIdlePill = it)) }, subtitle = "Covers the camera like iOS; needs a punch-hole camera")
                 GlassSwitchRow("One pop-up, not two", s.onePopUp, { update(s.copy(onePopUp = it)) }, subtitle =
                     if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED) "HyperOS's own pop-ups are off while the island shows them, and back in games, videos and on the lock screen"
-                    else "Not working: Glass has lost a permission that only a computer can give. Until then, turn off floating notifications in the system settings, app by app")
+                    else "Not working: Koi has lost a permission that only a computer can give. Until then, turn off floating notifications in the system settings, app by app")
                 GlassSwitchRow("Camera & mic dots", s.privacyDots, { update(s.copy(privacyDots = it)) }, subtitle = "Best effort; HyperOS shows its own dots too")
             }
         }
@@ -158,7 +158,7 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     GlassButton("Preview", onClick = {
                         if (s.enabled) OverlayRuntime.preview(context) else toast.show("Turn on the island to preview it")
-                        if (host == IslandHost.None) toast.show("Turn on Glass Gestures to see the island")
+                        if (host == IslandHost.None) toast.show("Turn on Koi Gestures to see the island")
                     })
                     GlassButton("Reset", onClick = { update(s.copy(offsetX = 0f, offsetY = 0f, scale = 1f)) })
                 }
@@ -176,7 +176,7 @@ private fun IslandSettingsScreen(nav: SettingsNav, resumeTick: Int, toast: Glass
             }
         }
         item {
-            GlassListGroup(title = "Activities", footer = "A card shows only what the app puts in its notification. One-time codes stay hidden while the phone is locked and leave after 5 minutes; Glass never saves them.") {
+            GlassListGroup(title = "Activities", footer = "A card shows only what the app puts in its notification. One-time codes stay hidden while the phone is locked and leave after 5 minutes; Koi never saves them.") {
                 IslandKind.entries.forEach { k ->
                     GlassSwitchRow(k.title, s.isOn(k), { on ->
                         update(s.copy(disabledKinds = if (on) s.disabledKinds - k else s.disabledKinds + k))
@@ -203,7 +203,7 @@ private fun PeopleScreen(nav: SettingsNav) {
     ScreenScaffold("Important people", nav) {
         item {
             GlassListGroup(footer = "Their messages and missed calls stay on screen for half a minute, as long as the app shows the name you have saved. " +
-                if (names.isEmpty()) "Glass needs to see your contacts for this list." else "The names stay on this phone.") {
+                if (names.isEmpty()) "Koi needs to see your contacts for this list." else "The names stay on this phone.") {
                 androidx.compose.foundation.layout.Box(Modifier.padding(10.dp)) {
                     com.shivam.glasslauncher.ui.glass.GlassTextField(query, { query = it }, placeholder = "Search contacts", variant = GlassVariant.Clear)
                 }
@@ -244,10 +244,10 @@ private fun ControlCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, toast
             GlassListGroup(footer = "Swipe down from the top-right corner. In Control Center, tap the pencil to rearrange: drag to reorder, tap a control to resize, remove or add controls. Long-press anywhere for the full HyperOS quick settings.") {
                 GlassSwitchRow("Control Center", s.controlCenter, { OverlayPrefs.setControlCenter(context, it) })
                 if (!gestures) {
-                    GlassRow("Needs Glass Gestures", subtitle = "Turn it on to use the corner swipes", icon = GlassIcons.Hand, iconTint = GlassColors.Red, onClick = opener(activity, SystemChecks.accessibilityIntents(context)))
+                    GlassRow("Needs Koi Gestures", subtitle = "Turn it on to use the corner swipes", icon = GlassIcons.Hand, iconTint = GlassColors.Red, onClick = opener(activity, SystemChecks.accessibilityIntents(context)))
                 }
                 GlassRow("Open Control Center now", icon = OverlayIcons.ControlCenter, onClick = {
-                    if (!OverlayRuntime.openPanel(PanelKind.ControlCenter)) toast.show("Turn on Glass Gestures first")
+                    if (!OverlayRuntime.openPanel(PanelKind.ControlCenter)) toast.show("Turn on Koi Gestures first")
                 })
             }
         }
@@ -262,7 +262,7 @@ private fun ControlCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, toast
                 )
                 GlassRow(
                     "Do Not Disturb access",
-                    subtitle = if (dnd) "Allowed" else "Optional: without it Glass asks through notification access",
+                    subtitle = if (dnd) "Allowed" else "Optional: without it Koi asks through notification access",
                     icon = OverlayIcons.Moon,
                     iconTint = if (dnd) GlassColors.Green else Color(0xFF5E5CE6),
                     onClick = if (dnd) null else opener(activity, OverlayChecks.dndAccessIntent()),
@@ -324,20 +324,20 @@ private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, 
                     onClick = if (listener) null else opener(activity, SystemChecks.notificationIntents(context)),
                 )
                 if (!gestures) {
-                    GlassRow("Needs Glass Gestures", subtitle = "Turn it on to use the corner swipes", icon = GlassIcons.Hand, iconTint = GlassColors.Red, onClick = opener(activity, SystemChecks.accessibilityIntents(context)))
+                    GlassRow("Needs Koi Gestures", subtitle = "Turn it on to use the corner swipes", icon = GlassIcons.Hand, iconTint = GlassColors.Red, onClick = opener(activity, SystemChecks.accessibilityIntents(context)))
                 }
                 GlassRow("Open Notification Center now", icon = GlassIcons.Bell, onClick = {
-                    if (!OverlayRuntime.openPanel(PanelKind.NotificationCenter)) toast.show("Turn on Glass Gestures first")
+                    if (!OverlayRuntime.openPanel(PanelKind.NotificationCenter)) toast.show("Turn on Koi Gestures first")
                 })
             }
         }
         item {
-            GlassListGroup(title = "Lock screen", footer = "Off by default. Glass's clock takes the place of HyperOS's and gets shorter as cards need room, while both screens share one wallpaper. Previews follow Android: with no screen lock everything shows; with a lock, \"Show sensitive content\" in system settings decides, and apps can still hide or shorten theirs. Replies and buttons always wait for unlock.") {
-                GlassSwitchRow("Private glass cards", s.lockScreenCards, { OverlayPrefs.setLockScreenCards(context, it) }, subtitle = "Glass clock and notification cards on the lock screen")
+            GlassListGroup(title = "Lock screen", footer = "Off by default. Koi's clock takes the place of HyperOS's and gets shorter as cards need room, while both screens share one wallpaper. Previews follow Android: with no screen lock everything shows; with a lock, \"Show sensitive content\" in system settings decides, and apps can still hide or shorten theirs. Replies and buttons always wait for unlock.") {
+                GlassSwitchRow("Private glass cards", s.lockScreenCards, { OverlayPrefs.setLockScreenCards(context, it) }, subtitle = "Koi clock and notification cards on the lock screen")
                 GlassSwitchRow("Lock screen widgets", s.lockWidgets, { OverlayPrefs.setLockWidgets(context, it) }, subtitle = "Battery, weather and your next event above the fingerprint sensor")
                 GlassRow("Preview a live ride", subtitle = "Rides and orders on their way sit above everything else", icon = OverlayIcons.Navigate, onClick = {
                     com.shivam.glasslauncher.overlay.notifications.NotificationHub.previewTrip(context)
-                    if (!OverlayRuntime.openPanel(PanelKind.NotificationCenter)) toast.show("Turn on Glass Gestures first")
+                    if (!OverlayRuntime.openPanel(PanelKind.NotificationCenter)) toast.show("Turn on Koi Gestures first")
                 })
                 GlassRow("System notification settings", icon = GlassIcons.Bell, onClick = opener(activity, listOf(android.content.Intent(Settings.ACTION_SETTINGS))))
             }
@@ -350,7 +350,7 @@ private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, 
             }
         }
         item {
-            GlassListGroup(title = "Clock", footer = "For Glass's lock screen and Notification Center, and for the clock on the Home Screen unless it has its own style.") {
+            GlassListGroup(title = "Clock", footer = "For Koi's lock screen and Notification Center, and for the clock on the Home Screen unless it has its own style.") {
                 ClockStyle(s.clock) { OverlayPrefs.setClock(context, it) }
                 GlassSwitchRow("Home clock looks the same", s.homeClock == null, { OverlayPrefs.setHomeClock(context, if (it) null else s.clock) })
                 s.homeClock?.let { own -> ClockStyle(own) { OverlayPrefs.setHomeClock(context, it) } }
@@ -360,14 +360,14 @@ private fun NotificationCenterSettingsScreen(nav: SettingsNav, resumeTick: Int, 
             GlassListGroup(title = "StandBy", footer = "Lock the phone and lay it on its side while it charges: a bedside clock, your day or your photos. Swipe to change it, tap to leave. In the dark it turns red.") {
                 GlassSwitchRow("StandBy", s.standBy, { OverlayPrefs.setStandBy(context, it) })
                 GlassRow("Preview StandBy", icon = OverlayIcons.Moon, onClick = {
-                    if (!OverlayRuntime.previewStandBy()) toast.show("Switch Glass Gestures on first")
+                    if (!OverlayRuntime.previewStandBy()) toast.show("Switch Koi Gestures on first")
                 })
             }
         }
         item {
             GlassListGroup(title = "Limits") {
-                GlassRow("HyperOS pop-up banners", subtitle = "Managed by the system. Glass no longer disables them.")
-                GlassRow("Restore system banners", subtitle = "If an earlier Glass build disabled pop-up notifications", onClick = {
+                GlassRow("HyperOS pop-up banners", subtitle = "Managed by the system. Koi no longer disables them.")
+                GlassRow("Restore system banners", subtitle = "If an earlier Koi build disabled pop-up notifications", onClick = {
                     val restored = try { Settings.Global.putInt(context.contentResolver, "heads_up_notifications_enabled", 1) } catch (_: SecurityException) { false }
                     if (restored) toast.show("System notification banners restored")
                     else {

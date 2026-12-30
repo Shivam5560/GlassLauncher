@@ -44,7 +44,7 @@ object OverlayChecks {
         return listOf(
             CheckResult(
                 "p3_island", "Dynamic Island overlay",
-                "Drawn by Glass Gestures as an accessibility overlay (no extra permission). Without it, \"Display over other apps\" is the fallback, drawn below the status bar. Hidden on the lock screen, in fullscreen video and in games.",
+                "Drawn by Koi Gestures as an accessibility overlay (no extra permission). Without it, \"Display over other apps\" is the fallback, drawn below the status bar. Hidden on the lock screen, in fullscreen video and in games.",
                 when {
                     !s.island.enabled -> CheckStatus.Info
                     gestures -> CheckStatus.Ok
@@ -55,14 +55,14 @@ object OverlayChecks {
                     !s.island.enabled -> "Turned off"
                     gestures -> "Accessibility overlay"
                     canOverlay && listener -> "Fallback: display over other apps"
-                    else -> "Not shown — turn on Glass Gestures"
+                    else -> "Not shown — turn on Koi Gestures"
                 },
                 if (s.island.enabled && !gestures) "Turn on" else null,
                 CheckFix.OpenIntents(SystemChecks.accessibilityIntents(context)),
             ),
             CheckResult(
                 "p3_overlay", "Display over other apps (optional)",
-                "Fallback for the island when Glass Gestures is off. Not needed while Glass Gestures is on.",
+                "Fallback for the island when Koi Gestures is off. Not needed while Koi Gestures is on.",
                 if (canOverlay) CheckStatus.Ok else CheckStatus.Info,
                 if (canOverlay) "Allowed" else "Not allowed",
                 if (canOverlay) null else "Allow", CheckFix.OpenIntents(overlayPermissionIntent(context)),
@@ -76,7 +76,7 @@ object OverlayChecks {
             ),
             CheckResult(
                 "p3_corners", "Control & Notification Center swipes",
-                "Swipe down from the top, left of the camera or on it, for Glass's Notification Center. Right of the camera HyperOS's control centre opens. This needs Glass Gestures; without it HyperOS's own notifications open.",
+                "Swipe down from the top, left of the camera or on it, for Koi's Notification Center. Right of the camera HyperOS's control centre opens. This needs Koi Gestures; without it HyperOS's own notifications open.",
                 when {
                     !panels -> CheckStatus.Info
                     gestures -> CheckStatus.Ok
@@ -85,7 +85,7 @@ object OverlayChecks {
                 when {
                     !panels -> "Turned off"
                     gestures -> "On (centre pull opens HyperOS shade)"
-                    else -> "Needs Glass Gestures"
+                    else -> "Needs Koi Gestures"
                 },
                 if (panels && !gestures) "Turn on" else null,
                 CheckFix.OpenIntents(SystemChecks.accessibilityIntents(context)),
@@ -99,7 +99,7 @@ object OverlayChecks {
             ),
             CheckResult(
                 "p3_dnd", "Do Not Disturb access",
-                "Lets the Control Center Do Not Disturb toggle switch it directly. Without it Glass asks through notification access instead.",
+                "Lets the Control Center Do Not Disturb toggle switch it directly. Without it Koi asks through notification access instead.",
                 when {
                     dnd -> CheckStatus.Ok
                     listener -> CheckStatus.Info
@@ -119,7 +119,7 @@ object OverlayChecks {
             ),
             CheckResult(
                 "p3_banners", "HyperOS pop-up banners",
-                "Heads-up banners come from HyperOS and can't be suppressed by another app. Glass shows its own island peek as well; turn it off in Dynamic Island settings if you get both.",
+                "Heads-up banners come from HyperOS and can't be suppressed by another app. Koi shows its own island peek as well; turn it off in Dynamic Island settings if you get both.",
                 CheckStatus.Info, "Can't be suppressed", null, CheckFix.None,
             ),
             CheckResult(

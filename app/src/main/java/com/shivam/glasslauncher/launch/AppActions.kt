@@ -56,7 +56,7 @@ class AppActions(private val context: Context) {
         }
         val prompt = BiometricPrompt.Builder(activity)
             .setTitle(title)
-            .setSubtitle("Glass Launcher")
+            .setSubtitle("Koi")
             .setAllowedAuthenticators(authenticators)
             .setConfirmationRequired(false)
             .build()
