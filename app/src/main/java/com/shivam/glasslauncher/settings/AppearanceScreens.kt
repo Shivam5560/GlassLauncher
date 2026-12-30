@@ -150,7 +150,7 @@ private fun GlobalAppearanceScreen(nav: SettingsNav, settings: LauncherSettings)
                     if (settings.iconPack.isEmpty()) "System icons"
                     else context.packageManager.run { runCatching { getApplicationLabel(getApplicationInfo(settings.iconPack, 0)).toString() }.getOrDefault(settings.iconPack) }
                 }
-                GlassListGroup(title = "Icon appearance", footer = "Shape applies to icons Glass draws itself; icon pack artwork keeps its own shape.") {
+                GlassListGroup(title = "Icon appearance", footer = "Shape applies to icons Koi draws itself; icon pack artwork keeps its own shape.") {
                     GlassRow("Icon pack", subtitle = packName, icon = GlassIcons.Grid, iconTint = GlassColors.Orange, onClick = { nav.push("iconpack") })
                     GlassRow("Icon style", subtitle = "Light, dark or tinted pack artwork", icon = GlassIcons.Palette, iconTint = Color(0xFF30D158), onClick = { nav.push("iconstyle") })
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -195,7 +195,7 @@ private fun GlobalAppearanceScreen(nav: SettingsNav, settings: LauncherSettings)
                 GlassListGroup(
                     title = "Ultra-immersive",
                     footer = if (gesturesOn) "Hides the navigation bar on Home and in the drawer; swipe from the edge to show it for a moment."
-                    else "The navigation bar stays because HyperOS forces 3-button navigation for other launchers; turn on Glass Gestures to hide it.",
+                    else "The navigation bar stays because HyperOS forces 3-button navigation for other launchers; turn on Koi Gestures to hide it.",
                 ) {
                     GlassSwitchRow("Ultra-immersive mode", settings.immersive, { app.settings.setImmersive(it) })
                 }

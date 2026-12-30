@@ -40,7 +40,7 @@ internal fun SettingsDashboard(nav: SettingsNav, settings: LauncherSettings, wal
     val defaultHome = remember(resumeTick) { SystemChecks.isDefaultHome(context) }
     fun open(route: String) { focus.clearFocus(); nav.push(route) }
 
-    ScreenScaffold("Settings", nav, subtitle = "A little more you. A lot more Glass.") {
+    ScreenScaffold("Settings", nav, subtitle = "A little more you. A lot more Koi.") {
         item("search") {
             GlassTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Search settings",
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -74,7 +74,7 @@ internal fun SettingsDashboard(nav: SettingsNav, settings: LauncherSettings, wal
             if (!defaultHome) {
                 item("setup") {
                     GlassListGroup {
-                        GlassRow("Make Glass your home", subtitle = "Finish setup for a seamless experience", icon = GlassIcons.Check,
+                        GlassRow("Make Koi your home", subtitle = "Finish setup for a seamless experience", icon = GlassIcons.Check,
                             iconTint = GlassColors.Green, onClick = { open("check") })
                     }
                 }
@@ -96,9 +96,9 @@ internal fun SettingsDashboard(nav: SettingsNav, settings: LauncherSettings, wal
             }
             item("privacy") {
                 GlassListGroup(title = "Privacy & care") {
-                    GlassRow("Hidden apps", subtitle = if (settings.hidden.isEmpty()) "Choose what stays out of sight" else "${settings.hidden.size} hidden from Glass",
+                    GlassRow("Hidden apps", subtitle = if (settings.hidden.isEmpty()) "Choose what stays out of sight" else "${settings.hidden.size} hidden from Koi",
                         icon = GlassIcons.EyeOff, onClick = { open("hidden") })
-                    GlassRow("Locked apps", subtitle = if (settings.locked.isEmpty()) "Extra protection when opening from Glass" else "${settings.locked.size} protected in Glass",
+                    GlassRow("Locked apps", subtitle = if (settings.locked.isEmpty()) "Extra protection when opening from Koi" else "${settings.locked.size} protected in Koi",
                         icon = GlassIcons.Lock, onClick = { open("locked") })
                     GlassRow("Payment & sensitive apps", subtitle = "${settings.gestures.pauseForApps.size} apps · gestures and ad blocking pause in these",
                         icon = GlassIcons.Hand, onClick = { open("payment") })
@@ -114,7 +114,7 @@ internal fun SettingsDashboard(nav: SettingsNav, settings: LauncherSettings, wal
                     GlassIcon(GlassIcons.Sparkle, size = 22.dp, tint = ink.copy(alpha = 0.65f))
                     Spacer(Modifier.height(8.dp))
                     GlassText("Made for your everyday.", style = GlassType.Footnote, color = ink.copy(alpha = 0.7f))
-                    GlassText("No ads. No analytics. Just Glass.", Modifier.padding(top = 4.dp), style = GlassType.Caption, color = ink.copy(alpha = 0.55f))
+                    GlassText("No ads. No analytics. Just Koi.", Modifier.padding(top = 4.dp), style = GlassType.Caption, color = ink.copy(alpha = 0.55f))
                 }
             }
         }
@@ -213,7 +213,7 @@ internal fun AccessibilityScreen(nav: SettingsNav, settings: LauncherSettings) {
             }
         }
         item {
-            GlassListGroup(title = "Motion", footer = "Glass also follows the phone's own Remove animations and text size.") {
+            GlassListGroup(title = "Motion", footer = "Koi also follows the phone's own Remove animations and text size.") {
                 GlassSwitchRow("Reduce motion", settings.reduceMotion, { app.settings.setReduceMotion(it) }, subtitle = "No tilting, wobbling or flying icons, and pages simply slide")
             }
         }
@@ -237,20 +237,20 @@ internal fun HomePreferencesScreen(nav: SettingsNav, settings: LauncherSettings,
         item {
             GlassListGroup(title = "Wallpaper & atmosphere") {
                 GlassRow("Your wallpaper", subtitle = "Choose a photo or manage wallpaper access", icon = GlassIcons.Home, onClick = { nav.push("wallpaper") })
-                GlassSwitchRow("Soft wallpaper blur", settings.homeBlur, { app.settings.setHomeBlur(it) }, subtitle = if (wallpaper.image != null) "Let your icons and widgets stand out" else "Set your wallpaper through Glass to enable the effect")
+                GlassSwitchRow("Soft wallpaper blur", settings.homeBlur, { app.settings.setHomeBlur(it) }, subtitle = if (wallpaper.image != null) "Let your icons and widgets stand out" else "Set your wallpaper through Koi to enable the effect")
                 GlassSwitchRow("Consistent dimming", settings.darkerPages, { app.settings.setDarkerPages(it) }, subtitle = "Keep every home page equally calm")
                 GlassSwitchRow("True Tone", settings.trueTone, { app.settings.setTrueTone(it) }, subtitle = trueToneNow?.let { "The whole screen matches the light around you · $it K" } ?: if (settings.trueTone) "Needs the Glass True Tone companion app" else "Match the whole screen to the light around you")
                 if (settings.trueTone) GlassSliderRow("True Tone strength", settings.trueToneStrength, 0.2f..1f, { "${(it * 100).toInt()}%" }) { app.settings.setTrueToneStrength(it) }
                 GlassSwitchRow("HDR highlights", settings.hdr, { app.settings.setHdr(it) }, subtitle = "Glass you touch and HDR photos shine brighter than white")
                 GlassSwitchRow("Icons with depth", settings.appearance.iconDepth, { app.settings.setAppearance(settings.appearance.copy(iconDepth = it)) }, subtitle = "Light runs across your icons as you tilt the phone, and their layers shift")
-                GlassSwitchRow("Wallpaper depth", settings.wallpaperParallax, { app.settings.setWallpaperParallax(it) }, subtitle = if (wallpaper.image != null) "A subtle shift as you tilt your phone" else "Set your wallpaper through Glass to enable the effect")
+                GlassSwitchRow("Wallpaper depth", settings.wallpaperParallax, { app.settings.setWallpaperParallax(it) }, subtitle = if (wallpaper.image != null) "A subtle shift as you tilt your phone" else "Set your wallpaper through Koi to enable the effect")
             }
         }
         item {
             GlassListGroup(title = "Movement & navigation") {
                 GlassRow("Home gestures", subtitle = "Swipes, double tap & more", icon = GlassIcons.Hand, onClick = { nav.push("homegestures") })
                 GlassSwitchRow("Loop home pages", settings.infiniteScroll, { app.settings.setInfiniteScroll(it) }, subtitle = "Continue from App Library to Today view")
-                GlassSwitchRow("Immersive mode", settings.immersive, { app.settings.setImmersive(it) }, subtitle = if (gesturesOn) "Hide system bars for more room" else "Hides the status bar; enable Glass Gestures to also hide navigation")
+                GlassSwitchRow("Immersive mode", settings.immersive, { app.settings.setImmersive(it) }, subtitle = if (gesturesOn) "Hide system bars for more room" else "Hides the status bar; enable Koi Gestures to also hide navigation")
             }
         }
     }

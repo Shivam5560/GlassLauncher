@@ -131,7 +131,7 @@ fun WidgetPickerSheet(widgets: WidgetUiState) {
             }
             item("note") {
                 GlassText(
-                    "Some apps ask you to allow Glass to create widgets the first time, and some open a setup screen. Widgets that can resize get handles in edit mode.",
+                    "Some apps ask you to allow Koi to create widgets the first time, and some open a setup screen. Widgets that can resize get handles in edit mode.",
                     Modifier.padding(horizontal = 20.dp),
                     style = GlassType.Footnote,
                     color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.65f),

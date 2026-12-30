@@ -12,7 +12,7 @@ internal data class SettingsDestination(
 internal object SettingsCatalog {
     val entries = listOf(
         SettingsDestination("appearance", "Appearance", "Material, colours, icons & layout", "Personalise", "theme solid frosted liquid glass amoled size dock folders animation corner radius"),
-        SettingsDestination("looks", "Looks", "Change everything about how Glass looks in one tap", "Personalise", "theme save share send switch preset icons glass clock font wallpaper undo"),
+        SettingsDestination("looks", "Looks", "Change everything about how Koi looks in one tap", "Personalise", "theme save share send switch preset icons glass clock font wallpaper undo"),
         SettingsDestination("wallpapers", "Wallpapers", "Find a new backdrop for your day", "Personalise", "background gallery light dark moving 3d animated live"),
         SettingsDestination("wallpaper", "Your wallpaper", "Choose a photo or manage wallpaper access", "Personalise", "image photos refraction files"),
         SettingsDestination("iconpack", "Icon packs", "Give your apps a consistent look", "Personalise", "system icons artwork"),
@@ -30,12 +30,12 @@ internal object SettingsCatalog {
         SettingsDestination("overlays", "Island & Centers", "Music, notifications & quick controls", "Everyday", "dynamic island control center"),
         SettingsDestination("pinned", "Pinned shortcuts", "Manage shortcuts added by apps", "Everyday"),
         SettingsDestination("hidden", "Hidden apps", "Choose what stays out of sight", "Privacy & care", "hide private"),
-        SettingsDestination("locked", "Locked apps", "Require authentication when opened from Glass", "Privacy & care", "lock fingerprint face biometric security"),
+        SettingsDestination("locked", "Locked apps", "Require authentication when opened from Koi", "Privacy & care", "lock fingerprint face biometric security"),
         SettingsDestination("payment", "Payment & sensitive apps", "Gestures and ad blocking pause while these are open", "Privacy & care", "upi bank pay phonepe gpay paytm accessibility ad block dns adguard"),
         SettingsDestination("backup", "Backup & restore", "Keep your setup safe", "Privacy & care", "export import save layout data"),
         SettingsDestination("check", "System check", "Permissions & launcher health", "Privacy & care", "default home battery notification access"),
-        SettingsDestination("setup", "Setup guide", "Get the most from Glass", "Privacy & care", "hyperos autostart restrictions permissions"),
-        SettingsDestination("about", "About Glass", "A little more about your launcher", "Privacy & care", "version license"),
+        SettingsDestination("setup", "Setup guide", "Get the most from Koi", "Privacy & care", "hyperos autostart restrictions permissions"),
+        SettingsDestination("about", "About Koi", "A little more about your launcher", "Privacy & care", "version license"),
     )
 
     fun search(query: String): List<SettingsDestination> {

@@ -118,7 +118,7 @@ object SystemChecks {
     fun batteryIntents(context: Context): List<Intent> = listOf(
         Intent("miui.intent.action.HIDDEN_APPS_CONFIG_ACTIVITY")
             .putExtra("package_name", context.packageName)
-            .putExtra("package_label", "Glass Launcher"),
+            .putExtra("package_label", "Koi"),
         Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
         appDetails(context),
     )
@@ -158,7 +158,7 @@ object SystemChecks {
         return listOf(
             CheckResult(
                 "home", "Default Home app", "Needed to replace the HyperOS launcher and to show app shortcuts.",
-                if (home) CheckStatus.Ok else CheckStatus.Off, if (home) "Glass is your Home app" else "Not default",
+                if (home) CheckStatus.Ok else CheckStatus.Off, if (home) "Koi is your Home app" else "Not default",
                 if (home) null else "Set as default", CheckFix.OpenIntents(homeIntents(context)),
             ),
             CheckResult(
@@ -174,7 +174,7 @@ object SystemChecks {
                 confirmable = !restrictedInferred,
             ),
             CheckResult(
-                "gestures", "Glass Gestures (Accessibility)", "HyperOS forces 3-button navigation for every third-party launcher; this service brings back Home/Back/Recents swipes and the home pill, plus double-tap to lock and hiding the nav bar in ultra-immersive mode.",
+                "gestures", "Koi Gestures (Accessibility)", "HyperOS forces 3-button navigation for every third-party launcher; this service brings back Home/Back/Recents swipes and the home pill, plus double-tap to lock and hiding the nav bar in ultra-immersive mode.",
                 if (gestures) CheckStatus.Ok else CheckStatus.Off, if (gestures) "On" else "Off",
                 if (gestures) null else "Turn on", CheckFix.OpenIntents(accessibilityIntents(context)),
             ),
@@ -184,7 +184,7 @@ object SystemChecks {
                 if (badges) null else "Turn on", CheckFix.OpenIntents(notificationIntents(context)),
             ),
             CheckResult(
-                "messages", "Messages from Glass", "Tells you when gestures pause because another app opened a payment app.",
+                "messages", "Messages from Koi", "Tells you when gestures pause because another app opened a payment app.",
                 if (messages) CheckStatus.Ok else CheckStatus.Warning, if (messages) "On" else "Off — gestures pause without a word",
                 if (messages) null else "Allow", CheckFix.RequestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)),
             ),
@@ -219,7 +219,7 @@ object SystemChecks {
                 if (wallpaper.path == WallpaperPath.None) "Choose wallpaper" else null, CheckFix.InApp("wallpaper"),
             ),
             CheckResult(
-                "blur", "Background blur", "Compositor blur behind Glass. Off in battery saver and on some HyperOS builds; Glass then uses a pre-blurred wallpaper or solid tinted glass.",
+                "blur", "Background blur", "Compositor blur behind Koi. Off in battery saver and on some HyperOS builds; Koi then uses a pre-blurred wallpaper or solid tinted glass.",
                 if (crossBlur) CheckStatus.Ok else CheckStatus.Warning, if (crossBlur) "Available" else "Unavailable — using fallback",
                 if (crossBlur) null else "Battery settings", CheckFix.OpenIntents(listOf(Intent(Intent.ACTION_POWER_USAGE_SUMMARY), Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))),
             ),
@@ -240,7 +240,7 @@ object SystemChecks {
                 if (calls) null else "Allow", CheckFix.RequestPermissions(arrayOf(Manifest.permission.CALL_PHONE)),
             ),
             CheckResult(
-                "shortcuts", "App shortcuts", "Long-press shortcuts only work while Glass is the default Home app.",
+                "shortcuts", "App shortcuts", "Long-press shortcuts only work while Koi is the default Home app.",
                 if (shortcuts) CheckStatus.Ok else CheckStatus.Warning, if (shortcuts) "Available" else "Unavailable",
                 if (shortcuts) null else "Set as default", CheckFix.OpenIntents(homeIntents(context)),
             ),
@@ -253,12 +253,12 @@ object SystemChecks {
             ?.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR) != null
         return listOf(
             CheckResult(
-                "drawershortcuts", "Drawer shortcuts", "App shortcuts added to drawer categories open only while Glass is the default Home app.",
+                "drawershortcuts", "Drawer shortcuts", "App shortcuts added to drawer categories open only while Koi is the default Home app.",
                 if (home) CheckStatus.Ok else CheckStatus.Warning, if (home) "Available" else "Unavailable",
                 if (home) null else "Set as default", CheckFix.OpenIntents(homeIntents(context)),
             ),
             CheckResult(
-                "immersive", "Ultra-immersive", "Hides the navigation bar on Home and in the drawer, only with Glass Gestures on, because HyperOS forces 3-button navigation for other launchers.",
+                "immersive", "Ultra-immersive", "Hides the navigation bar on Home and in the drawer, only with Koi Gestures on, because HyperOS forces 3-button navigation for other launchers.",
                 when {
                     !settings.immersive -> CheckStatus.Info
                     gestures -> CheckStatus.Ok
@@ -267,7 +267,7 @@ object SystemChecks {
                 when {
                     !settings.immersive -> "Off"
                     gestures -> "Status and navigation bars hidden"
-                    else -> "Status bar only — turn on Glass Gestures"
+                    else -> "Status bar only — turn on Koi Gestures"
                 },
                 if (settings.immersive && !gestures) "Turn on gestures" else null, CheckFix.OpenIntents(accessibilityIntents(context)),
             ),
@@ -289,7 +289,7 @@ object SystemChecks {
                 null, CheckFix.InApp("fonts"),
             ),
             CheckResult(
-                "pinned", "Pinned shortcuts", "Other apps' “Add to Home screen” requests reach Glass only while it is the default Home app.",
+                "pinned", "Pinned shortcuts", "Other apps' “Add to Home screen” requests reach Koi only while it is the default Home app.",
                 if (home) CheckStatus.Ok else CheckStatus.Warning, if (home) "Accepted" else "Unavailable",
                 if (home) null else "Set as default", CheckFix.OpenIntents(homeIntents(context)),
             ),

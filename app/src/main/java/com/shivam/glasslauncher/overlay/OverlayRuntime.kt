@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class IslandHost(val title: String) {
-    Accessibility("Accessibility overlay (Glass Gestures)"),
+    Accessibility("Accessibility overlay (Koi Gestures)"),
     DisplayOverlay("Display over other apps (fallback, drawn below the status bar)"),
     None("Not running"),
 }

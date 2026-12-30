@@ -79,7 +79,7 @@ class BackupManager(private val app: GlassApp) {
                 val n = s.read(chunk)
                 if (n < 0) break
                 total += n
-                if (total > BackupCodec.MAX_BYTES) throw BackupFormatException("File is too large to come from Glass")
+                if (total > BackupCodec.MAX_BYTES) throw BackupFormatException("File is too large to come from Koi")
                 buf.write(chunk, 0, n)
             }
             buf.toByteArray()

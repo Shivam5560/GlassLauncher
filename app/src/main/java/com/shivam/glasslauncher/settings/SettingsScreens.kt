@@ -110,7 +110,7 @@ fun SettingsScreen(
             val set = settings.gestures.excludedApps.let { if (on) it + e.packageName else it - e.packageName }
             app.settings.setGestures(settings.gestures.copy(excludedApps = set))
         }
-        "payment" -> AppToggleScreen(nav, "Payment & sensitive apps", "UPI, bank and other apps that refuse to open with an accessibility service or ad blocking. While one is open Glass Gestures switches off (HyperOS's floating button gives Back and Home) and Private DNS ad blocking pauses; both come back when you leave the app.", byPackage = true, isOn = { it.packageName in settings.gestures.pauseForApps }) { e, on ->
+        "payment" -> AppToggleScreen(nav, "Payment & sensitive apps", "UPI, bank and other apps that refuse to open with an accessibility service or ad blocking. While one is open Koi Gestures switches off (HyperOS's floating button gives Back and Home) and Private DNS ad blocking pauses; both come back when you leave the app.", byPackage = true, isOn = { it.packageName in settings.gestures.pauseForApps }) { e, on ->
             val set = settings.gestures.pauseForApps.let { if (on) it + e.packageName else it - e.packageName }
             app.settings.setGestures(settings.gestures.copy(pauseForApps = set))
         }
@@ -126,7 +126,7 @@ fun SettingsScreen(
             com.shivam.glasslauncher.overlay.OverlayPrefs.setIsland(app, island.copy(quietApps = if (on) island.quietApps + e.packageName else island.quietApps - e.packageName))
         }
         }
-        "locked" -> AppToggleScreen(nav, "Locked apps", "Glass asks for your fingerprint, face or screen lock before opening these — only when opened from Glass. Opening them from notifications or Recents bypasses the lock.", byPackage = false, isOn = { it.key in settings.locked }) { e, on ->
+        "locked" -> AppToggleScreen(nav, "Locked apps", "Koi asks for your fingerprint, face or screen lock before opening these — only when opened from Koi. Opening them from notifications or Recents bypasses the lock.", byPackage = false, isOn = { it.key in settings.locked }) { e, on ->
             app.settings.setLocked(e.key, on)
         }
         "check" -> SystemCheckScreen(nav, settings, wallpaper, resumeTick, setupMode = false, onFinish = onFinish)
@@ -185,9 +185,9 @@ private fun GlassTuningScreen(nav: SettingsNav, settings: LauncherSettings) {
                 }
             }
             item {
-                GlassListGroup(title = "Effects", footer = "Tilt lighting uses the motion sensors only while Glass is on screen.") {
+                GlassListGroup(title = "Effects", footer = "Tilt lighting uses the motion sensors only while Koi is on screen.") {
                     GlassSwitchRow("Tilt-following highlights", draft.tiltLighting, { v -> update { it.copy(tiltLighting = v) } })
-                    GlassSwitchRow("Refract the wallpaper", draft.wallpaperBackdrop, { v -> update { it.copy(wallpaperBackdrop = v) } }, subtitle = "Needs a wallpaper set through Glass or All files access")
+                    GlassSwitchRow("Refract the wallpaper", draft.wallpaperBackdrop, { v -> update { it.copy(wallpaperBackdrop = v) } }, subtitle = "Needs a wallpaper set through Koi or All files access")
                     GlassSwitchRow("Liquid lens shader", draft.liquidEffects, { v -> update { it.copy(liquidEffects = v) } }, subtitle = "Off = frosted glass only (blur + tint + rim). Applies after reopening.")
                 }
             }
@@ -297,7 +297,7 @@ private fun WallpaperScreen(nav: SettingsNav, wallpaper: WallpaperSource.Snapsho
             }
         }
         item {
-            GlassListGroup(title = "Path A · recommended", footer = "Pick any photo. Glass sets it as your wallpaper and keeps a copy so panels can bend it like real glass. Glass never captures your screen.") {
+            GlassListGroup(title = "Path A · recommended", footer = "Pick any photo. Koi sets it as your wallpaper and keeps a copy so panels can bend it like real glass. Koi never captures your screen.") {
                 GlassSwitchRow("Also set lock screen", lockToo, { lockToo = it })
                 GlassRow(if (busy) "Setting wallpaper…" else "Choose from Photos", icon = GlassIcons.Plus, onClick = if (busy) null else {
                     { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -305,7 +305,7 @@ private fun WallpaperScreen(nav: SettingsNav, wallpaper: WallpaperSource.Snapsho
             }
         }
         item {
-            GlassListGroup(title = "Path B", footer = "Android 14+ only lets apps read the current wallpaper with All files access. Glass uses it for nothing else.") {
+            GlassListGroup(title = "Path B", footer = "Android 14+ only lets apps read the current wallpaper with All files access. Koi uses it for nothing else.") {
                 GlassRow("Grant All files access", subtitle = if (app.wallpaper.canReadWallpaper()) "Granted" else "Not granted", icon = GlassIcons.Lock, onClick = {
                     if (!SystemChecks.launchFirst(activity, SystemChecks.allFilesIntents(context))) toast.show("Not available on this phone")
                 })
@@ -365,7 +365,7 @@ private fun GesturesScreen(nav: SettingsNav, settings: LauncherSettings, resumeT
         item {
             GlassListGroup(footer = "Swipe up from the bottom for Home, swipe up and hold for Recents (opens the HyperOS recents screen), swipe in from a side for Back. There is no app-shrinks-into-icon animation: Android doesn't allow it for third-party launchers.") {
                 GlassRow(
-                    "Glass Gestures service",
+                    "Koi Gestures service",
                     subtitle = if (enabled) "On" else "Off — allow restricted settings first, then turn it on",
                     icon = GlassIcons.Hand,
                     iconTint = if (enabled) GlassColors.Green else GlassColors.Red,
@@ -461,11 +461,11 @@ private fun SystemCheckScreen(
     val order = if (setupMode) listOf("home", "restricted", "gestures", "badges", "autostart", "battery", "wallpaper") else null
     val shown = if (order != null) order.mapNotNull { id -> checks.firstOrNull { it.id == id } } else checks
 
-    ScreenScaffold(if (setupMode) "Set up Glass" else "System check", nav) {
+    ScreenScaffold(if (setupMode) "Set up Koi" else "System check", nav) {
         if (setupMode) {
             item {
-                GlassListGroup(footer = "HyperOS forces 3-button navigation whenever ANY third-party launcher is the default Home app (Smart Launcher and every other launcher too) — that is HyperOS, not Glass, and there is no setting to undo it. Glass Gestures (step 3) is the fix: swipe up for Home, swipe up and hold for Recents, swipe in from a side for Back. The other steps keep Glass running. Do them in order.") {
-                    GlassRow("Welcome to Glass", subtitle = "About two minutes of setup", icon = GlassIcons.Sparkle, iconTint = GlassColors.Accent)
+                GlassListGroup(footer = "HyperOS forces 3-button navigation whenever ANY third-party launcher is the default Home app (Smart Launcher and every other launcher too) — that is HyperOS, not Koi, and there is no setting to undo it. Koi Gestures (step 3) is the fix: swipe up for Home, swipe up and hold for Recents, swipe in from a side for Back. The other steps keep Koi running. Do them in order.") {
+                    GlassRow("Welcome to Koi", subtitle = "About two minutes of setup", icon = GlassIcons.Sparkle, iconTint = GlassColors.Accent)
                 }
             }
         } else {
@@ -563,7 +563,7 @@ private fun AboutScreen(nav: SettingsNav) {
     ScreenScaffold("About", nav) {
         item {
             GlassListGroup(footer = "An original launcher inspired by iOS design. Not affiliated with Apple; no Apple artwork is used. No analytics or ads. The only network use is the weather widget (Open-Meteo), the One AI idea a day widget (GitHub) and Google search intents.") {
-                GlassRow("Glass Launcher", subtitle = "Version $version")
+                GlassRow("Koi", subtitle = "Version $version")
                 GlassRow("Inter typeface", subtitle = "© The Inter Project Authors, SIL Open Font License 1.1")
             }
         }

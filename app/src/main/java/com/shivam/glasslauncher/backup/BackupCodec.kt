@@ -99,10 +99,10 @@ object BackupCodec {
 
     fun decode(text: String, format: String = FORMAT): BackupData {
         val what = if (format == LOOK) "look" else "backup"
-        val root = try { JSONObject(text) } catch (e: Exception) { throw BackupFormatException("Not a Glass $what (unreadable JSON)") }
-        if (root.optString("format") != format) throw BackupFormatException("Not a Glass $what")
+        val root = try { JSONObject(text) } catch (e: Exception) { throw BackupFormatException("Not a Koi $what (unreadable JSON)") }
+        if (root.optString("format") != format) throw BackupFormatException("Not a Koi $what")
         val version = root.optInt("version", -1)
-        if (version < 1 || version > VERSION) throw BackupFormatException("Version $version of this $what is not supported by this Glass")
+        if (version < 1 || version > VERSION) throw BackupFormatException("Version $version of this $what is not supported by this Koi")
         val files = LinkedHashMap<String, String>()
         root.optJSONObject("files")?.let { o -> for (k in o.keys()) if (safeName(k)) files[k] = o.getString(k) }
         val prefs = LinkedHashMap<String, List<PrefEntry>>()

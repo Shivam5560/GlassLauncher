@@ -329,7 +329,7 @@ private fun PhotoSettings(widgets: WidgetUiState, inst: WidgetInstance) {
     val context = LocalContext.current
     val pick = rememberPhotoPicker(inst.id) { n -> widgets.toast.show("$n photo${if (n == 1) "" else "s"} added") }
     val count = remember(inst[WidgetKeys.PHOTO_COUNT]) { PhotoStore.files(context, inst.id).size }
-    GlassListGroup(title = "Photos", footer = "Photos are picked with the system Photo Picker; Glass gets no access to the rest of your library. Copies are kept inside Glass.") {
+    GlassListGroup(title = "Photos", footer = "Photos are picked with the system Photo Picker; Koi gets no access to the rest of your library. Copies are kept inside Koi.") {
         GlassRow(if (count == 0) "Choose Photos" else "Replace Photos", subtitle = if (count == 0) null else "$count photo${if (count == 1) "" else "s"}", icon = WidgetGlyphs.Photo, onClick = pick)
     }
 }

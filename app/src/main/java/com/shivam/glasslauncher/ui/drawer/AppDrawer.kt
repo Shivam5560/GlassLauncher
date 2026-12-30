@@ -318,7 +318,7 @@ fun AppDrawerOverlay(
                             onFolder = { f, r -> state.folderOrigin = r; state.folder = f },
                             onShortcut = { s, b ->
                                 if (!vm.startDrawerShortcut(activity, s, b)) {
-                                    ui.toast.show("Shortcuts open only while Glass is your default Home app.")
+                                    ui.toast.show("Shortcuts open only while Koi is your default Home app.")
                                 } else {
                                     state.closeAll()
                                 }

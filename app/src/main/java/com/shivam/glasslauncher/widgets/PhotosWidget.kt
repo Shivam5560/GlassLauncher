@@ -50,7 +50,7 @@ fun PhotosWidget(inst: WidgetInstance, size: WidgetSize, modifier: Modifier = Mo
     if (files.isEmpty()) {
         WidgetPrompt(
             icon = WidgetGlyphs.Photo,
-            text = if (size == WidgetSize.SMALL) "Pick photos to show" else "Pick photos to show here. Glass only sees the ones you pick.",
+            text = if (size == WidgetSize.SMALL) "Pick photos to show" else "Pick photos to show here. Koi only sees the ones you pick.",
             action = "Choose",
             onAction = pick,
             size = size,

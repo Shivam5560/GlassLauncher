@@ -465,7 +465,7 @@ private fun SpotlightResultsList(
         }
         if (results.needsContactsPermission) {
             item("contactsPerm") {
-                Section("Contacts", footer = "Contacts stay on your phone; Glass only reads them to show matches here.") {
+                Section("Contacts", footer = "Contacts stay on your phone; Koi only reads them to show matches here.") {
                     GlassRow("Search your contacts too", icon = GlassIcons.Person, onClick = onAllowContacts)
                 }
             }
@@ -513,7 +513,7 @@ private fun SpotlightResultsList(
         }
         if (results.needsFilesPermission) {
             item("filesPerm") {
-                Section("Files", footer = "Turn on All files access for Glass. Files are searched on your phone; nothing leaves it.") {
+                Section("Files", footer = "Turn on All files access for Koi. Files are searched on your phone; nothing leaves it.") {
                     GlassRow("Search your files too", icon = GlassIcons.Doc, onClick = onAllowFiles)
                 }
             }

@@ -1,4 +1,7 @@
-# Glass Launcher
+# Koi
+
+Formerly Glass Launcher; the package is still `com.shivam.glasslauncher`, and "Glass" in the code and in older docs is the same app.
+The icon is drawn by `tools/icon/koi.py`.
 
 An original, iOS-inspired Android launcher built around **Liquid Glass**: translucent, refracting
 panels that float over your wallpaper. Built for the Redmi Turbo 5 on HyperOS (Android 15/16),
@@ -51,7 +54,7 @@ and works on any Android 12+ phone (minSdk 31).
   masked to a squircle using the pack's iconback, mask and upon.
 - **Drag and drop.** Long-press and drag icons between cells, pages (dwell at the edge), the dock and
   folders. Long-press an app in the app drawer and keep moving to drag it onto Home.
-- **Glass Gestures.** An AccessibilityService with thin overlay zones:
+- **Koi Gestures.** An AccessibilityService with thin overlay zones:
   - swipe up = Home, swipe up and hold = Recents, edge swipe = Back (with a glass stretch bubble);
   - a glass home-indicator pill;
   - per-app exclusions, and the zones auto-pause while the keyboard is up;
@@ -88,7 +91,7 @@ and works on any Android 12+ phone (minSdk 31).
 
 For every drawable `name` mapped in `appfilter.xml`, a pack may ship `name_dark` (dark glass tile,
 coloured glyph) and `name_tinted` (white monochrome glyph on transparent; the launcher draws the
-tile and tints the glyph). Glass Launcher picks them by icon style and falls back to `name`.
+tile and tints the glyph). Koi picks them by icon style and falls back to `name`.
 
 ## Install
 
@@ -115,7 +118,7 @@ artwork taken from it). The RSS/news feed page is out of scope.
   an app → Move to category. Settings → App drawer: launch view and transition.
 - **Widgets:** At a glance, Compass (rotation-vector sensor), Icon group (2×2 / 4×4), Smart search,
   alongside the existing ones.
-- **Ultra-immersive mode:** hides the status bar (and the nav bar with Glass Gestures).
+- **Ultra-immersive mode:** hides the status bar (and the nav bar with Koi Gestures).
 - **Appearance:** one screen with a live preview: Solid / Frosted / Liquid Glass presets, per-role
   colours (Background, Cards & buttons, Widget, Panel), icon shape and size, labels, widget corner
   radius, font, folders and home page animation.
@@ -125,12 +128,12 @@ artwork taken from it). The RSS/news feed page is out of scope.
 
 ## HyperOS setup (the in-app guide deep-links each step)
 
-1. **Default Home:** Settings → Apps → Default apps → Home app → Glass Launcher.
+1. **Default Home:** Settings → Apps → Default apps → Home app → Koi.
 2. **Allow restricted settings** (required for sideloaded accessibility / notification access):
-   Settings → Apps → Manage apps → Glass Launcher → ⋮ (top right) → *Allow restricted settings*.
-3. **Accessibility:** Settings → Additional settings → Accessibility → Downloaded apps → Glass Gestures → On.
-4. **Notification access** (badges): Settings → Notifications → Notification access → Glass Launcher.
-5. **Autostart:** Security app → Permissions → Autostart → Glass Launcher → On.
+   Settings → Apps → Manage apps → Koi → ⋮ (top right) → *Allow restricted settings*.
+3. **Accessibility:** Settings → Additional settings → Accessibility → Downloaded apps → Koi Gestures → On.
+4. **Notification access** (badges): Settings → Notifications → Notification access → Koi.
+5. **Autostart:** Security app → Permissions → Autostart → Koi → On.
 6. **Battery:** App info → Battery saver → *No restrictions*.
 7. *(Recommended)* **Wallpaper via Glass:** Settings → Glass → Wallpaper → Choose from Photos. Glass
    keeps a copy so the glass can refract the wallpaper (Path A). Alternative: All files access (Path B).
@@ -138,7 +141,7 @@ artwork taken from it). The RSS/news feed page is out of scope.
 ### Optional ADB alternative for native HyperOS gestures
 
 HyperOS forces 3-button navigation whenever any third-party launcher (Smart Launcher too) is the
-default Home app. Glass Gestures is the fix. Some users
+default Home app. Koi Gestures is the fix. Some users
 force them back on with:
 
 ```bash
@@ -146,7 +149,7 @@ adb shell settings put global force_fsg_nav_bar 1
 ```
 
 This is unreliable: some builds ignore it, it can break the recents animation, and it often
-needs re-running after a reboot or OTA update. Glass Gestures is the supported way.
+needs re-running after a reboot or OTA update. Koi Gestures is the supported way.
 
 ## Build
 

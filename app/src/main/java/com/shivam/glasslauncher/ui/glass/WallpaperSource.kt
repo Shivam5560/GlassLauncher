@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 
 /** Where the refraction backdrop comes from (see docs/CONSTRAINTS.md, "Liquid Glass refraction"). */
 enum class WallpaperPath(val title: String, val detail: String) {
-    OwnCopy("Path A · own copy", "Wallpaper set through Glass, so its bitmap is kept for refraction."),
+    OwnCopy("Path A · own copy", "Wallpaper set through Koi, so its bitmap is kept for refraction."),
     AllFilesAccess("Path B · All files access", "Read from the system with All files access."),
     None("Path C · blur only", "Live wallpaper or no access: glass uses blur, tint and rim only, no refraction."),
 }

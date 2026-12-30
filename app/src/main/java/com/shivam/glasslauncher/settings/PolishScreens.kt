@@ -232,7 +232,7 @@ private fun FontScreen(nav: SettingsNav, toast: GlassToastState) {
         if (uri != null) scope.launch {
             val font = withContext(Dispatchers.IO) { runCatching { Fonts.import(context, uri) }.getOrNull() }
             added++
-            if (font != null) pick(font.id) else toast.show("That isn't a font file Glass can use")
+            if (font != null) pick(font.id) else toast.show("That isn't a font file Koi can use")
         }
     }
     val tick: @Composable (Fonts.Entry) -> Unit = { f ->
@@ -277,7 +277,7 @@ private fun FontScreen(nav: SettingsNav, toast: GlassToastState) {
             }
         }
         item {
-            GlassListGroup(title = "On this phone", footer = "The fonts that ship with Glass are open-licensed (SIL OFL 1.1). Text inside other apps keeps the phone's font.") {
+            GlassListGroup(title = "On this phone", footer = "The fonts that ship with Koi are open-licensed (SIL OFL 1.1). Text inside other apps keeps the phone's font.") {
                 if (numbers) GlassRow("Same as text", subtitle = Fonts.entry(p.fontId).name, onClick = { pick("") }, showChevron = false) {
                     if (picked.isEmpty()) GlassIcon(GlassIcons.Check, size = 20.dp)
                 }
@@ -517,7 +517,7 @@ private fun PinnedShortcutsScreen(nav: SettingsNav, toast: GlassToastState) {
     val list by app.polish.shortcuts.shortcuts.collectAsState()
     ScreenScaffold("Pinned shortcuts", nav) {
         item {
-            GlassListGroup(footer = "Shortcuts other apps pinned to Glass (for example a website from your browser or a contact). Pinning, opening and removing only work while Glass is your default Home app.") {
+            GlassListGroup(footer = "Shortcuts other apps pinned to Koi (for example a website from your browser or a contact). Pinning, opening and removing only work while Koi is your default Home app.") {
                 if (list.isEmpty()) GlassRow("No pinned shortcuts yet", subtitle = "Use “Add to Home screen” in another app")
             }
         }
@@ -538,7 +538,7 @@ private fun PinnedRow(item: PinnedShortcut, toast: GlassToastState) {
         }
     }
     GlassSurface(Modifier.fillMaxWidth(), shape = GlassShape.Row, role = null, onClick = {
-        if (!app.polish.shortcuts.start(item, null)) toast.show("Couldn't open it — is Glass your default Home app?")
+        if (!app.polish.shortcuts.start(item, null)) toast.show("Couldn't open it — is Koi your default Home app?")
     }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(36.dp)) { icon?.let { Image(it, null, Modifier.fillMaxSize()) } }
@@ -578,12 +578,12 @@ private fun BackupScreen(nav: SettingsNav, toast: GlassToastState) {
             val r = runCatching { manager.read(uri) }
             busy = false
             r.onSuccess { pending = it to BackupCodec.summarize(it) }
-                .onFailure { toast.show(it.message ?: "Not a Glass backup") }
+                .onFailure { toast.show(it.message ?: "Not a Koi backup") }
         }
     }
     ScreenScaffold("Backup & restore", nav) {
         item {
-            GlassListGroup(footer = "One file with your Home Screen layout, all Glass settings, hidden and locked apps, per-app icons and pinned shortcuts. Saved wherever you choose (Files, Drive, a USB stick). It isn't encrypted, so keep it somewhere private. My Wallpapers and fonts you added are included; Photos widget pictures and saved looks aren't.") {
+            GlassListGroup(footer = "One file with your Home Screen layout, all Koi settings, hidden and locked apps, per-app icons and pinned shortcuts. Saved wherever you choose (Files, Drive, a USB stick). It isn't encrypted, so keep it somewhere private. My Wallpapers and fonts you added are included; Photos widget pictures and saved looks aren't.") {
                 GlassRow(if (busy) "Working…" else "Export backup", icon = GlassIcons.Check, iconTint = GlassColors.Green, onClick = if (busy) null else {
                     { export.launch("glass-backup-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(Date())}.json") }
                 })
@@ -599,7 +599,7 @@ private fun BackupScreen(nav: SettingsNav, toast: GlassToastState) {
                 GlassSurface(Modifier.fillMaxWidth(), shape = GlassShape.Card, role = null) {
                     Column(Modifier.padding(16.dp)) {
                         GlassText("Restore this backup?", style = GlassType.Headline)
-                        GlassText("Made ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.createdAt))} · Glass ${s.appVersion}", style = GlassType.Footnote, secondary = true)
+                        GlassText("Made ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.createdAt))} · Koi ${s.appVersion}", style = GlassType.Footnote, secondary = true)
                         Spacer(Modifier.height(10.dp))
                         listOf(
                             "Home Screen" to "${s.homeApps} apps, ${s.folders} folders",
