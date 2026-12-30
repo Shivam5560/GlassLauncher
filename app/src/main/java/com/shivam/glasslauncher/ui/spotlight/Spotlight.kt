@@ -92,6 +92,13 @@ import com.shivam.glasslauncher.ui.glass.GlassType
 import com.shivam.glasslauncher.ui.home.AppIconImage
 import com.shivam.glasslauncher.ui.home.LauncherUiState
 import com.shivam.glasslauncher.ui.home.rememberLast
+import com.shivam.glasslauncher.data.Slot
+import com.shivam.glasslauncher.ui.home.HomeCallbacks
+import com.shivam.glasslauncher.ui.home.MenuTarget
+import com.shivam.glasslauncher.ui.home.dragInGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.delay
 
 private var askedContacts = false
@@ -105,7 +112,7 @@ fun SpotlightOverlay(
     ui: LauncherUiState,
     vm: LauncherViewModel,
     label: (AppEntry) -> String,
-    onLaunch: (AppEntry, android.graphics.Rect?) -> Unit,
+    callbacks: HomeCallbacks,
 ) {
     val visible = ui.spotlightOpen
     val origin = rememberLast(ui.spotlight)
@@ -178,6 +185,9 @@ fun SpotlightOverlay(
         }
     }
     if (visible) BackHandler { close() }
+    // Dragging an app onto Home closes Spotlight at once; Home's root finishes the drag.
+    val draggingOut = ui.drag.info?.from is Slot.Outside
+    LaunchedEffect(draggingOut) { if (draggingOut && ui.spotlightOpen) close() }
 
     Box(Modifier.fillMaxSize()) {
         // Balanced dim (PremiumDim) so the results read over the blurred home and the wallpaper stays visible.
@@ -210,7 +220,8 @@ fun SpotlightOverlay(
                     suggestions = suggestions,
                     recent = recent,
                     label = label,
-                    onLaunch = { e, b -> pick { onLaunch(e, b) } },
+                    onLaunch = { e, b -> pick { callbacks.launch(e, b) } },
+                    callbacks = callbacks,
                     onShortcut = { r, b ->
                         pick { if (!vm.actions.startShortcut(r.info.`package`, r.info.id, r.info.userHandle, b)) ui.toast.show("This shortcut isn't available") }
                     },
@@ -252,7 +263,7 @@ fun SpotlightOverlay(
                         val asked = assistant?.takeIf { SearchEngine.isQuestion(query) }
                         if (command != null) run(command)
                         else if (asked != null) ask(asked)
-                        else if (top != null) pick { onLaunch(top, null) }
+                        else if (top != null) pick { callbacks.launch(top, null) }
                         else if (query.isNotBlank()) webSearch()
                     },
                     onVoice = {
@@ -315,6 +326,7 @@ private fun SpotlightResultsList(
     recent: List<String>,
     label: (AppEntry) -> String,
     onLaunch: (AppEntry, android.graphics.Rect?) -> Unit,
+    callbacks: HomeCallbacks,
     onShortcut: (ShortcutResult, android.graphics.Rect?) -> Unit,
     loadShortcutIcon: (ShortcutResult) -> androidx.compose.ui.graphics.ImageBitmap?,
     loadActionIcon: (ShortcutResult) -> com.shivam.glasslauncher.icons.IconRenderer.ActionIcon?,
@@ -355,7 +367,7 @@ private fun SpotlightResultsList(
             item("suggestions") {
                 Column {
                     Heading("Suggestions", if (suggestions.size <= 4) null else if (allSuggestions) "Show Less" else "Show More") { allSuggestions = !allSuggestions }
-                    Platter { AppIconGrid(if (allSuggestions) suggestions else suggestions.take(4), label, onLaunch) }
+                    Platter { AppIconGrid(if (allSuggestions) suggestions else suggestions.take(4), label, onLaunch, callbacks) }
                 }
             }
         }
@@ -408,7 +420,7 @@ private fun SpotlightResultsList(
             item("top") {
                 Column {
                     Heading("Top Hit")
-                    Platter { TopHit(top, label(top), results.topShortcuts, loadActionIcon, onLaunch, onShortcut) }
+                    Platter { TopHit(top, label(top), results.topShortcuts, loadActionIcon, onLaunch, callbacks, onShortcut) }
                 }
             }
         }
@@ -416,7 +428,7 @@ private fun SpotlightResultsList(
             item("apps") {
                 Column {
                     Heading("Apps")
-                    Platter { AppIconGrid(results.apps.drop(1).take(8), label, onLaunch) }
+                    Platter { AppIconGrid(results.apps.drop(1).take(8), label, onLaunch, callbacks) }
                 }
             }
         }
@@ -625,12 +637,31 @@ private object CommandText {
 private fun AskRow(assistant: SearchEngine.Assistant, query: String, onAsk: (SearchEngine.Assistant) -> Unit) =
     GlassRow("Ask ${assistant.name} “$query”", icon = GlassIcons.Sparkle, iconTint = Color(0xFFD97757), onClick = { onAsk(assistant) })
 
-/** One of four across: an icon or an action's disc over its name. */
+/** One of four across: an icon or an action's disc over its name. An [app] has its hold menu and can be dragged onto Home. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Cell(name: String, dim: Boolean, onClick: (android.graphics.Rect?) -> Unit, icon: @Composable (Modifier) -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.Cell(name: String, dim: Boolean, onClick: (android.graphics.Rect?) -> Unit, app: AppEntry? = null, callbacks: HomeCallbacks? = null, icon: @Composable (Modifier) -> Unit) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val cell = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val haptics = LocalHapticFeedback.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val tap = { onClick(coords[0]?.boundsInWindow()?.toAndroid()) }
+    val gestures = if (app == null || callbacks == null) Modifier.glassPressable(tap) else Modifier.onGloballyPositioned { cell[0] = it }.dragInGestures(
+        entry = app,
+        iconSizePx = with(LocalDensity.current) { IconSize.toPx() },
+        callbacks = callbacks,
+        coordinates = { cell[0] },
+        onTap = tap,
+        onLongPress = {
+            coords[0]?.boundsInWindow()?.let {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                keyboard?.hide() // The menu takes its place.
+                callbacks.showMenu(MenuTarget(app, null, null, it))
+            }
+        },
+        iconAt = { coords[0]?.let { cell[0]?.localPositionOf(it) } ?: Offset.Zero },
+    )
     Column(
-        Modifier.weight(1f).glassPressable({ onClick(coords[0]?.boundsInWindow()?.toAndroid()) }).padding(vertical = 8.dp),
+        Modifier.weight(1f).then(gestures).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(IconSize), contentAlignment = Alignment.Center) { icon(Modifier.onGloballyPositioned { coords[0] = it }) }
@@ -641,11 +672,11 @@ private fun androidx.compose.foundation.layout.RowScope.Cell(name: String, dim: 
 
 /** Apps four to a row, sized and labelled like the Home Screen. */
 @Composable
-private fun AppIconGrid(apps: List<AppEntry>, label: (AppEntry) -> String, onLaunch: (AppEntry, android.graphics.Rect?) -> Unit) {
+private fun AppIconGrid(apps: List<AppEntry>, label: (AppEntry) -> String, onLaunch: (AppEntry, android.graphics.Rect?) -> Unit, callbacks: HomeCallbacks) {
     Column(Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f)).padding(horizontal = 6.dp, vertical = 8.dp)) {
         apps.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth()) {
-                row.forEach { e -> androidx.compose.runtime.key(e.key) { Cell(label(e), false, { onLaunch(e, it) }) { m -> AppIconImage(e, IconSize, m, name = null) } } }
+                row.forEach { e -> androidx.compose.runtime.key(e.key) { Cell(label(e), false, { onLaunch(e, it) }, e, callbacks) { m -> AppIconImage(e, IconSize, m, name = null) } } }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -660,11 +691,12 @@ private fun TopHit(
     shortcuts: List<ShortcutResult>,
     loadIcon: (ShortcutResult) -> com.shivam.glasslauncher.icons.IconRenderer.ActionIcon?,
     onLaunch: (AppEntry, android.graphics.Rect?) -> Unit,
+    callbacks: HomeCallbacks,
     onShortcut: (ShortcutResult, android.graphics.Rect?) -> Unit,
 ) {
     val ink = LocalScreenContentColor.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
-        Cell(label, false, { onLaunch(e, it) }) { m ->
+        Cell(label, false, { onLaunch(e, it) }, e, callbacks) { m ->
             Box(Modifier.requiredSize(IconSize + 8.dp).background(ink.copy(alpha = 0.4f), GlassShape.rounded((IconSize + 8.dp) * 0.25f)))
             AppIconImage(e, IconSize, m, name = null)
         }

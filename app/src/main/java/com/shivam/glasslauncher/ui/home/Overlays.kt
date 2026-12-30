@@ -270,6 +270,7 @@ fun ContextMenuOverlay(
                     shortcuts.forEach { (info, icon) ->
                         MenuRow(info.shortLabel?.toString() ?: "", null, action = icon) {
                             close()
+                            ui.spotlightOpen = false
                             vm.actions.startShortcut(info, target.anchor.toAndroid())
                         }
                     }
@@ -316,7 +317,8 @@ fun ContextMenuOverlay(
                             slot != null -> MenuRow("Remove from Home", GlassIcons.Minus) { close(); callbacks.remove(slot) }
                             !placed -> MenuRow("Add to Home Screen", GlassIcons.Plus) { close(); vm.addToHome(entry.key); ui.toast.show("Added to Home Screen") }
                         }
-                        com.shivam.glasslauncher.ui.glass.GlassMenuDivider()
+                        // An app on Home, held in Spotlight or the App Library, has no row above this line.
+                        if (slot != null || target.fromDrawer || !placed) com.shivam.glasslauncher.ui.glass.GlassMenuDivider()
                         MenuRow("Uninstall", GlassIcons.Trash, destructive = true) { close(); vm.actions.uninstall(activity, entry) }
                     }
                 }

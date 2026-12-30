@@ -128,8 +128,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /**
      * Two passes per query: apps, shortcuts, contacts and settings land at once; files and calendar
      * events (disk-backed) follow once typing pauses, and a newer query cancels the older one's queries.
+     * An app hidden or uninstalled from its hold menu leaves the results at once.
      */
-    val results: StateFlow<SpotlightResults> = combine(query, contactsPermissionTick) { q, _ -> q }
+    val results: StateFlow<SpotlightResults> = combine(query, contactsPermissionTick, visibleApps) { q, _, _ -> q }
         .debounce { if (it.isEmpty()) 0L else 45L }
         .transformLatest { q ->
             val fast = kotlinx.coroutines.withContext(Dispatchers.Default) {

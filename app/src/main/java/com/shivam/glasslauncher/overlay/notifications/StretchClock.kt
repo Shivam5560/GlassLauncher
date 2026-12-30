@@ -67,6 +67,7 @@ internal fun StretchClock(time: String, compact: Float, look: ClockLook, height:
             ClockColor.Wallpaper -> PaletteExtractor.toHsl(palette.accent).let { Color(PaletteExtractor.fromHsl(it[0], it[1].coerceIn(0.45f, 0.8f), 0.8f)) }
         }
     }
+    val shapes = remember(look) { Shapes() }
     val context = LocalContext.current
     val last = remember { arrayOf(time) }
     val before = remember(time) { last[0].also { last[0] = time } }
@@ -98,7 +99,7 @@ internal fun StretchClock(time: String, compact: Float, look: ClockLook, height:
         withTransform({ translate(aside, above); scale(small, small, Offset.Zero) }) {
         val pen = Pen(stroke, look.shape, fill(h, tint, bright()), rim(h, tint))
         fun glyph(c: Char, x: Float, y: Float, w: Float) = translate(x, y) {
-            if (c == ':') colon(w, h, pen) else digit(c, w - stroke, h - stroke, pen)
+            if (c == ':') colon(w, h, pen) else digit(c, w - stroke, h - stroke, pen, shapes)
         }
         // As a whole: a numeral's strokes replace what is under them, also the other numeral's.
         fun faded(alpha: Float, x: Float, y: Float, w: Float, c: Char) {
@@ -164,6 +165,22 @@ private class Row(text: String, room: Float, full: Float, gap: Float) {
     }
 }
 
+/**
+ * The numerals as last drawn. The GPU keeps a picture of every path it has drawn, by path, not by shape: made anew for
+ * each draw they were never found again and piled up to 350 MB. Letting go with [Path.reset] frees the picture at once,
+ * not when Java next cleans up.
+ */
+private class Shapes {
+    private val made = HashMap<Pair<Char, Float>, Path>()
+    private var height = 0f
+
+    fun of(c: Char, w: Float, h: Float, make: () -> Path): Path {
+        // While the clock stretches, no size comes twice; nor do the widths of numerals making room for one more.
+        if (h != height || made.size > 24) { made.values.forEach { it.reset() }; made.clear(); height = h }
+        return made.getOrPut(c to w, make)
+    }
+}
+
 private class Pen(val width: Float, val shape: ClockShape, val fill: Brush, val rim: Brush)
 
 private fun digitWidth(c: Char) = when (c) { ':' -> 0.26f; '1' -> 0.64f; else -> 1f }
@@ -188,9 +205,9 @@ private fun DrawScope.colon(w: Float, h: Float, pen: Pen) {
 }
 
 /** The rim is the same stroke a little wider underneath. Src replaces instead of adding up where strokes cross. */
-private fun DrawScope.digit(c: Char, w: Float, h: Float, pen: Pen) = translate(pen.width / 2, pen.width / 2) {
+private fun DrawScope.digit(c: Char, w: Float, h: Float, pen: Pen, shapes: Shapes) = translate(pen.width / 2, pen.width / 2) {
     val square = pen.shape == ClockShape.Square
-    val p = if (square) squarePath(c, w, h) else digitPath(c, w, h, if (pen.shape == ClockShape.Rounded) 0f else pen.width / 2)
+    val p = shapes.of(c, w, h) { if (square) squarePath(c, w, h) else digitPath(c, w, h, if (pen.shape == ClockShape.Rounded) 0f else pen.width / 2) }
     val cap = when (pen.shape) { ClockShape.Rounded -> StrokeCap.Round; ClockShape.Square -> StrokeCap.Square; else -> StrokeCap.Butt }
     fun line(width: Float) = Stroke(width, cap = cap, join = StrokeJoin.Round, pathEffect = if (square) PathEffect.cornerPathEffect(pen.width * 0.7f) else null)
     drawPath(p, pen.rim, style = line(pen.width), blendMode = BlendMode.Src)

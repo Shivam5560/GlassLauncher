@@ -253,7 +253,7 @@ fun Modifier.iconGestures(
 }
 
 /**
- * Gestures for an app that is not on Home yet (app drawer, App Library): tap, long-press menu, and
+ * Gestures for an app outside Home's own cells (app drawer, App Library, Spotlight): tap, long-press menu, and
  * a long-press-then-move that starts dragging it onto Home. Only the start happens here: the source
  * closes or slides away mid-gesture, which cancels its own handler, so [outsideDragTracker] on
  * Home's root follows the finger and drops the app.
@@ -265,6 +265,8 @@ fun Modifier.dragInGestures(
     coordinates: () -> LayoutCoordinates?,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
+    /** Where the icon lies in what is touched, when that is more than the icon. */
+    iconAt: () -> Offset = { Offset.Zero },
 ): Modifier = iconGestures(
     key = entry.key,
     editMode = false,
@@ -272,7 +274,7 @@ fun Modifier.dragInGestures(
     onTap = onTap,
     onLongPress = onLongPress,
     onDragStart = { window, local ->
-        callbacks.startDrag(DragInfo(AppItem(entry.key), Slot.Outside(entry.key), entry, local, iconSizePx), window)
+        callbacks.startDrag(DragInfo(AppItem(entry.key), Slot.Outside(entry.key), entry, local - iconAt(), iconSizePx), window)
     },
     onDrag = {},
     onDragEnd = {},

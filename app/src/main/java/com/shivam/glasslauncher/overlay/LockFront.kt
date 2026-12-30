@@ -11,6 +11,7 @@ class LockFront {
     private var statusBarKnown = false
     private var holdUntil = 0L
     private var rowSeen = false
+    private var panelLeft = Int.MAX_VALUE
 
     /** Back was swiped: in front until the status bar has had time to follow. */
     fun returning(now: Long) {
@@ -18,6 +19,15 @@ class LockFront {
         rowGone = false
         rowSeen = false
         holdUntil = now + 900L
+    }
+
+    /**
+     * The control centre is on its way out. Its date slides left all the while it opens and right from the first moment
+     * it closes, a quarter of a second before it is gone. [left] is where the date is, null without the panel.
+     */
+    fun closing(left: Int?, slop: Int): Boolean {
+        panelLeft = minOf(left ?: Int.MAX_VALUE, if (left == null) Int.MAX_VALUE else panelLeft)
+        return left != null && left > panelLeft + slop
     }
 
     fun next(statusBar: Boolean, row: Boolean, now: Long): Boolean {

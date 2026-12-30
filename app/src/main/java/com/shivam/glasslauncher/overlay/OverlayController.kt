@@ -112,7 +112,7 @@ class OverlayController(
         scope.launch { engine.ui.collect { island?.update(it) } }
         scope.launch { settingsFlow.map { it.island }.distinctUntilChanged().collect { island?.setSettings(it); updateHidden() } }
         scope.launch { engine.signals.locked.collect { locked = it; updateHidden(); updateLockScreen(); rebuildCorners(); armStandBy() } }
-        scope.launch { engine.signals.interactive.collect { screenInteractive = it; updateHidden(); updateLockScreen(); rebuildCorners(); armStandBy(); if (!it) warmPanel() } }
+        scope.launch { engine.signals.interactive.collect { screenInteractive = it; if (!it && !lockFace) { lockUncovered(); showLock() }; updateHidden(); updateLockScreen(); rebuildCorners(); armStandBy(); if (!it) warmPanel() } }
         if (accessibility != null) {
             standBy = StandByWindow(service, windowType)
             scope.launch { StandByWindow.showing.collect { updateHidden(); showLock() } }
@@ -500,6 +500,15 @@ class OverlayController(
         }
     }
 
+    /**
+     * What covered the lock screen goes: the panel or PIN pad is closing, or the screen is switched off, which closes
+     * them. HyperOS's clock must not be first, neither now nor as the screen lights up again.
+     */
+    private fun lockUncovered() {
+        lockFront.returning(android.os.SystemClock.uptimeMillis())
+        lockFace = true
+    }
+
     private fun showLock(ms: Long = 60, clockNow: Boolean = false) {
         val face = lockFace && !StandByWindow.showing.value
         val on = screenInteractive && face
@@ -514,8 +523,7 @@ class OverlayController(
     /** Back was swiped: what covers the lock screen is closing. Glass's clock returns with it, before HyperOS's shows. */
     fun onBack() {
         if (lockWindow == null || lockFace) return
-        lockFront.returning(android.os.SystemClock.uptimeMillis())
-        lockFace = true
+        lockUncovered()
         // At once: HyperOS's clock would shine through a fade.
         showLock(clockNow = true)
     }
@@ -530,15 +538,22 @@ class OverlayController(
     }
 
     /**
-     * What SystemUI shows of its lock screen: its status bar and the row of buttons at the bottom (see [LockFront]).
-     * They need no text, only view ids. Both are gone behind the PIN pad, the control centre and the shade.
+     * What SystemUI shows of its lock screen: its status bar and the row at the bottom (see [LockFront]).
+     * They need no text, only view ids. Both are gone behind the PIN pad and the control centre; the row still counts
+     * as visible under the latter, so its date tells whether it is there (see [LockFront.closing]).
+     * The ids are those of HyperOS 4.0.2, which renamed them all: if Glass's clock stays over the control centre again
+     * after an update, look here first.
      */
     private fun lockScreenSeen(): Pair<Boolean, Boolean> {
         val service = accessibility ?: return true to true
         return try {
             val roots = service.windows.filter { it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.mapNotNull { it.root }
             fun shown(id: String) = roots.any { r -> r.findAccessibilityNodeInfosByViewId("com.android.systemui:id/$id")?.any { it.isVisibleToUser } == true }
-            (shown("keyguard_header") && !shown("keyguard_bouncer_container")) to shown("keyguard_bottom_area")
+            val panel = roots.firstNotNullOfOrNull { r -> r.findAccessibilityNodeInfosByViewId("com.android.systemui:id/normal_control_center_date_view")?.firstOrNull { it.isVisibleToUser } }
+                ?.let { android.graphics.Rect().also(it::getBoundsInScreen).left }
+            val closing = lockFront.closing(panel, dp(8f))
+            (shown("keyguard_status_bar") && !shown("keyguard_bouncer_container")) to
+                (shown("keyguard_indication_text_bottom") && (panel == null || closing))
         } catch (_: Exception) { true to true }
     }
 
